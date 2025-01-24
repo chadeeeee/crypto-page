@@ -1,19 +1,20 @@
-'use client'
+"use client"
 
-import { useState, useEffect } from 'react'
-import { Navigation } from '@/components/navigation'
-import { DepositModal } from '@/components/deposit-modal'
-import { ExchangeModal } from '@/components/exchange-modal'
-import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2 } from 'lucide-react'
-import Link from 'next/link'
-import Image from 'next/image'
-import { LanguageSwitcher } from '@/components/language-switcher'
-import { homeTranslations } from '@/utils/home-translations'
-import { WithdrawModal } from '@/components/withdraw-modal'
-import { CryptoId } from '@/app/types/app'
+import { useState, useEffect } from "react"
+import { Navigation } from "@/components/navigation"
+import { DepositModal } from "@/components/deposit-modal"
+import { ExchangeModal } from "@/components/exchange-modal"
+import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2 } from "lucide-react"
+import Link from "next/link"
+import Image from "next/image"
+import { LanguageSwitcher } from "@/components/language-switcher"
+import { homeTranslations } from "@/utils/home-translations"
+import { WithdrawModal } from "@/components/withdraw-modal"
+import type { CryptoId } from "@/app/types/app"
+import { getWalletBalance } from "@/utils/crypto-bot"
 
-type Language = 'ru' | 'en'
-type CurrencyId = 'RUB' | 'KZT' | 'BYN'
+type Language = "ru" | "en"
+type CurrencyId = "RUB" | "KZT" | "BYN"
 
 interface Currency {
   id: CurrencyId
@@ -41,73 +42,73 @@ interface Crypto {
   isVisible: boolean
 }
 
-const DEFAULT_VISIBLE: CurrencyId[] = ['RUB']
-const DEFAULT_VISIBLE_CRYPTO = ['BTC', 'ETH', 'USDT']
+const DEFAULT_VISIBLE: CurrencyId[] = ["RUB"]
+const DEFAULT_VISIBLE_CRYPTO = ["BTC", "ETH", "USDT"]
 
-const INITIAL_CURRENCIES: Omit<Currency, 'rate' | 'balance'>[] = [
+const INITIAL_CURRENCIES: Omit<Currency, "rate" | "balance">[] = [
   {
-    id: 'RUB',
-    name: 'Российский рубль',
-    symbol: '₽',
-    bgColor: 'bg-[#28c281]',
-    textColor: 'text-white',
-    icon: '₽',
+    id: "RUB",
+    name: "Российский рубль",
+    symbol: "₽",
+    bgColor: "bg-[#28c281]",
+    textColor: "text-white",
+    icon: "₽",
     isVisible: true,
   },
   {
-    id: 'KZT',
-    name: 'Казахстанский тенге',
-    symbol: '₸',
-    bgColor: 'bg-[#28c281]',
-    textColor: 'text-white',
-    icon: '₸',
+    id: "KZT",
+    name: "Казахстанский тенге",
+    symbol: "₸",
+    bgColor: "bg-[#28c281]",
+    textColor: "text-white",
+    icon: "₸",
     isVisible: false,
   },
   {
-    id: 'BYN',
-    name: 'Белорусский рубль',
-    symbol: 'Br',
-    bgColor: 'bg-[#28c281]',
-    textColor: 'text-white',
-    icon: 'Br',
+    id: "BYN",
+    name: "Белорусский рубль",
+    symbol: "Br",
+    bgColor: "bg-[#28c281]",
+    textColor: "text-white",
+    icon: "Br",
     isVisible: false,
   },
 ]
 
-const INITIAL_CRYPTOS: Omit<Crypto, 'balance' | 'price' | 'change'>[] = [
+const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
   {
-    id: 'BTC',
-    name: 'Bitcoin',
-    subtitle: 'BTC',
-    symbol: 'BTC',
-    icon: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png',
-    bgColor: 'bg-orange-500',
+    id: "BTC",
+    name: "Bitcoin",
+    subtitle: "BTC",
+    symbol: "BTC",
+    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png",
+    bgColor: "bg-orange-500",
     isVisible: true,
   },
   {
-    id: 'ETH',
-    name: 'Ethereum',
-    subtitle: 'ETH',
-    symbol: 'ETH',
-    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png',
-    bgColor: 'bg-blue-500',
+    id: "ETH",
+    name: "Ethereum",
+    subtitle: "ETH",
+    symbol: "ETH",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png",
+    bgColor: "bg-blue-500",
     isVisible: true,
   },
   {
-    id: 'USDT',
-    name: 'Tether',
-    subtitle: 'USDT',
-    symbol: 'USDT',
-    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png',
-    bgColor: 'bg-green-500',
+    id: "USDT",
+    name: "Tether",
+    subtitle: "USDT",
+    symbol: "USDT",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
+    bgColor: "bg-green-500",
     isVisible: true,
   },
 ]
 
 export default function Home() {
-  const [balance] = useState('0.00$')
-  const [userId, setUserId] = useState<string>('0')
-  const [language, setLanguage] = useState<Language>('ru')
+  const [balance, setBalance] = useState("0.00$")
+  const [userId, setUserId] = useState<string>("0")
+  const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
@@ -116,7 +117,7 @@ export default function Home() {
     INITIAL_CURRENCIES.map((c) => ({
       ...c,
       rate: `0.00${c.symbol}`,
-      balance: '0.00',
+      balance: "0.00",
       isVisible: DEFAULT_VISIBLE.includes(c.id),
     })),
   )
@@ -132,38 +133,59 @@ export default function Home() {
   )
 
   useEffect(() => {
-    const preferredLanguage = localStorage.getItem('preferred-language') as Language
+    const preferredLanguage = localStorage.getItem("preferred-language") as Language
     if (preferredLanguage) {
       setLanguage(preferredLanguage)
     }
   }, [])
 
   useEffect(() => {
-    const savedCurrencies = localStorage.getItem('currencies')
+    const savedCurrencies = localStorage.getItem("currencies")
     if (savedCurrencies) {
       setCurrencies(JSON.parse(savedCurrencies))
     }
   }, [])
 
   useEffect(() => {
-    const savedCryptos = localStorage.getItem('cryptos')
+    const savedCryptos = localStorage.getItem("cryptos")
     if (savedCryptos) {
       setCryptos(JSON.parse(savedCryptos))
     }
   }, [])
 
   useEffect(() => {
-    localStorage.setItem('currencies', JSON.stringify(currencies))
+    localStorage.setItem("currencies", JSON.stringify(currencies))
   }, [currencies])
 
   useEffect(() => {
-    localStorage.setItem('cryptos', JSON.stringify(cryptos))
+    localStorage.setItem("cryptos", JSON.stringify(cryptos))
   }, [cryptos])
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search)
-    const userIdFromUrl = searchParams.get('user_id') || '0'
+    const userIdFromUrl = searchParams.get("user_id") || "0"
     setUserId(userIdFromUrl)
+  }, [])
+
+  useEffect(() => {
+    async function fetchBalance() {
+      try {
+        const balanceData = await getWalletBalance()
+        // Sum up all currency balances and convert to USD
+        const totalBalance = balanceData.reduce((total: number, curr: any) => {
+          return total + curr.available_balance * (curr.usd_rate || 1)
+        }, 0)
+        setBalance(`${totalBalance.toFixed(2)}$`)
+      } catch (error) {
+        console.error("Failed to fetch balance:", error)
+        setBalance("Error")
+      }
+    }
+
+    fetchBalance()
+    // Fetch balance every minute
+    const interval = setInterval(fetchBalance, 60000)
+    return () => clearInterval(interval)
   }, [])
 
   return (
@@ -180,30 +202,21 @@ export default function Home() {
           <div className="text-2xl font-bold text-black">{balance}</div>
 
           <div className="flex justify-center gap-8 mt-4">
-            <button
-              className="flex flex-col items-center text-blue-500"
-              onClick={() => setIsDepositModalOpen(true)}
-            >
+            <button className="flex flex-col items-center text-blue-500" onClick={() => setIsDepositModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <ArrowUpFromLine className="h-6 w-6" />
               </div>
               <span className="text-sm mt-1">{homeTranslations.deposit[language]}</span>
             </button>
 
-            <button
-              className="flex flex-col items-center text-blue-500"
-              onClick={() => setIsWithdrawModalOpen(true)}
-            >
+            <button className="flex flex-col items-center text-blue-500" onClick={() => setIsWithdrawModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <ArrowDownToLine className="h-6 w-6" />
               </div>
               <span className="text-sm mt-1">{homeTranslations.withdraw[language]}</span>
             </button>
 
-            <button
-              className="flex flex-col items-center text-blue-500"
-              onClick={() => setIsExchangeModalOpen(true)}
-            >
+            <button className="flex flex-col items-center text-blue-500" onClick={() => setIsExchangeModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <RefreshCcw className="h-6 w-6" />
               </div>
@@ -240,10 +253,7 @@ export default function Home() {
             {currencies
               .filter((currency) => currency.isVisible)
               .map((currency) => (
-                <div
-                  key={currency.id}
-                  className="flex items-center justify-between p-3 rounded bg-ededed"
-                >
+                <div key={currency.id} className="flex items-center justify-between p-3 rounded bg-ededed">
                   <div className="flex items-center gap-3">
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${currency.bgColor}`}
@@ -252,8 +262,7 @@ export default function Home() {
                     </div>
                     <div>
                       <div className="text-gray-900">
-                        {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] ||
-                          currency.name}
+                        {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] || currency.name}
                       </div>
                       <div className="text-sm text-gray-600">{currency.rate}</div>
                     </div>
@@ -272,21 +281,16 @@ export default function Home() {
         </div>
 
         <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">
-            {homeTranslations.cryptocurrencies[language]}
-          </div>
+          <div className="text-sm text-blue-500/80">{homeTranslations.cryptocurrencies[language]}</div>
           <div className="space-y-2">
             {cryptos
               .filter((crypto) => crypto.isVisible)
               .map((crypto) => (
-                <div
-                  key={crypto.id}
-                  className="flex items-center justify-between p-3 rounded bg-ededed"
-                >
+                <div key={crypto.id} className="flex items-center justify-between p-3 rounded bg-ededed">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm bg-white">
                       <Image
-                        src={crypto.icon || '/placeholder.svg'}
+                        src={crypto.icon || "/placeholder.svg"}
                         alt={crypto.name}
                         width={32}
                         height={32}
@@ -295,9 +299,7 @@ export default function Home() {
                     </div>
                     <div>
                       <div className="text-gray-900">{crypto.name}</div>
-                      <div className="text-sm text-gray-600">
-                        ${crypto.price?.toFixed(2) || '0.00'}
-                      </div>
+                      <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0.00"}</div>
                     </div>
                   </div>
                   <div className="text-gray-900">{crypto.balance || 0}</div>
@@ -316,27 +318,27 @@ export default function Home() {
 
       <Navigation />
 
-      <DepositModal
-        isOpen={isDepositModalOpen}
-        onClose={() => setIsDepositModalOpen(false)}
-        language={language}
-      />
-      {/* <ExchangeModal
+      <DepositModal isOpen={isDepositModalOpen} onClose={() => setIsDepositModalOpen(false)} language={language} />
+      <ExchangeModal
         isOpen={isExchangeModalOpen}
         onClose={() => setIsExchangeModalOpen(false)}
         fromCurrency={{
           ...currencies[0],
-          icon: currencies[0]?.icon?.toString() ?? '₽',
+          icon: currencies[0]?.icon?.toString() || "₽",
+          rate: currencies[0]?.rate || "0",
+          balance: currencies[0]?.balance || "0",
         }}
         toCurrency={{
           ...cryptos[0],
-          id: cryptos[0]?.id as any,
-          balance: cryptos[0]?.balance ?? 0,
-          price: cryptos[0]?.price ?? 0,
+          id: cryptos[0]?.id as CryptoId,
+          balance: cryptos[0]?.balance || 0,
+          price: cryptos[0]?.price || 0,
+          change: cryptos[0]?.change || 0,
         }}
-      /> */}
+      />
 
       <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
     </main>
   )
 }
+

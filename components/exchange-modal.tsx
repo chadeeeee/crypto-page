@@ -117,3 +117,4 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: Exc
     </div>
   )
 }
+

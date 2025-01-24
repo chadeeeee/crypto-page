@@ -77,3 +77,4 @@ export function LanguageSwitcher({ language, onChange }: LanguageSwitcherProps) 
     </div>
   )
 }
+

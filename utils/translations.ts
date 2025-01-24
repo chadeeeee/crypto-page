@@ -146,3 +146,4 @@ export const translations: Translations = {
     en: 'Show All',
   },
 }
+

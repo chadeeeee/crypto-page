@@ -19,3 +19,4 @@ export function WithdrawModal({ isOpen, onClose }: WithdrawModalProps) {
     </Dialog>
   )
 }
+
