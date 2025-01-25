@@ -62,6 +62,8 @@ export interface Translations {
   exchangeTitle: Record<Language, string>
   collapse: Record<Language, string>
   showAll: Record<Language, string>
+  payment: Record<Language, string>
+  pay: Record<Language, string>
 }
 
 export interface Currency {

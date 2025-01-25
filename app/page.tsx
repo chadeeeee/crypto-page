@@ -9,7 +9,7 @@ import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2, CreditCard } f
 import Link from "next/link"
 import Image from "next/image"
 import { LanguageSwitcher } from "@/components/language-switcher"
-import { homeTranslations } from "@/utils/home-translations"
+import { translations as homeTranslations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
 import { getWalletBalance } from "@/utils/crypto-bot"
