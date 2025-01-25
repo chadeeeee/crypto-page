@@ -198,6 +198,10 @@ export default function Home() {
     return homeTranslations[key]?.[language] || key.toString()
   }
 
+  const getCurrencyNameTranslation = (currencyId: CurrencyId, language: Language): string => {
+    return homeTranslations.currencyNames[currencyId][language] || currencyId
+  }
+
   return (
     <main className="pb-20">
       <div className="fixed top-4 right-4 z-10">
@@ -278,7 +282,7 @@ export default function Home() {
                       {currency.icon}
                     </div>
                     <div>
-                      <div className="text-gray-900">{getTranslation(`currencyNames.${currency.id}`)}</div>
+                      <div className="text-gray-900">{getCurrencyNameTranslation(currency.id, language)}</div>
                       <div className="text-sm text-gray-600">{currency.rate}</div>
                     </div>
                   </div>
