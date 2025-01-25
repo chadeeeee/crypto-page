@@ -338,7 +338,7 @@ export default function Home() {
       <Navigation />
 
       <DepositModal isOpen={isDepositModalOpen} onClose={() => setIsDepositModalOpen(false)} language={language} />
-      <ExchangeModal
+      {/* <ExchangeModal
         isOpen={isExchangeModalOpen}
         onClose={() => setIsExchangeModalOpen(false)}
         fromCurrency={{
@@ -354,7 +354,7 @@ export default function Home() {
           price: cryptos[0]?.price || 0,
           change: cryptos[0]?.change || 0,
         }}
-      />
+      /> */}
       <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
       <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
     </main>
