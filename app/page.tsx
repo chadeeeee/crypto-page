@@ -191,13 +191,14 @@ export default function Home() {
     return () => clearInterval(interval)
   }, [])
 
-  const getTranslation = (key: keyof typeof homeTranslations): string => {
-    if (key === "currencyNames") {
-      return "" // Return empty string for object type
+  const getTranslation = (key: keyof Translations): string => {
+    const translation = homeTranslations[key]
+    if (typeof translation === 'object' && translation !== null) {
+      return translation[language] || key
     }
-    return homeTranslations[key]?.[language] || key.toString()
+    return key
   }
-
+  
   const getCurrencyNameTranslation = (currencyId: CurrencyId, language: Language): string => {
     return homeTranslations.currencyNames[currencyId][language] || currencyId
   }

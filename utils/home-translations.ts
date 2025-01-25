@@ -2,6 +2,7 @@ import type { Language, CurrencyId } from "@/app/types/app"
 
 interface Translations {
   totalBalance: Record<Language, string>
+  loading: Record<Language, string>
   deposit: Record<Language, string>
   withdraw: Record<Language, string>
   exchange: Record<Language, string>
@@ -12,11 +13,34 @@ interface Translations {
   fiatAccounts: Record<Language, string>
   cryptocurrencies: Record<Language, string>
   settings: Record<Language, string>
+  whatToDeposit: Record<Language, string> // Ensure this line is present
+  youAreDepositing: Record<Language, string>
   balance: Record<Language, string>
-  pay: Record<Language, string>
+  paymentMethod: Record<Language, string>
+  continue: Record<Language, string>
   currencyNames: {
     [K in CurrencyId]: Record<Language, string>
   }
+  russian: Record<Language, string>
+  english: Record<Language, string>
+  navigation: {
+    assets: Record<Language, string>
+    trading: Record<Language, string>
+  }
+  buying: Record<Language, string>
+  selling: Record<Language, string>
+  buy: Record<Language, string>
+  sell: Record<Language, string>
+  noDeals: Record<Language, string>
+  back: Record<Language, string>
+  available: Record<Language, string>
+  tradingPair: Record<Language, string>
+  insufficientFunds: Record<Language, string>
+  exchangeTitle: Record<Language, string>
+  collapse: Record<Language, string>
+  showAll: Record<Language, string>
+  payment: Record<Language, string>
+  pay: Record<Language, string>
 }
 
 export const translations: Translations = {
