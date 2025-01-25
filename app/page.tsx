@@ -362,12 +362,3 @@ export default function Home() {
   )
 }
 
-        }}
-
-      /> */}
-      <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
-      <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
-    </main>
-  )
-}
-
