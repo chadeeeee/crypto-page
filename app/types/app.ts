@@ -38,7 +38,7 @@ export interface Translations {
   fiatAccounts: Record<Language, string>
   cryptocurrencies: Record<Language, string>
   settings: Record<Language, string>
-  whatToDeposit: Record<Language, string>
+  whatToDeposit: Record<Language, string> // Ensure this line is present
   youAreDepositing: Record<Language, string>
   balance: Record<Language, string>
   paymentMethod: Record<Language, string>
@@ -103,4 +103,3 @@ export interface WithdrawModalProps {
   isOpen: boolean
   onClose: () => void
 }
-
