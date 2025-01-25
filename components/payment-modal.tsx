@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import Image from "next/image"
-import { createCryptoBotInvoice, CurrencyType } from "@/utils/crypto-bot"
+import { createCryptoBotInvoice } from "@/utils/crypto-bot"
 import type { Language } from "@/app/types/app"
 
 interface PaymentModalProps {

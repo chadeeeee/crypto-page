@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
 import { translations } from "@/utils/translations"
-import { createCryptoBotInvoice, CurrencyType, CreateInvoiceResponse } from "@/utils/crypto-bot"
+import { createCryptoBotInvoice, CreateInvoiceResponse } from "@/utils/crypto-bot"
 import { isFiatCurrency } from "@/utils/currency-utils"
 
 interface DepositModalProps {
