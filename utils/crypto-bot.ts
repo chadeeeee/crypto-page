@@ -1,43 +1,79 @@
-const CRYPTO_BOT_API_TOKEN = process.env.NEXT_PUBLIC_CRYPTO_BOT_TOKEN
-
-interface CreateInvoiceParams {
-  asset: string
-  amount: number
+export enum CurrencyType {
+  Fiat = "fiat",
+  Crypto = "crypto",
 }
 
-export async function createCryptoBotInvoice({ asset, amount }: CreateInvoiceParams) {
+interface CreateInvoiceParams {
+  amount: number
+  currencyType: CurrencyType
+  asset?: string
+  fiat?: string
+}
+
+const CRYPTO_BOT_API_TOKEN = process.env.NEXT_PUBLIC_CRYPTO_BOT_TOKEN
+
+export async function createCryptoBotInvoice({ amount, currencyType, asset, fiat }: CreateInvoiceParams) {
   if (!CRYPTO_BOT_API_TOKEN) {
     throw new Error("CryptoBot API token is not configured")
   }
 
-  const response = await fetch(`https://pay.crypt.bot/api/createInvoice`, {
-    method: "POST",
-    headers: {
-      "Crypto-Pay-API-Token": CRYPTO_BOT_API_TOKEN,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      asset,
-      amount,
-      description: `Deposit ${amount} ${asset}`,
-      paid_btn_name: "return",
-      paid_btn_url: window.location.origin,
-    }),
-  })
-
-  const data = await response.json()
-  if (!response.ok) {
-    throw new Error(data.error || "Failed to create invoice")
+  const payload: Record<string, any> = {
+    amount,
   }
 
-  return data
+  if (currencyType === CurrencyType.Fiat) {
+    payload.currencyType = "fiat"
+    payload.fiat = fiat
+  } else {
+    payload.asset = asset
+  }
+
+  try {
+    const response = await fetch(`https://pay.crypt.bot/api/createInvoice`, {
+      method: "POST",
+      headers: {
+        "Crypto-Pay-API-Token": CRYPTO_BOT_API_TOKEN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...payload,
+        description: `Deposit ${amount} ${fiat || asset}`,
+        paid_btn_name: "return",
+        paid_btn_url: window.location.origin,
+      }),
+    })
+
+    if (!response.ok) {
+      const error = await response.json()
+      throw new Error(error.error || "Failed to create invoice")
+    }
+
+    const data = await response.json()
+    return data
+  } catch (error) {
+    console.error("Error creating invoice:", error)
+    throw error
+  }
 }
 
 export async function getWalletBalance() {
-  const response = await fetch("/api/wallet-balance")
-  if (!response.ok) {
+  try {
+    const response = await fetch("/api/wallet-balance", {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
+    }
+
+    const data = await response.json()
+    return data
+  } catch (error) {
+    console.error("Error fetching wallet balance:", error)
     throw new Error("Failed to fetch wallet balance")
   }
-  return response.json()
 }
 

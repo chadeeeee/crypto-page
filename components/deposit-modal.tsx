@@ -5,8 +5,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
 import { translations } from "@/utils/translations"
-import { createCryptoBotInvoice } from "@/utils/crypto-bot"
-import CryptoBotIcon from "@/public/cb.webp"
+import { createCryptoBotInvoice, CurrencyType } from "@/utils/crypto-bot"
 
 interface DepositModalProps {
   isOpen: boolean
@@ -101,13 +100,20 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       setIsLoading(true)
       setError(null)
 
+      const isFiat = isFiatCurrency(selectedCurrency.id)
       const invoice = await createCryptoBotInvoice({
-        asset: selectedCurrency.symbol,
-        amount: Number.parseFloat(amount),
+        amount: Number(amount),
+        currencyType: isFiat ? CurrencyType.Fiat : CurrencyType.Crypto,
+        fiat: isFiat ? selectedCurrency.id : undefined,
+        asset: !isFiat ? selectedCurrency.id : undefined,
       })
 
       // Redirect to the payment URL
-      window.location.href = invoice.pay_url
+      if (invoice.pay_url) {
+        window.location.href = invoice.pay_url
+      } else {
+        throw new Error("No payment URL received")
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create payment")
     } finally {
@@ -131,7 +137,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           </h2>
         </div>
 
-        <div className="flex-1 overflow-auto bg-[#fffff] p-4">
+        <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
           {!selectedCurrency ? (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -233,7 +239,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
                       <Image
-                        src={CryptoBotIcon}
+                        src="/crypto-bot-logo.png"
                         alt="Crypto Bot"
                         width={35}
                         height={35}
