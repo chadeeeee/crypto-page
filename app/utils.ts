@@ -5,5 +5,8 @@ export function someFunction() {
 
 export function getWalletBalance() {
     // Sample function implementation
-    console.log("Get wallet balance function called");
+    return [
+        { available_balance: 100, usd_rate: 1 },
+        { available_balance: 200, usd_rate: 1.1 }
+    ];
 }
