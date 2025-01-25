@@ -13,6 +13,7 @@ import { translations as homeTranslations } from "@/utils/home-translations"
 import type { Translations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
+import { getWalletBalance } from './utils';
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -354,6 +355,15 @@ export default function Home() {
           price: cryptos[0]?.price || 0,
           change: cryptos[0]?.change || 0,
         }}
+      /> */}
+      <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
+      <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
+    </main>
+  )
+}
+
+        }}
+
       /> */}
       <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
       <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
