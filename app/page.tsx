@@ -193,8 +193,8 @@ export default function Home() {
 
   const getTranslation = (key: keyof Translations): string => {
     const translation = homeTranslations[key]
-    if (typeof translation === 'object' && translation !== null) {
-      return translation[language] || key
+    if (typeof translation === 'object' && translation !== null && language in translation) {
+      return translation[language as keyof typeof translation] || key
     }
     return key
   }
