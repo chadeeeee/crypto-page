@@ -5,12 +5,14 @@ import { ArrowLeft, ChevronRight } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
 import { translations } from "@/utils/translations"
-import { createCryptoBotInvoice, CurrencyType } from "@/utils/crypto-bot"
+import { createCryptoBotInvoice, CurrencyType, CreateInvoiceResponse } from "@/utils/crypto-bot"
+import { isFiatCurrency } from "@/utils/currency-utils"
 
 interface DepositModalProps {
   isOpen: boolean
   onClose: () => void
   language: Language
+  selectedCurrency: Currency
 }
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
@@ -58,50 +60,20 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
   },
 ]
 
-function isFiatCurrency(id: string): id is CurrencyId {
-  return ["RUB", "KZT", "BYN"].includes(id)
-}
-
-export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
-  const [amount, setAmount] = useState<string>("")
-  const [isExpanded, setIsExpanded] = useState(false)
+export function DepositModal({ isOpen, onClose, language, selectedCurrency }: DepositModalProps) {
+  const [amount, setAmount] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const getCurrencyName = (currency: DepositCurrency) => {
-    if (isFiatCurrency(currency.id)) {
-      return translations.currencyNames?.[currency.id]?.[language] || currency.name
-    }
-    return currency.name
-  }
-
-  const handleCurrencySelect = (currency: DepositCurrency) => {
-    setSelectedCurrency(currency)
-    setError(null)
-  }
-
-  const handleBack = () => {
-    if (selectedCurrency) {
-      setSelectedCurrency(null)
-      setAmount("")
-      setError(null)
-    } else if (isExpanded) {
-      setIsExpanded(false)
-    } else {
-      onClose()
-    }
-  }
-
-  const handleContinue = async () => {
-    if (!selectedCurrency || !amount) return
+  const handleDeposit = async () => {
+    if (!amount) return
 
     try {
       setIsLoading(true)
       setError(null)
 
       const isFiat = isFiatCurrency(selectedCurrency.id)
-      const invoice = await createCryptoBotInvoice({
+      const invoice: CreateInvoiceResponse = await createCryptoBotInvoice({
         amount: Number(amount),
         currencyType: isFiat ? CurrencyType.Fiat : CurrencyType.Crypto,
         fiat: isFiat ? selectedCurrency.id : undefined,
