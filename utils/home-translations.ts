@@ -18,7 +18,7 @@ interface Translations {
   }
 }
 
-export const translations: Translations = {
+export const translations = {
   totalBalance: {
     ru: "Общий баланс",
     en: "Total Balance",
@@ -81,9 +81,9 @@ export const translations: Translations = {
       en: "Belarusian Ruble",
     },
   },
-}
-
-export { translations as homeTranslations }
+} as const
 
 export type { Translations }
+
+export { translations as homeTranslations }
 
