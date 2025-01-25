@@ -27,6 +27,7 @@ export type CurrencyTranslations = Record<CurrencyId, {
 
 export interface Translations {
   totalBalance: Record<Language, string>
+  loading: Record<Language, string>
   deposit: Record<Language, string>
   withdraw: Record<Language, string>
   exchange: Record<Language, string>

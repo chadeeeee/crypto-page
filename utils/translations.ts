@@ -5,6 +5,10 @@ export const translations: Translations = {
     ru: 'Общий баланс',
     en: 'Total Balance',
   },
+  loading: {
+    ru: 'Загрузка',
+    en: 'Loading',
+  },
   deposit: {
     ru: 'Депозит',
     en: 'Deposit',
