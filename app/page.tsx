@@ -13,7 +13,7 @@ import { homeTranslations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
 import { getWalletBalance } from "@/utils/crypto-bot"
-import type { Translations } from "@/utils/home-translations"
+import type { Translations } from "@/app/types/app"
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
