@@ -1,12 +1,8 @@
-"use client"
-
 import { useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import Image from "next/image"
-import { createCryptoBotInvoice } from "@/utils/crypto-bot"
+import { createCryptoBotInvoice, CurrencyType } from "@/utils/crypto-bot"
 import type { Language } from "@/app/types/app"
-// import { translations } from "@/utils/translations"
-// import type { translations } from "@/utils/translations"
 
 interface PaymentModalProps {
   isOpen: boolean
@@ -20,10 +16,6 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-//   const getTranslation = (key: keyof Translations) => {
-//     return translations[key]?.[language] || key
-//   }
-
   const handlePayment = async () => {
     if (!amount) return
 
@@ -34,6 +26,7 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
       const invoice = await createCryptoBotInvoice({
         asset,
         amount: Number.parseFloat(amount),
+        currencyType: CurrencyType.Crypto, // Add this line
       })
 
       // Redirect to the payment URL
@@ -115,4 +108,3 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
     </div>
   )
 }
-
