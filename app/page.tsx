@@ -13,7 +13,7 @@ import { homeTranslations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
 import { getWalletBalance } from "@/utils/crypto-bot"
-import type { Translations } from "@/app/types/app"
+import type { Translations } from "@/utils/home-translations" // Updated import line
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -191,7 +191,8 @@ export default function Home() {
     return () => clearInterval(interval)
   }, [])
 
-  const getTranslation = (key: keyof Translations) => {
+  const getTranslation = (key: keyof typeof homeTranslations) => {
+    // Updated getTranslation function
     return homeTranslations[key]?.[language] || key
   }
 
