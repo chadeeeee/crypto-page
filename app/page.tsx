@@ -192,7 +192,9 @@ export default function Home() {
   }, [])
 
   const getTranslation = (key: keyof typeof homeTranslations) => {
-    // Updated getTranslation function
+    if (key === "currencyNames") {
+      return homeTranslations.currencyNames
+    }
     return homeTranslations[key]?.[language] || key
   }
 
