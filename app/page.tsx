@@ -4,7 +4,6 @@ import { useState, useEffect } from "react"
 import { Navigation } from "@/components/navigation"
 import { DepositModal } from "@/components/deposit-modal"
 import { ExchangeModal } from "@/components/exchange-modal"
-import { PaymentModal } from "@/components/payment-modal"
 import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2, CreditCard } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
@@ -13,7 +12,7 @@ import { translations as homeTranslations } from "@/utils/home-translations"
 import type { Translations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
-import { getWalletBalance, someFunction } from './utils';
+import { getWalletBalance } from "@/utils/crypto-bot"
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -114,7 +113,8 @@ export default function Home() {
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
+  //const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
 
   const [currencies, setCurrencies] = useState<Currency[]>(() =>
     INITIAL_CURRENCIES.map((c) => ({
@@ -172,6 +172,7 @@ export default function Home() {
 
   useEffect(() => {
     async function fetchBalance() {
+      setIsLoading(true)
       try {
         const balanceData = await getWalletBalance()
         // Sum up all currency balances and convert to USD
@@ -181,7 +182,9 @@ export default function Home() {
         setBalance(`${totalBalance.toFixed(2)}$`)
       } catch (error) {
         console.error("Failed to fetch balance:", error)
-        setBalance("Error")
+        setBalance("Error fetching balance")
+      } finally {
+        setIsLoading(false)
       }
     }
 
@@ -191,16 +194,11 @@ export default function Home() {
     return () => clearInterval(interval)
   }, [])
 
-  const getTranslation = (key: keyof Translations): string => {
-    const translation = homeTranslations[key]
-    if (typeof translation === 'object' && translation !== null && language in translation) {
-      return translation[language as keyof typeof translation] || key
+  const getTranslation = (key: keyof typeof homeTranslations): string => {
+    if (key === "currencyNames") {
+      return "" // Return empty string for object type
     }
-    return key
-  }
-  
-  const getCurrencyNameTranslation = (currencyId: CurrencyId, language: Language): string => {
-    return homeTranslations.currencyNames[currencyId][language] || currencyId
+    return homeTranslations[key]?.[language] || key.toString()
   }
 
   return (
@@ -214,7 +212,7 @@ export default function Home() {
           <div suppressHydrationWarning className="text-sm text-gray-700">
             {getTranslation("totalBalance")}
           </div>
-          <div className="text-2xl font-bold text-black">{balance}</div>
+          <div className="text-2xl font-bold text-black">{isLoading ? "Loading..." : balance}</div>
 
           <div className="flex justify-center gap-6 mt-4">
             <button className="flex flex-col items-center text-blue-500" onClick={() => setIsDepositModalOpen(true)}>
@@ -236,13 +234,6 @@ export default function Home() {
                 <RefreshCcw className="h-6 w-6" />
               </div>
               <span className="text-sm mt-1">{getTranslation("exchange")}</span>
-            </button>
-
-            <button className="flex flex-col items-center text-blue-500" onClick={() => setIsPaymentModalOpen(true)}>
-              <div className="p-2 rounded-full bg-blue-500/10">
-                <CreditCard className="h-6 w-6" />
-              </div>
-              <span className="text-sm mt-1">{getTranslation("pay")}</span>
             </button>
           </div>
         </div>
@@ -283,7 +274,7 @@ export default function Home() {
                       {currency.icon}
                     </div>
                     <div>
-                      <div className="text-gray-900">{getCurrencyNameTranslation(currency.id, language)}</div>
+                      <div className="text-gray-900">{getTranslation(`currencyNames.${currency.id}`)}</div>
                       <div className="text-sm text-gray-600">{currency.rate}</div>
                     </div>
                   </div>
@@ -338,8 +329,13 @@ export default function Home() {
 
       <Navigation />
 
-      <DepositModal isOpen={isDepositModalOpen} onClose={() => setIsDepositModalOpen(false)} language={language} />
-      {/* <ExchangeModal
+      <DepositModal
+        isOpen={isDepositModalOpen}
+        onClose={() => setIsDepositModalOpen(false)}
+        language={language}
+        selectedCurrency="RUB"
+      />
+      <ExchangeModal
         isOpen={isExchangeModalOpen}
         onClose={() => setIsExchangeModalOpen(false)}
         fromCurrency={{
@@ -355,10 +351,11 @@ export default function Home() {
           price: cryptos[0]?.price || 0,
           change: cryptos[0]?.change || 0,
         }}
-      /> */}
+      />
       <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
-      <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
+      {/*<PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />*/}
     </main>
   )
 }
 
+  
