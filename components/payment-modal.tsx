@@ -1,18 +1,18 @@
 import { useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import Image from "next/image"
-import { createCryptoBotInvoice } from "@/utils/crypto-bot"
-import type { Language } from "@/app/types/app"
+import { CrypoBotAPI } from "crypto-bot-api"
+
+const client = new CrypoBotAPI('328886:AA04MEO0b6pD9f4iGsk7xxEd5wdXcHAGT91') // Ваш API-токен
 
 interface PaymentModalProps {
   isOpen: boolean
   onClose: () => void
-  language: Language
 }
 
-export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
+export function PaymentModal({ isOpen, onClose }: PaymentModalProps) {
   const [amount, setAmount] = useState("")
-  const [asset, setAsset] = useState("USDT")
+  const [asset, setAsset] = useState("TON")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,16 +23,16 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
       setIsLoading(true)
       setError(null)
 
-      const invoice = await createCryptoBotInvoice({
-        asset,
-        amount: Number.parseFloat(amount),
-        currencyType: CurrencyType.Crypto, // Add this line
+      // Створення рахунку через CrypoBotAPI
+      const invoice = await client.createInvoice({
+        amount: parseFloat(amount),
+        asset, // Наприклад, 'TON'
       })
 
-      // Redirect to the payment URL
-      window.location.href = invoice.pay_url
+      // Перенаправлення користувача на сторінку оплати
+      window.location.href = invoice.payUrl
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create payment")
+      setError(err instanceof Error ? err.message : "Не вдалося створити рахунок")
     } finally {
       setIsLoading(false)
     }
@@ -66,16 +66,16 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
                   onChange={(e) => setAsset(e.target.value)}
                   className="text-2xl text-gray-500 bg-transparent outline-none"
                 >
-                  <option value="USDT">USDT</option>
+                  <option value="TON">TON</option>
                   <option value="BTC">BTC</option>
-                  <option value="ETH">ETH</option>
+                  <option value="USDT">USDT</option>
                 </select>
               </div>
             </div>
 
             <div className="mt-6">
               <div className="p-4 rounded-lg bg-gray-50 mb-4">
-                <div className="text-sm text-gray-500">Метод оплаты</div>
+                <div className="text-sm text-gray-500">Метод оплати</div>
                 <div className="flex items-center gap-2 mt-2">
                   <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
                     <Image
@@ -98,7 +98,7 @@ export function PaymentModal({ isOpen, onClose, language }: PaymentModalProps) {
                   disabled={isLoading}
                   className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50"
                 >
-                  {isLoading ? "Загрузка" : "Платить"}
+                  {isLoading ? "Загрузка" : "Платити"}
                 </button>
               )}
             </div>
