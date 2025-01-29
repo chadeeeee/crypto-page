@@ -4,16 +4,14 @@ import { useState, useEffect } from "react"
 import { Navigation } from "@/components/navigation"
 import { DepositModal } from "@/components/deposit-modal"
 import { ExchangeModal } from "@/components/exchange-modal"
-import { PaymentModal } from "@/components/payment-modal"
-import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2, CreditCard } from "lucide-react"
+import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2 } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
 import { LanguageSwitcher } from "@/components/language-switcher"
-import { translations as homeTranslations } from "@/utils/home-translations"
-import type { Translations } from "@/utils/home-translations"
+import { homeTranslations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
-import { getWalletBalance, someFunction } from './utils';
+import { getWalletBalance } from "@/utils/crypto-bot"
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -114,7 +112,6 @@ export default function Home() {
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
 
   const [currencies, setCurrencies] = useState<Currency[]>(() =>
     INITIAL_CURRENCIES.map((c) => ({
@@ -181,7 +178,6 @@ export default function Home() {
         setBalance(`${totalBalance.toFixed(2)}$`)
       } catch (error) {
         console.error("Failed to fetch balance:", error)
-        setBalance("Error")
       }
     }
 
@@ -190,18 +186,6 @@ export default function Home() {
     const interval = setInterval(fetchBalance, 60000)
     return () => clearInterval(interval)
   }, [])
-
-  const getTranslation = (key: keyof Translations): string => {
-    const translation = homeTranslations[key]
-    if (typeof translation === 'object' && translation !== null && language in translation) {
-      return translation[language as keyof typeof translation] || key
-    }
-    return key
-  }
-  
-  const getCurrencyNameTranslation = (currencyId: CurrencyId, language: Language): string => {
-    return homeTranslations.currencyNames[currencyId][language] || currencyId
-  }
 
   return (
     <main className="pb-20">
@@ -212,46 +196,39 @@ export default function Home() {
       <div className="p-4 space-y-6">
         <div className="text-center">
           <div suppressHydrationWarning className="text-sm text-gray-700">
-            {getTranslation("totalBalance")}
+            {homeTranslations.totalBalance[language]}
           </div>
           <div className="text-2xl font-bold text-black">{balance}</div>
 
-          <div className="flex justify-center gap-6 mt-4">
+          <div className="flex justify-center gap-8 mt-4">
             <button className="flex flex-col items-center text-blue-500" onClick={() => setIsDepositModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <ArrowUpFromLine className="h-6 w-6" />
               </div>
-              <span className="text-sm mt-1">{getTranslation("deposit")}</span>
+              <span className="text-sm mt-1">{homeTranslations.deposit[language]}</span>
             </button>
 
             <button className="flex flex-col items-center text-blue-500" onClick={() => setIsWithdrawModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <ArrowDownToLine className="h-6 w-6" />
               </div>
-              <span className="text-sm mt-1">{getTranslation("withdraw")}</span>
+              <span className="text-sm mt-1">{homeTranslations.withdraw[language]}</span>
             </button>
 
             <button className="flex flex-col items-center text-blue-500" onClick={() => setIsExchangeModalOpen(true)}>
               <div className="p-2 rounded-full bg-blue-500/10">
                 <RefreshCcw className="h-6 w-6" />
               </div>
-              <span className="text-sm mt-1">{getTranslation("exchange")}</span>
-            </button>
-
-            <button className="flex flex-col items-center text-blue-500" onClick={() => setIsPaymentModalOpen(true)}>
-              <div className="p-2 rounded-full bg-blue-500/10">
-                <CreditCard className="h-6 w-6" />
-              </div>
-              <span className="text-sm mt-1">{getTranslation("pay")}</span>
+              <span className="text-sm mt-1">{homeTranslations.exchange[language]}</span>
             </button>
           </div>
         </div>
 
         <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{getTranslation("profile")}</div>
+          <div className="text-sm text-blue-500/80">{homeTranslations.profile[language]}</div>
           <div className="p-3 rounded bg-ededed">
             <div className="text-gray-900">{userId}</div>
-            <div className="text-gray-600 text-sm">{getTranslation("accountId")}</div>
+            <div className="text-gray-600 text-sm">{homeTranslations.accountId[language]}</div>
           </div>
           <div className="p-3 rounded bg-ededed">
             <div className="flex items-center gap-2 text-gray-900">
@@ -261,16 +238,16 @@ export default function Home() {
               <span>/</span>
               <span className="text-red-500">0</span>
             </div>
-            <div className="text-gray-600 text-sm">{getTranslation("statistics")}</div>
+            <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
           </div>
           <div className="p-3 rounded bg-ededed">
             <div className="text-gray-900">0,00 USDT</div>
-            <div className="text-gray-600 text-sm">{getTranslation("tradingVolume")}</div>
+            <div className="text-gray-600 text-sm">{homeTranslations.tradingVolume[language]}</div>
           </div>
         </div>
 
         <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{getTranslation("fiatAccounts")}</div>
+          <div className="text-sm text-blue-500/80">{homeTranslations.fiatAccounts[language]}</div>
           <div className="space-y-2">
             {currencies
               .filter((currency) => currency.isVisible)
@@ -283,7 +260,9 @@ export default function Home() {
                       {currency.icon}
                     </div>
                     <div>
-                      <div className="text-gray-900">{getCurrencyNameTranslation(currency.id, language)}</div>
+                      <div className="text-gray-900">
+                        {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] || currency.name}
+                      </div>
                       <div className="text-sm text-gray-600">{currency.rate}</div>
                     </div>
                   </div>
@@ -296,12 +275,12 @@ export default function Home() {
             className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
           >
             <Settings2 className="w-5 h-5" />
-            <span className="text-sm">{getTranslation("settings")}</span>
+            <span className="text-sm">{homeTranslations.settings[language]}</span>
           </Link>
         </div>
 
         <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{getTranslation("cryptocurrencies")}</div>
+          <div className="text-sm text-blue-500/80">{homeTranslations.cryptocurrencies[language]}</div>
           <div className="space-y-2">
             {cryptos
               .filter((crypto) => crypto.isVisible)
@@ -331,7 +310,7 @@ export default function Home() {
             className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
           >
             <Settings2 className="w-5 h-5" />
-            <span className="text-sm">{getTranslation("settings")}</span>
+            <span className="text-sm">{homeTranslations.settings[language]}</span>
           </Link>
         </div>
       </div>
@@ -339,7 +318,7 @@ export default function Home() {
       <Navigation />
 
       <DepositModal isOpen={isDepositModalOpen} onClose={() => setIsDepositModalOpen(false)} language={language} />
-      {/* <ExchangeModal
+      <ExchangeModal
         isOpen={isExchangeModalOpen}
         onClose={() => setIsExchangeModalOpen(false)}
         fromCurrency={{
@@ -355,9 +334,9 @@ export default function Home() {
           price: cryptos[0]?.price || 0,
           change: cryptos[0]?.change || 0,
         }}
-      /> */}
+      />
+
       <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
-      <PaymentModal isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} language={language} />
     </main>
   )
 }

@@ -27,7 +27,6 @@ export type CurrencyTranslations = Record<CurrencyId, {
 
 export interface Translations {
   totalBalance: Record<Language, string>
-  loading: Record<Language, string>
   deposit: Record<Language, string>
   withdraw: Record<Language, string>
   exchange: Record<Language, string>
@@ -38,7 +37,7 @@ export interface Translations {
   fiatAccounts: Record<Language, string>
   cryptocurrencies: Record<Language, string>
   settings: Record<Language, string>
-  whatToDeposit: Record<Language, string> // Ensure this line is present
+  whatToDeposit: Record<Language, string>
   youAreDepositing: Record<Language, string>
   balance: Record<Language, string>
   paymentMethod: Record<Language, string>
@@ -62,8 +61,6 @@ export interface Translations {
   exchangeTitle: Record<Language, string>
   collapse: Record<Language, string>
   showAll: Record<Language, string>
-  payment: Record<Language, string>
-  pay: Record<Language, string>
 }
 
 export interface Currency {
@@ -103,3 +100,4 @@ export interface WithdrawModalProps {
   isOpen: boolean
   onClose: () => void
 }
+

@@ -5,14 +5,13 @@ import { ArrowLeft, ChevronRight } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
 import { translations } from "@/utils/translations"
-import { createCryptoBotInvoice, CreateInvoiceResponse } from "@/utils/crypto-bot"
-import { isFiatCurrency } from "@/utils/currency-utils"
+import { createCryptoBotInvoice } from "@/utils/crypto-bot"
+import CryptoBotIcon from "@/public/cb.webp"
 
 interface DepositModalProps {
   isOpen: boolean
   onClose: () => void
   language: Language
-  selectedCurrency: Currency
 }
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
@@ -60,32 +59,55 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
   },
 ]
 
-export function DepositModal({ isOpen, onClose, language, selectedCurrency }: DepositModalProps) {
-  const [amount, setAmount] = useState("")
+function isFiatCurrency(id: string): id is CurrencyId {
+  return ["RUB", "KZT", "BYN"].includes(id)
+}
+
+export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
+  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
+  const [amount, setAmount] = useState<string>("")
+  const [isExpanded, setIsExpanded] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const handleDeposit = async () => {
-    if (!amount) return
+  const getCurrencyName = (currency: DepositCurrency) => {
+    if (isFiatCurrency(currency.id)) {
+      return translations.currencyNames?.[currency.id]?.[language] || currency.name
+    }
+    return currency.name
+  }
+
+  const handleCurrencySelect = (currency: DepositCurrency) => {
+    setSelectedCurrency(currency)
+    setError(null)
+  }
+
+  const handleBack = () => {
+    if (selectedCurrency) {
+      setSelectedCurrency(null)
+      setAmount("")
+      setError(null)
+    } else if (isExpanded) {
+      setIsExpanded(false)
+    } else {
+      onClose()
+    }
+  }
+
+  const handleContinue = async () => {
+    if (!selectedCurrency || !amount) return
 
     try {
       setIsLoading(true)
       setError(null)
 
-      const isFiat = isFiatCurrency(selectedCurrency.id)
-      const invoice: CreateInvoiceResponse = await createCryptoBotInvoice({
-        amount: Number(amount),
-        currencyType: isFiat ? CurrencyType.Fiat : CurrencyType.Crypto,
-        fiat: isFiat ? selectedCurrency.id : undefined,
-        asset: !isFiat ? selectedCurrency.id : undefined,
+      const invoice = await createCryptoBotInvoice({
+        asset: selectedCurrency.symbol,
+        amount: Number.parseFloat(amount),
       })
 
       // Redirect to the payment URL
-      if (invoice.pay_url) {
-        window.location.href = invoice.pay_url
-      } else {
-        throw new Error("No payment URL received")
-      }
+      window.location.href = invoice.pay_url
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create payment")
     } finally {
@@ -109,7 +131,7 @@ export function DepositModal({ isOpen, onClose, language, selectedCurrency }: De
           </h2>
         </div>
 
-        <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
+        <div className="flex-1 overflow-auto bg-[#fffff] p-4">
           {!selectedCurrency ? (
             <div className="space-y-4">
               <div className="space-y-2">
