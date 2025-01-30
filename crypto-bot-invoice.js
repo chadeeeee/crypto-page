@@ -4,8 +4,8 @@ const client = new CrypoBotAPI('328886:AA04MEO0b6pD9f4iGsk7xxEd5wdXcHAGT91');
 
 // Only required parameters
 client.createInvoice({
-  amount: 9.5,
-  asset: 'TON'
+  amount: 10.000,
+  asset: 'RUB'
 }).then(invoice => {
   // Send invoice.payUrl to user
 
