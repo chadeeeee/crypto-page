@@ -78,6 +78,15 @@ const INITIAL_CRYPTOS: Item[] = [
     isVisible: true,
   },
   {
+    id: "BANANA",
+    name: "Banana",
+    subtitle: "BANANA",
+    symbol: "BANANA",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/4704.png",
+    bgColor: "bg-yellow-400",
+    isVisible: false,
+  },
+  {
     id: "TON",
     name: "Toncoin",
     subtitle: "TON",

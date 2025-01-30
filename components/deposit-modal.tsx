@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { ArrowLeft, ChevronRight } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
@@ -65,6 +65,21 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
   const [amount, setAmount] = useState<string>("")
   const [isExpanded, setIsExpanded] = useState(false)
+  const [convertedAmount, setConvertedAmount] = useState<string>("")
+  const [isLoading, setIsLoading] = useState(false)
+
+  // Add conversion rate (this would typically come from an API)
+  const USDT_RUB_RATE = 90 // 1 USDT = 90 RUB (example rate)
+
+  useEffect(() => {
+    if (selectedCurrency?.id === "RUB" && amount) {
+      // Convert RUB to USDT
+      const usdtAmount = (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2)
+      setConvertedAmount(usdtAmount)
+    } else {
+      setConvertedAmount(amount)
+    }
+  }, [amount, selectedCurrency])
 
   const getCurrencyName = (currency: DepositCurrency) => {
     if (isFiatCurrency(currency.id)) {
@@ -91,25 +106,35 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const handleContinue = async () => {
     if (selectedCurrency && amount) {
       try {
+        setIsLoading(true)
+
+        // Calculate the amount in USDT if the selected currency is RUB
+        const usdtAmount =
+          selectedCurrency.id === "RUB" ? (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2) : amount
+
         const response = await fetch("/api/create-invoice", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            amount: Number(amount),
-            asset: selectedCurrency.id,
+            amount: usdtAmount,
+            asset: "USDT", // Always create invoice in USDT
           }),
         })
 
         const invoice = await response.json()
         console.log("Invoice:", invoice)
 
-        if (invoice.payUrl) {
-          window.location.href = invoice.payUrl
+        if (invoice.botPayUrl) {
+          window.location.href = invoice.botPayUrl
+        } else {
+          console.error("No botPayUrl in response")
         }
       } catch (error) {
         console.error("Error creating invoice:", error)
+      } finally {
+        setIsLoading(false)
       }
     }
   }
@@ -208,6 +233,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                 <div className="text-sm text-gray-500 mt-2">
                   {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency.symbol}
                 </div>
+                {selectedCurrency.id === "RUB" && amount && (
+                  <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
+                )}
               </div>
 
               {isFiatCurrency(selectedCurrency.id) && (
@@ -240,9 +268,36 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                 {amount && (
                   <button
                     onClick={handleContinue}
-                    className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors"
+                    disabled={isLoading}
+                    className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {translations.continue?.[language] || "Continue"}
+                    {isLoading ? (
+                      <span className="flex items-center justify-center">
+                        <svg
+                          className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                          xmlns="http://www.w3.org/2000/svg"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                        >
+                          <circle
+                            className="opacity-25"
+                            cx="12"
+                            cy="12"
+                            r="10"
+                            stroke="currentColor"
+                            strokeWidth="4"
+                          ></circle>
+                          <path
+                            className="opacity-75"
+                            fill="currentColor"
+                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                          ></path>
+                        </svg>
+                        {translations.processing?.[language] || "Processing..."}
+                      </span>
+                    ) : (
+                      translations.continue?.[language] || "Continue"
+                    )}
                   </button>
                 )}
               </div>

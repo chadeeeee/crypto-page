@@ -1,8 +1,33 @@
 // Basic types
-export type Language = 'ru' | 'en'
-export type CryptoId1 = 'rub' | 'btc' | 'eth';  // Ваші ідентифікатори
-export type CurrencyId = 'RUB' | 'KZT' | 'BYN'
-export type CryptoId = 'BTC' | 'ETH' | 'USDT' | 'USDC' | 'TON' | 'BNB' | 'SOL' | 'DOGE' | 'ADA' | 'TRX' | 'DOT' | 'LINK' | 'LTC' | 'UNI' | 'ETC' | 'APT' | 'FIL' | 'RENDER' | 'ATOM' | 'SUI' | 'OP' | 'GRT' | 'AAVE' | 'NOT'
+export type Language = "ru" | "en"
+export type CryptoId1 = "rub" | "btc" | "eth" // Ваші ідентифікатори
+export type CurrencyId = "RUB" | "KZT" | "BYN"
+export type CryptoId =
+  | "BTC"
+  | "ETH"
+  | "USDT"
+  | "USDC"
+  | "TON"
+  | "BNB"
+  | "SOL"
+  | "DOGE"
+  | "ADA"
+  | "TRX"
+  | "DOT"
+  | "LINK"
+  | "LTC"
+  | "UNI"
+  | "ETC"
+  | "APT"
+  | "FIL"
+  | "RENDER"
+  | "ATOM"
+  | "SUI"
+  | "OP"
+  | "GRT"
+  | "AAVE"
+  | "NOT"
+  | "BANANA"
 
 // Interfaces
 export interface DepositCurrency {
@@ -20,10 +45,13 @@ export interface TranslationKey {
   }
 }
 
-export type CurrencyTranslations = Record<CurrencyId, {
-  ru: string
-  en: string
-}>
+export type CurrencyTranslations = Record<
+  CurrencyId,
+  {
+    ru: string
+    en: string
+  }
+>
 
 export interface Translations {
   totalBalance: Record<Language, string>
@@ -61,6 +89,7 @@ export interface Translations {
   exchangeTitle: Record<Language, string>
   collapse: Record<Language, string>
   showAll: Record<Language, string>
+  processing: Record<Language, string>
 }
 
 export interface Currency {
@@ -94,7 +123,6 @@ export interface ExchangeModalProps {
   fromCurrency: Currency | Crypto
   toCurrency: Currency | Crypto
 }
-
 
 export interface WithdrawModalProps {
   isOpen: boolean
