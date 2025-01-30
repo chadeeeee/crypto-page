@@ -1,6 +1,8 @@
 const CrypoBotAPI = require('crypto-bot-api');
 
 const client = new CrypoBotAPI('328886:AA04MEO0b6pD9f4iGsk7xxEd5wdXcHAGT91');
+const me = client.getMe();
+console.log(me);
 
 // Only required parameters
 client.createInvoice({
