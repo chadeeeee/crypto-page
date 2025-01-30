@@ -1,11 +1,10 @@
-'use client'
+"use client"
 
-import { useState } from 'react'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
-import Image from 'next/image'
-import type { Language, DepositCurrency, CurrencyId } from '@/app/types/app'
-import { translations } from '@/utils/translations'
-import CryptoBotIcon from '@/public/cb.webp'
+import { useState } from "react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import Image from "next/image"
+import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
+import { translations } from "@/utils/translations"
 
 interface DepositModalProps {
   isOpen: boolean
@@ -15,64 +14,64 @@ interface DepositModalProps {
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
   {
-    id: 'RUB' as const,
-    name: 'Российский рубль',
-    symbol: '₽',
-    icon: '/rub-icon.svg',
-    shortName: 'RUB'
+    id: "RUB" as const,
+    name: "Российский рубль",
+    symbol: "₽",
+    icon: "/rub-icon.svg",
+    shortName: "RUB",
   },
   {
-    id: 'KZT' as const,
-    name: 'Казахстанский тенге',
-    symbol: '₸',
-    icon: '/kzt-icon.svg',
-    shortName: 'KZT'
+    id: "KZT" as const,
+    name: "Казахстанский тенге",
+    symbol: "₸",
+    icon: "/kzt-icon.svg",
+    shortName: "KZT",
   },
   {
-    id: 'BYN' as const,
-    name: 'Белорусский рубль',
-    symbol: 'Br',
-    icon: '/byn-icon.svg',
-    shortName: 'BYN'
-  }
+    id: "BYN" as const,
+    name: "Белорусский рубль",
+    symbol: "Br",
+    icon: "/byn-icon.svg",
+    shortName: "BYN",
+  },
 ]
 
 const CRYPTO_CURRENCIES: DepositCurrency[] = [
   {
-    id: 'BTC',
-    name: 'Bitcoin',
-    symbol: 'BTC',
-    icon: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png'
+    id: "BTC",
+    name: "Bitcoin",
+    symbol: "BTC",
+    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png",
   },
   {
-    id: 'ETH',
-    name: 'Ethereum',
-    symbol: 'ETH',
-    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png'
+    id: "ETH",
+    name: "Ethereum",
+    symbol: "ETH",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png",
   },
   {
-    id: 'USDT',
-    name: 'Tether',
-    symbol: 'USDT',
-    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png'
-  }
+    id: "USDT",
+    name: "Tether",
+    symbol: "USDT",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
+  },
 ]
 
 function isFiatCurrency(id: string): id is CurrencyId {
-  return ['RUB', 'KZT', 'BYN'].includes(id)
+  return ["RUB", "KZT", "BYN"].includes(id)
 }
 
 export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
-  const [amount, setAmount] = useState<string>('')
+  const [amount, setAmount] = useState<string>("")
   const [isExpanded, setIsExpanded] = useState(false)
 
   const getCurrencyName = (currency: DepositCurrency) => {
     if (isFiatCurrency(currency.id)) {
-      return translations.currencyNames?.[currency.id]?.[language] || currency.name;
+      return translations.currencyNames?.[currency.id]?.[language] || currency.name
     }
-    return currency.name;
-  };
+    return currency.name
+  }
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
     setSelectedCurrency(currency)
@@ -81,7 +80,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const handleBack = () => {
     if (selectedCurrency) {
       setSelectedCurrency(null)
-      setAmount('')
+      setAmount("")
     } else if (isExpanded) {
       setIsExpanded(false)
     } else {
@@ -89,9 +88,29 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
     }
   }
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (selectedCurrency && amount) {
-      window.location.href = 'https://t.me/send'
+      try {
+        const response = await fetch("/api/create-invoice", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            amount: Number(amount),
+            asset: selectedCurrency.id,
+          }),
+        })
+
+        const invoice = await response.json()
+        console.log("Invoice:", invoice)
+
+        if (invoice.payUrl) {
+          window.location.href = invoice.payUrl
+        }
+      } catch (error) {
+        console.error("Error creating invoice:", error)
+      }
     }
   }
 
@@ -105,10 +124,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             <ArrowLeft className="h-6 w-6" />
           </button>
           <h2 className="ml-4 text-xl font-medium text-gray-900">
-            {selectedCurrency 
-              ? `${translations.youAreDepositing?.[language] || 'You are depositing'} ${selectedCurrency.id}`
-              : translations.whatToDeposit?.[language] || 'What to deposit'
-            }
+            {selectedCurrency
+              ? `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency.id}`
+              : translations.whatToDeposit?.[language] || "What to deposit"}
           </h2>
         </div>
 
@@ -128,29 +146,21 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                       </div>
                       <div className="text-left">
                         <div className="font-medium text-gray-900">{currency.id}</div>
-                        <div className="text-sm text-gray-600">
-                          {getCurrencyName(currency)}
-                        </div>
+                        <div className="text-sm text-gray-600">{getCurrencyName(currency)}</div>
                       </div>
                     </div>
                     <ChevronRight className="w-5 h-5 text-gray-600" />
                   </button>
                 ))}
-                
+
                 {isExpanded && (
-                  <button
-                    onClick={() => setIsExpanded(false)}
-                    className="w-full text-center py-2 text-blue-500"
-                  >
-                    {translations.collapse?.[language] || 'Свернуть'}
+                  <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
+                    {translations.collapse?.[language] || "Свернуть"}
                   </button>
                 )}
                 {!isExpanded && FIAT_CURRENCIES.length > 1 && (
-                  <button
-                    onClick={() => setIsExpanded(true)}
-                    className="w-full text-center py-2 text-blue-500"
-                  >
-                    {language === 'ru' ? 'Показать все' : 'Show all'}
+                  <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
+                    {language === "ru" ? "Показать все" : "Show all"}
                   </button>
                 )}
               </div>
@@ -196,7 +206,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                   <span className="text-2xl text-gray-500">{selectedCurrency.symbol}</span>
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
-                  {translations.balance?.[language] || 'Balance'}: 0.00 {selectedCurrency.symbol}
+                  {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency.symbol}
                 </div>
               </div>
 
@@ -216,16 +226,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
               <div className="mt-6">
                 <div className="p-4 rounded-lg bg-gray-50 mb-4">
-                  <div className="text-sm text-gray-500">{translations.paymentMethod?.[language] || 'Payment Method'}</div>
+                  <div className="text-sm text-gray-500">
+                    {translations.paymentMethod?.[language] || "Payment Method"}
+                  </div>
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-                      <Image
-                        src={""}
-                        alt="Crypto Bot"
-                        width={35}
-                        height={35}
-                        className="rounded-full"
-                      />
+                      <Image src="/placeholder.svg" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
                     </div>
                     <div className="text-gray-900">Crypto Bot</div>
                   </div>
@@ -236,7 +242,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                     onClick={handleContinue}
                     className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors"
                   >
-                    {translations.continue?.[language] || 'Continue'}
+                    {translations.continue?.[language] || "Continue"}
                   </button>
                 )}
               </div>

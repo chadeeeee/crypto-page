@@ -266,6 +266,15 @@ const INITIAL_CRYPTOS: Item[] = [
     bgColor: "bg-yellow-300",
     isVisible: false,
   },
+  {
+    id: "BANANA",
+    name: "Banana",
+    subtitle: "BANANA",
+    symbol: "BANANA",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/4704.png",
+    bgColor: "bg-yellow-400",
+    isVisible: false,
+  },
 ]
 
 type Language = "ru" | "en"
@@ -320,10 +329,20 @@ const SettingsContent = () => {
     const savedLanguage = (localStorage.getItem("preferred-language") as Language) || "ru"
     setLanguage(savedLanguage)
 
-    // Initialize currencies
+    // Initialize currencies from localStorage or defaults
     const savedCurrencies = localStorage.getItem("currencies")
     if (savedCurrencies) {
-      setCurrencies(JSON.parse(savedCurrencies))
+      // Merge saved visibility states with current currency list
+      const parsedCurrencies = JSON.parse(savedCurrencies)
+      const updatedCurrencies = INITIAL_CURRENCIES.map((currency) => {
+        const savedCurrency = parsedCurrencies.find((c: Item) => c.id === currency.id)
+        return {
+          ...currency,
+          isVisible: savedCurrency ? savedCurrency.isVisible : DEFAULT_VISIBLE_CURRENCIES.includes(currency.id),
+        }
+      })
+      setCurrencies(updatedCurrencies)
+      localStorage.setItem("currencies", JSON.stringify(updatedCurrencies))
     } else {
       const initialCurrencies = INITIAL_CURRENCIES.map((c) => ({
         ...c,
@@ -333,10 +352,20 @@ const SettingsContent = () => {
       localStorage.setItem("currencies", JSON.stringify(initialCurrencies))
     }
 
-    // Initialize cryptos
+    // Initialize cryptos from localStorage or defaults
     const savedCryptos = localStorage.getItem("cryptos")
     if (savedCryptos) {
-      setCryptos(JSON.parse(savedCryptos))
+      // Merge saved visibility states with current crypto list
+      const parsedCryptos = JSON.parse(savedCryptos)
+      const updatedCryptos = INITIAL_CRYPTOS.map((crypto) => {
+        const savedCrypto = parsedCryptos.find((c: Item) => c.id === crypto.id)
+        return {
+          ...crypto,
+          isVisible: savedCrypto ? savedCrypto.isVisible : DEFAULT_VISIBLE_CRYPTOS.includes(crypto.id),
+        }
+      })
+      setCryptos(updatedCryptos)
+      localStorage.setItem("cryptos", JSON.stringify(updatedCryptos))
     } else {
       const initialCryptos = INITIAL_CRYPTOS.map((c) => ({
         ...c,
@@ -347,12 +376,14 @@ const SettingsContent = () => {
     }
   }, [])
 
+  // Save currencies to localStorage whenever they change
   useEffect(() => {
     if (currencies) {
       localStorage.setItem("currencies", JSON.stringify(currencies))
     }
   }, [currencies])
 
+  // Save cryptos to localStorage whenever they change
   useEffect(() => {
     if (cryptos) {
       localStorage.setItem("cryptos", JSON.stringify(cryptos))
@@ -368,7 +399,6 @@ const SettingsContent = () => {
     setter((current) => {
       if (!current) return current
       const updated = current.map((item) => (item.id === id ? { ...item, isVisible: !item.isVisible } : item))
-      localStorage.setItem(type === "currency" ? "currencies" : "cryptos", JSON.stringify(updated))
       return updated
     })
   }

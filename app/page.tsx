@@ -11,6 +11,7 @@ import { LanguageSwitcher } from "@/components/language-switcher"
 import { homeTranslations } from "@/utils/home-translations"
 import { WithdrawModal } from "@/components/withdraw-modal"
 import type { CryptoId } from "@/app/types/app"
+import type React from "react" // Added import for React
 
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -105,7 +106,7 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 ]
 
 export default function Home() {
-  const [balance, setBalance] = useState("0.00$")
+  const [balance] = useState("0.00$")
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
@@ -139,16 +140,31 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    // Load saved currencies from localStorage
     const savedCurrencies = localStorage.getItem("currencies")
     if (savedCurrencies) {
-      setCurrencies(JSON.parse(savedCurrencies))
+      const parsedCurrencies = JSON.parse(savedCurrencies)
+      setCurrencies(
+        parsedCurrencies.map((c: any) => ({
+          ...c,
+          rate: `0.00${c.symbol}`,
+          balance: "0.00",
+        })),
+      )
     }
-  }, [])
 
-  useEffect(() => {
+    // Load saved cryptos from localStorage
     const savedCryptos = localStorage.getItem("cryptos")
     if (savedCryptos) {
-      setCryptos(JSON.parse(savedCryptos))
+      const parsedCryptos = JSON.parse(savedCryptos)
+      setCryptos(
+        parsedCryptos.map((c: any) => ({
+          ...c,
+          balance: 0,
+          price: 0,
+          change: 0,
+        })),
+      )
     }
   }, [])
 
@@ -164,26 +180,6 @@ export default function Home() {
     const searchParams = new URLSearchParams(window.location.search)
     const userIdFromUrl = searchParams.get("user_id") || "0"
     setUserId(userIdFromUrl)
-  }, [])
-
-  useEffect(() => {
-    async function fetchBalance() {
-      try {
-        const balanceData = await getWalletBalance()
-        // Sum up all currency balances and convert to USD
-        const totalBalance = balanceData.reduce((total: number, curr: any) => {
-          return total + curr.available_balance * (curr.usd_rate || 1)
-        }, 0)
-        setBalance(`${totalBalance.toFixed(2)}$`)
-      } catch (error) {
-        console.error("Failed to fetch balance:", error)
-      }
-    }
-
-    fetchBalance()
-    // Fetch balance every minute
-    const interval = setInterval(fetchBalance, 60000)
-    return () => clearInterval(interval)
   }, [])
 
   return (
