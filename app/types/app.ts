@@ -27,7 +27,6 @@ export type CryptoId =
   | "GRT"
   | "AAVE"
   | "NOT"
-  | "BANANA"
 
 // Interfaces
 export interface DepositCurrency {
