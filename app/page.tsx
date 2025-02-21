@@ -107,13 +107,11 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 ]
 
 export default function Home() {
-  const [balance] = useState("0.00$")
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
-  const [walletBalance, setWalletBalance] = useState<string>("0.00")
   const [isVerified, setIsVerified] = useState(false)
   
   const [isTradingEnabled, setIsTradingEnabled] = useState(true)
@@ -227,20 +225,6 @@ export default function Home() {
     setIsWithdrawalAllowed(withdrawalAllowed)
   }, [])
 
-  useEffect(() => {
-    const fetchWalletBalance = async () => {
-      try {
-        const response = await fetch("/api/get-wallet-balance")
-        const data = await response.json()
-        setWalletBalance(data.balance.toFixed(2))
-      } catch (error) {
-        console.error("Error fetching wallet balance:", error)
-      }
-    }
-
-    fetchWalletBalance()
-  }, [])
-
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
       setWarningDialog({
@@ -276,7 +260,7 @@ export default function Home() {
           <div suppressHydrationWarning className="text-sm text-gray-700">
             {homeTranslations.totalBalance[language]}
           </div>
-          <div className="text-2xl font-bold text-black">{walletBalance} USDT</div>
+          <div className="text-2xl font-bold text-black">0.00$</div>
 
           <div className="flex justify-center gap-8 mt-4">
             <button 

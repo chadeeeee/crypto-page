@@ -408,7 +408,7 @@ const SettingsContent = () => {
             <h3 className="text-sm text-blue-500/80 mb-2">{translations.fiatAccounts[language]}</h3>
             <div className="space-y-2">
               {currencies.map((currency) => (
-                <div key={currency.id} className="flex items-center justify-between p-3 rounded bg-gray-100">
+                <div key={currency.id} className="flex items-center justify-between p-3 rounded-xl bg-gray-100">
                   <div className="flex items-center gap-3">
                     <div
                       className={`w-8 h-8 ${
@@ -441,7 +441,7 @@ const SettingsContent = () => {
             <h3 className="text-sm text-blue-500/80 mb-2">{translations.cryptocurrencies[language]}</h3>
             <div className="space-y-2">
               {cryptos.map((crypto) => (
-                <div key={crypto.id} className="flex items-center justify-between p-3 rounded bg-gray-100">
+                <div key={crypto.id} className="flex items-center justify-between p-3 rounded-xl bg-gray-100">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 flex items-center justify-center overflow-hidden">
                       <Image

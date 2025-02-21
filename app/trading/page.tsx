@@ -243,7 +243,7 @@ export default function Trading() {
           {pairs.map((pair) => (
             <div 
               key={pair.id} 
-              className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+              className="flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
               onClick={() => router.push(`/trading/${encodeURIComponent(pair.id)}`)}
             >
               <div className="flex items-center gap-3">

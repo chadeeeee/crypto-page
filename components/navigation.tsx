@@ -20,13 +20,13 @@ export function Navigation() {
 
   return (
     <div className="fixed bottom-0 left-0 right-0 flex justify-around p-4 bg-white border-t border-gray-200">
-      <Link href="/" className={`flex flex-col items-center ${pathname === "/" ? "text-[#3b82f6]" : "text-gray-600"}`}>
+      <Link href="/" className={`flex flex-col items-center ${pathname === "/" ? "text-[#6c5ce7]" : "text-gray-600"}`}>
         <Wallet className="h-6 w-6" />
         <span className="text-sm">{translations.navigation?.assets?.[language] || "Assets"}</span>
       </Link>
       <Link
         href="/trading"
-        className={`flex flex-col items-center ${pathname === "/trading" ? "text-[#3b82f6]" : "text-gray-600"}`}
+        className={`flex flex-col items-center ${pathname === "/trading" ? "text-[#6c5ce7]" : "text-gray-600"}`}
       >
         <BarChart2 className="h-6 w-6" />
         <span className="text-sm">{translations.navigation?.trading?.[language] || "Trading"}</span>

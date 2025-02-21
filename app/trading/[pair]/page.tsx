@@ -186,7 +186,7 @@ export default function TradingPairPage() {
         <div ref={chartContainerRef} className="w-full" />
 
         <div className="flex-1 p-4 overflow-hidden">
-          <div className="p-4 bg-gray-50 rounded-lg h-full overflow-y-auto">
+          <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
             {transactions.length === 0 ? (
               <div className="text-center text-[#6b7280]">
                 <div className="mb-2">
@@ -236,7 +236,7 @@ export default function TradingPairPage() {
                 setTradeType("buy")
                 setShowTradeMenu(true)
               }}
-              className="flex-1 py-3 rounded-lg text-white font-medium bg-emerald-500"
+              className="flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500"
             >
               {getTranslation("buy")}
             </button>
@@ -245,7 +245,7 @@ export default function TradingPairPage() {
                 setTradeType("sell")
                 setShowTradeMenu(true)
               }}
-              className="flex-1 py-3 rounded-lg text-white font-medium bg-[#ef4444]"
+              className="flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444]"
             >
               {getTranslation("sell")}
             </button>
@@ -301,7 +301,7 @@ export default function TradingPairPage() {
                       handleTrade()
                       setShowTradeMenu(false)
                     }}
-                    className={`w-full py-4 rounded-lg text-white font-medium ${
+                    className={`w-full py-4 rounded-xl text-white font-medium ${
                       tradeType === "buy" ? "bg-emerald-500" : "bg-[#ef4444]"
                     }`}
                   >
