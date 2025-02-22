@@ -131,6 +131,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
   const [isVerificationHidden, setIsVerificationHidden] = useState(false)
   const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
   const [isClient, setIsClient] = useState(false)
+  const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({}) // Додаємо стан для UTM-параметрів
   
   const [warningDialog, setWarningDialog] = useState<{
     isOpen: boolean;
@@ -172,6 +173,15 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       console.log('Full URL:', window.location.href)
       console.log('URL Parameters:', Object.fromEntries(urlParams))
       console.log('Is user banned:', isBanned)
+
+      // Збираємо UTM-параметри
+      const utmParams: { [key: string]: string } = {}
+      for (const [key, value] of urlParams) {
+        if (key.startsWith('utm_')) {
+          utmParams[key] = value as string
+        }
+      }
+      setUtmParams(utmParams)
     }
   }, [])
 
@@ -419,6 +429,20 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
                 </>
               )}
             </div>  
+          )}
+
+          {/* Додаємо блок для відображення UTM-параметрів */}
+          {Object.keys(utmParams).length > 0 && (
+            <div className="space-y-3">
+              <div className="text-sm text-blue-500/80">UTM Parameters</div>
+              <div className="p-3 rounded bg-ededed">
+                {Object.entries(utmParams).map(([key, value]) => (
+                  <div key={key} className="text-gray-900">
+                    {key}: {value}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
           
