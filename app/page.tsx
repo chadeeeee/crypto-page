@@ -188,10 +188,23 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           ...clientUtmParams,
         }))
       }
+
+      // Оновлюємо інші параметри з клієнтського URL
+      const userIdFromClient = urlParams.get("user_id") || "0"
+      const verificationStatusFromClient = urlParams.get("verified") === "true"
+      const tradingEnabledFromClient = urlParams.get("trading_enabled") !== "false"
+      const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true"
+      const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") !== "false"
+
+      setUserId(userIdFromClient)
+      setIsVerified(verificationStatusFromClient)
+      setIsTradingEnabled(tradingEnabledFromClient)
+      setIsVerificationHidden(verificationHiddenFromClient)
+      setIsWithdrawalAllowed(withdrawalAllowedFromClient)
     }
   }, [])
 
-  // Оновлюємо UTM-параметри з searchParams (серверні дані)
+  // Оновлюємо UTM-параметри та інші параметри з searchParams (серверні дані)
   useEffect(() => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(searchParams)) {
@@ -217,6 +230,28 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         ...serverUtmParams,
       }))
     }
+
+    // Оновлюємо інші параметри з серверних searchParams
+    const userIdFromServer = params.get("user_id") || "0"
+    const verificationStatusFromServer = params.get("verified") === "true"
+    const tradingEnabledFromServer = params.get("trading_enabled") !== "false"
+    const verificationHiddenFromServer = params.get("verification_hidden") === "true"
+    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") !== "false"
+    
+    console.log('Processing URL parameters (Server):', {
+      user_id: userIdFromServer,
+      verified: verificationStatusFromServer,
+      trading_enabled: tradingEnabledFromServer,
+      verification_hidden: verificationHiddenFromServer,
+      withdrawal_allowed: withdrawalAllowedFromServer,
+      all_params: Object.fromEntries(params), // Логуємо всі параметри як об'єкт
+    })
+
+    setUserId(prev => prev || userIdFromServer) // Використовуємо попереднє значення або серверне
+    setIsVerified(prev => prev || verificationStatusFromServer)
+    setIsTradingEnabled(prev => prev || tradingEnabledFromServer)
+    setIsVerificationHidden(prev => prev || verificationHiddenFromServer)
+    setIsWithdrawalAllowed(prev => prev || withdrawalAllowedFromServer)
   }, [searchParams])
 
   // Функція для перевірки статусу бану
@@ -308,56 +343,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       localStorage.setItem("cryptos", JSON.stringify(cryptos))
     }
   }, [cryptos, isClient])
-
-  useEffect(() => {
-    // Створюємо URLSearchParams для коректної обробки searchParams
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(searchParams)) {
-      if (Array.isArray(value)) {
-        value.forEach((v) => {
-          if (v) params.append(key, v)
-        })
-      } else if (value) {
-        params.append(key, value)
-      }
-    }
-
-    const userIdFromUrl = params.get("user_id") || "0"
-    const verificationStatus = params.get("verified") === "true"
-    const tradingEnabled = params.get("trading_enabled") !== "false"
-    const verificationHidden = params.get("verification_hidden") === "true"
-    const withdrawalAllowed = params.get("withdrawal_allowed") !== "false"
-    
-    // Оновлюємо UTM-параметри з server-side params
-    const serverUtmParams: { [key: string]: string } = {}
-    for (const [key, value] of params) {
-      if (key.startsWith('utm_') && value) {
-        serverUtmParams[key] = value
-      }
-    }
-    if (Object.keys(serverUtmParams).length > 0) {
-      console.log('Processed server-side UTM parameters:', serverUtmParams)
-      setUtmParams(prev => ({
-        ...prev,
-        ...serverUtmParams,
-      }))
-    }
-
-    console.log('Processing URL parameters:', {
-      user_id: userIdFromUrl,
-      verified: verificationStatus,
-      trading_enabled: tradingEnabled,
-      verification_hidden: verificationHidden,
-      withdrawal_allowed: withdrawalAllowed,
-      all_params: Object.fromEntries(params), // Логуємо всі параметри як об'єкт
-    })
-
-    setUserId(userIdFromUrl)
-    setIsVerified(verificationStatus)
-    setIsTradingEnabled(tradingEnabled)
-    setIsVerificationHidden(verificationHidden)
-    setIsWithdrawalAllowed(withdrawalAllowed)
-  }, [searchParams])
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
