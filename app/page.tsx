@@ -183,7 +183,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       }
       if (Object.keys(clientUtmParams).length > 0) {
         console.log('Client-side UTM Parameters:', clientUtmParams)
-        setUtmParams(prev => ({ ...prev, ...clientUtmParams }))
+        setUtmParams(prev => ({
+          ...prev,
+          ...clientUtmParams,
+        }))
       }
     }
   }, [])
@@ -193,7 +196,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(searchParams)) {
       if (Array.isArray(value)) {
-        value.forEach(v => params.append(key, v))
+        value.forEach((v) => {
+          if (v) params.append(key, v)
+        })
       } else if (value) {
         params.append(key, value)
       }
@@ -207,7 +212,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
     if (Object.keys(serverUtmParams).length > 0) {
       console.log('Processed server-side UTM parameters:', serverUtmParams)
-      setUtmParams(prev => ({ ...prev, ...serverUtmParams }))
+      setUtmParams(prev => ({
+        ...prev,
+        ...serverUtmParams,
+      }))
     }
   }, [searchParams])
 
@@ -462,7 +470,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             <div className="space-y-3">
               <div className="text-sm text-blue-500/80">UTM Parameters</div>
               <div className="p-3 rounded bg-ededed">
-                {Object.entries(utmParams).map(([key, value]) => (
+                {Object.entries(utmParams).sort().map(([key, value]) => (
                   <div key={key} className="text-gray-900">
                     {key}: {value}
                   </div>
