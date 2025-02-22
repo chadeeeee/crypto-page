@@ -162,7 +162,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     })),
   )
 
-  // Виконуємо ранню перевірку на бан перед рендерингом і оновлюємо UTM
+  // Виконуємо ранню перевірку на бан і оновлюємо UTM на клієнті
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsClient(true)
@@ -177,7 +177,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       // Збираємо UTM-параметри з клієнтського URL
       const clientUtmParams: { [key: string]: string } = {}
       for (const [key, value] of urlParams) {
-        if (key.startsWith('utm_')) {
+        if (key.startsWith('utm_') && value) {
           clientUtmParams[key] = value as string
         }
       }
@@ -187,11 +187,19 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   // Оновлюємо UTM-параметри з searchParams (серверні дані)
   useEffect(() => {
-    const params = new URLSearchParams(searchParams as any)
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(searchParams)) {
+      if (Array.isArray(value)) {
+        value.forEach(v => params.append(key, v))
+      } else if (value) {
+        params.append(key, value)
+      }
+    }
+
     const serverUtmParams: { [key: string]: string } = {}
     for (const [key, value] of params) {
       if (key.startsWith('utm_') && value) {
-        serverUtmParams[key] = value as string
+        serverUtmParams[key] = value
       }
     }
     setUtmParams(prev => ({ ...prev, ...serverUtmParams }))
