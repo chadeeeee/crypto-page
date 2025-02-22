@@ -14,6 +14,20 @@ import { WarningDialog } from "@/components/warning-dialog"
 import type { CryptoId } from "@/app/types/app"
 import type React from "react"
 
+interface TelegramWebApp {
+  ready: () => void;
+  expand: () => void;
+  close: () => void;
+}
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp: TelegramWebApp;
+    };
+  }
+}
+
 type Language = "ru" | "en"
 type CurrencyId = "RUB" | "KZT" | "BYN"
 
@@ -106,17 +120,17 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
   },
 ]
 
-export default function Home() {
+export default function Home({ searchParams }: { searchParams?: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
   const [isVerified, setIsVerified] = useState(false)
-  
   const [isTradingEnabled, setIsTradingEnabled] = useState(true)
   const [isVerificationHidden, setIsVerificationHidden] = useState(false)
   const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
+  const [isClient, setIsClient] = useState(false)
   
   const [warningDialog, setWarningDialog] = useState<{
     isOpen: boolean;
@@ -147,7 +161,15 @@ export default function Home() {
     })),
   )
 
+  // Встановлюємо, що ми на клієнті
+  useEffect(() => {
+    setIsClient(true)
+  }, [])
+
+  // Функція для перевірки бану та закриття WebApp
   const checkAndHandleBanStatus = () => {
+    if (!isClient) return false; // Не виконуємо на сервері
+    
     const urlParams = new URLSearchParams(window.location.search)
     const isBanned = urlParams.get('banned') === 'true'
     
@@ -159,14 +181,15 @@ export default function Home() {
   }
 
   useEffect(() => {
-    // Перевірка бану при завантаженні
+    if (!isClient) return; // Виконуємо тільки на клієнті
+
     const isBanned = checkAndHandleBanStatus()
     
     if (!isBanned && window.Telegram?.WebApp) {
       window.Telegram.WebApp.ready()
       window.Telegram.WebApp.expand()
     }
-  }, [])
+  }, [isClient])
 
   useEffect(() => {
     const preferredLanguage = localStorage.getItem("preferred-language") as Language
@@ -203,27 +226,31 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem("currencies", JSON.stringify(currencies))
-  }, [currencies])
+    if (isClient) {
+      localStorage.setItem("currencies", JSON.stringify(currencies))
+    }
+  }, [currencies, isClient])
 
   useEffect(() => {
-    localStorage.setItem("cryptos", JSON.stringify(cryptos))
-  }, [cryptos])
+    if (isClient) {
+      localStorage.setItem("cryptos", JSON.stringify(cryptos))
+    }
+  }, [cryptos, isClient])
 
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search)
-    const userIdFromUrl = searchParams.get("user_id") || "0"
-    const verificationStatus = searchParams.get("verified") === "true"
-    const tradingEnabled = searchParams.get("trading_enabled") !== "false"
-    const verificationHidden = searchParams.get("verification_hidden") === "true"
-    const withdrawalAllowed = searchParams.get("withdrawal_allowed") !== "false"
+    const params = new URLSearchParams(searchParams as any)
+    const userIdFromUrl = params.get("user_id") || "0"
+    const verificationStatus = params.get("verified") === "true"
+    const tradingEnabled = params.get("trading_enabled") !== "false"
+    const verificationHidden = params.get("verification_hidden") === "true"
+    const withdrawalAllowed = params.get("withdrawal_allowed") !== "false"
     
     setUserId(userIdFromUrl)
     setIsVerified(verificationStatus)
     setIsTradingEnabled(tradingEnabled)
     setIsVerificationHidden(verificationHidden)
     setIsWithdrawalAllowed(withdrawalAllowed)
-  }, [])
+  }, [searchParams])
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
@@ -249,11 +276,7 @@ export default function Home() {
     setIsWithdrawModalOpen(true)
   }
 
-  // Якщо користувач забанений, не рендеримо контент
-  if (checkAndHandleBanStatus()) {
-    return null
-  }
-
+  // На сервері завжди рендеримо контент, перевірка бану відбудеться на клієнті
   return (
     <main className="pb-20">
       <div className="fixed top-4 right-4 z-10">
