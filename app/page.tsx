@@ -120,7 +120,7 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
   },
 ]
 
-export default function Home({ searchParams }: { searchParams?: { [key: string]: string | string[] | undefined } }) {
+export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
@@ -131,7 +131,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
   const [isVerificationHidden, setIsVerificationHidden] = useState(false)
   const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
   const [isClient, setIsClient] = useState(false)
-  const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({}) // Додаємо стан для UTM-параметрів
+  const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({})
   
   const [warningDialog, setWarningDialog] = useState<{
     isOpen: boolean;
@@ -162,7 +162,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     })),
   )
 
-  // Виконуємо ранню перевірку на бан перед рендерингом
+  // Виконуємо ранню перевірку на бан перед рендерингом і оновлюємо UTM
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsClient(true)
@@ -174,16 +174,29 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       console.log('URL Parameters:', Object.fromEntries(urlParams))
       console.log('Is user banned:', isBanned)
 
-      // Збираємо UTM-параметри
-      const utmParams: { [key: string]: string } = {}
+      // Збираємо UTM-параметри з клієнтського URL
+      const clientUtmParams: { [key: string]: string } = {}
       for (const [key, value] of urlParams) {
         if (key.startsWith('utm_')) {
-          utmParams[key] = value as string
+          clientUtmParams[key] = value as string
         }
       }
-      setUtmParams(utmParams)
+      setUtmParams(clientUtmParams)
     }
   }, [])
+
+  // Оновлюємо UTM-параметри з searchParams (серверні дані)
+  useEffect(() => {
+    const params = new URLSearchParams(searchParams as any)
+    const serverUtmParams: { [key: string]: string } = {}
+    for (const [key, value] of params) {
+      if (key.startsWith('utm_') && value) {
+        serverUtmParams[key] = value as string
+      }
+    }
+    setUtmParams(prev => ({ ...prev, ...serverUtmParams }))
+    console.log('Processed server-side UTM parameters:', serverUtmParams)
+  }, [searchParams])
 
   // Функція для перевірки статусу бану
   const checkIsBanned = () => {
