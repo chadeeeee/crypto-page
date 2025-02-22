@@ -147,25 +147,26 @@ export default function Home() {
     })),
   )
 
-  useEffect(() => {
-    const checkBanStatus = () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const isBanned = urlParams.get('banned') === 'true';
-      
-      if (isBanned && window.Telegram && window.Telegram.WebApp) {
-        window.Telegram.WebApp.close();
-      }
-    };
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', checkBanStatus);
-      return () => {
-        document.removeEventListener('DOMContentLoaded', checkBanStatus);
-      };
-    } else {
-      checkBanStatus();
+  const checkAndHandleBanStatus = () => {
+    const urlParams = new URLSearchParams(window.location.search)
+    const isBanned = urlParams.get('banned') === 'true'
+    
+    if (isBanned && window.Telegram?.WebApp) {
+      window.Telegram.WebApp.close()
+      return true
     }
-  }, []);
+    return false
+  }
+
+  useEffect(() => {
+    // Перевірка бану при завантаженні
+    const isBanned = checkAndHandleBanStatus()
+    
+    if (!isBanned && window.Telegram?.WebApp) {
+      window.Telegram.WebApp.ready()
+      window.Telegram.WebApp.expand()
+    }
+  }, [])
 
   useEffect(() => {
     const preferredLanguage = localStorage.getItem("preferred-language") as Language
@@ -213,7 +214,6 @@ export default function Home() {
     const searchParams = new URLSearchParams(window.location.search)
     const userIdFromUrl = searchParams.get("user_id") || "0"
     const verificationStatus = searchParams.get("verified") === "true"
-    
     const tradingEnabled = searchParams.get("trading_enabled") !== "false"
     const verificationHidden = searchParams.get("verification_hidden") === "true"
     const withdrawalAllowed = searchParams.get("withdrawal_allowed") !== "false"
@@ -247,6 +247,11 @@ export default function Home() {
       return
     }
     setIsWithdrawModalOpen(true)
+  }
+
+  // Якщо користувач забанений, не рендеримо контент
+  if (checkAndHandleBanStatus()) {
+    return null
   }
 
   return (
