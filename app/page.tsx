@@ -310,6 +310,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }, [cryptos, isClient])
 
   useEffect(() => {
+    // Створюємо URLSearchParams для коректної обробки searchParams
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(searchParams)) {
       if (Array.isArray(value)) {
@@ -327,14 +328,28 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const verificationHidden = params.get("verification_hidden") === "true"
     const withdrawalAllowed = params.get("withdrawal_allowed") !== "false"
     
+    // Оновлюємо UTM-параметри з server-side params
+    const serverUtmParams: { [key: string]: string } = {}
+    for (const [key, value] of params) {
+      if (key.startsWith('utm_') && value) {
+        serverUtmParams[key] = value
+      }
+    }
+    if (Object.keys(serverUtmParams).length > 0) {
+      console.log('Processed server-side UTM parameters:', serverUtmParams)
+      setUtmParams(prev => ({
+        ...prev,
+        ...serverUtmParams,
+      }))
+    }
+
     console.log('Processing URL parameters:', {
       user_id: userIdFromUrl,
       verified: verificationStatus,
       trading_enabled: tradingEnabled,
       verification_hidden: verificationHidden,
       withdrawal_allowed: withdrawalAllowed,
-      // Логуємо всі параметри, щоб переконатися, що UTM-параметри присутні
-      all_params: Object.fromEntries(params),
+      all_params: Object.fromEntries(params), // Логуємо всі параметри як об'єкт
     })
 
     setUserId(userIdFromUrl)
