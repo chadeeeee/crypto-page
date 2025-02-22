@@ -310,7 +310,17 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }, [cryptos, isClient])
 
   useEffect(() => {
-    const params = new URLSearchParams(searchParams as any)
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(searchParams)) {
+      if (Array.isArray(value)) {
+        value.forEach((v) => {
+          if (v) params.append(key, v)
+        })
+      } else if (value) {
+        params.append(key, value)
+      }
+    }
+
     const userIdFromUrl = params.get("user_id") || "0"
     const verificationStatus = params.get("verified") === "true"
     const tradingEnabled = params.get("trading_enabled") !== "false"
@@ -322,7 +332,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       verified: verificationStatus,
       trading_enabled: tradingEnabled,
       verification_hidden: verificationHidden,
-      withdrawal_allowed: withdrawalAllowed
+      withdrawal_allowed: withdrawalAllowed,
+      // Логуємо всі параметри, щоб переконатися, що UTM-параметри присутні
+      all_params: Object.fromEntries(params),
     })
 
     setUserId(userIdFromUrl)
