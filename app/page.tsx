@@ -171,7 +171,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       
       console.log('Checking ban status on client load...')
       console.log('Full URL:', window.location.href)
-      console.log('URL Parameters:', Object.fromEntries(urlParams))
+      console.log('URL Parameters (Client):', Object.fromEntries(urlParams))
       console.log('Is user banned:', isBanned)
 
       // Збираємо UTM-параметри з клієнтського URL
@@ -181,7 +181,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           clientUtmParams[key] = value as string
         }
       }
-      setUtmParams(clientUtmParams)
+      if (Object.keys(clientUtmParams).length > 0) {
+        console.log('Client-side UTM Parameters:', clientUtmParams)
+        setUtmParams(prev => ({ ...prev, ...clientUtmParams }))
+      }
     }
   }, [])
 
@@ -202,8 +205,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         serverUtmParams[key] = value
       }
     }
-    setUtmParams(prev => ({ ...prev, ...serverUtmParams }))
-    console.log('Processed server-side UTM parameters:', serverUtmParams)
+    if (Object.keys(serverUtmParams).length > 0) {
+      console.log('Processed server-side UTM parameters:', serverUtmParams)
+      setUtmParams(prev => ({ ...prev, ...serverUtmParams }))
+    }
   }, [searchParams])
 
   // Функція для перевірки статусу бану
@@ -453,7 +458,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           )}
 
           {/* Додаємо блок для відображення UTM-параметрів */}
-          {Object.keys(utmParams).length > 0 && (
+          {(isClient && Object.keys(utmParams).length > 0) && (
             <div className="space-y-3">
               <div className="text-sm text-blue-500/80">UTM Parameters</div>
               <div className="p-3 rounded bg-ededed">
