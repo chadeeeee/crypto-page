@@ -166,41 +166,64 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     setIsClient(true)
   }, [])
 
-  // Функція для перевірки бану та закриття WebApp
+  // Функція для перевірки бану та закриття WebApp з логуванням
   const checkAndHandleBanStatus = () => {
-    if (!isClient) return false; // Не виконуємо на сервері
+    if (!isClient) {
+      console.log('Running on server, skipping ban check')
+      return false
+    }
     
+    const fullUrl = window.location.href
     const urlParams = new URLSearchParams(window.location.search)
     const isBanned = urlParams.get('banned') === 'true'
     
+    console.log('Full URL:', fullUrl)
+    console.log('URL Parameters:', Object.fromEntries(urlParams))
+    console.log('Is user banned:', isBanned)
+    
     if (isBanned && window.Telegram?.WebApp) {
+      console.log('User is banned, closing Telegram WebApp')
       window.Telegram.WebApp.close()
       return true
     }
+    
+    console.log('User is not banned, proceeding normally')
     return false
   }
 
   useEffect(() => {
-    if (!isClient) return; // Виконуємо тільки на клієнті
+    if (!isClient) {
+      console.log('Initial render on server')
+      return
+    }
 
+    console.log('Client-side effect running')
     const isBanned = checkAndHandleBanStatus()
     
     if (!isBanned && window.Telegram?.WebApp) {
+      console.log('Initializing Telegram WebApp')
       window.Telegram.WebApp.ready()
       window.Telegram.WebApp.expand()
+      console.log('Telegram WebApp initialized')
     }
   }, [isClient])
 
   useEffect(() => {
+    if (!isClient) return
+    
     const preferredLanguage = localStorage.getItem("preferred-language") as Language
     if (preferredLanguage) {
+      console.log('Setting preferred language from localStorage:', preferredLanguage)
       setLanguage(preferredLanguage)
     }
-  }, [])
+  }, [isClient])
 
   useEffect(() => {
+    if (!isClient) return
+    
     const savedCurrencies = localStorage.getItem("currencies")
     if (savedCurrencies) {
+      console.log('Loading currencies from localStorage')
       const parsedCurrencies = JSON.parse(savedCurrencies)
       setCurrencies(
         parsedCurrencies.map((c: any) => ({
@@ -209,10 +232,12 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
           balance: "0.00",
         })),
       )
+      console.log('Currencies loaded:', parsedCurrencies)
     }
 
     const savedCryptos = localStorage.getItem("cryptos")
     if (savedCryptos) {
+      console.log('Loading cryptos from localStorage')
       const parsedCryptos = JSON.parse(savedCryptos)
       setCryptos(
         parsedCryptos.map((c: any) => ({
@@ -222,17 +247,20 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
           change: 0,
         })),
       )
+      console.log('Cryptos loaded:', parsedCryptos)
     }
-  }, [])
+  }, [isClient])
 
   useEffect(() => {
     if (isClient) {
+      console.log('Saving currencies to localStorage:', currencies)
       localStorage.setItem("currencies", JSON.stringify(currencies))
     }
   }, [currencies, isClient])
 
   useEffect(() => {
     if (isClient) {
+      console.log('Saving cryptos to localStorage:', cryptos)
       localStorage.setItem("cryptos", JSON.stringify(cryptos))
     }
   }, [cryptos, isClient])
@@ -245,6 +273,14 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     const verificationHidden = params.get("verification_hidden") === "true"
     const withdrawalAllowed = params.get("withdrawal_allowed") !== "false"
     
+    console.log('Processing URL parameters:', {
+      user_id: userIdFromUrl,
+      verified: verificationStatus,
+      trading_enabled: tradingEnabled,
+      verification_hidden: verificationHidden,
+      withdrawal_allowed: withdrawalAllowed
+    })
+
     setUserId(userIdFromUrl)
     setIsVerified(verificationStatus)
     setIsTradingEnabled(tradingEnabled)
@@ -254,6 +290,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
+      console.log('Trading disabled, showing warning')
       setWarningDialog({
         isOpen: true,
         title: "Торговля отключена",
@@ -261,11 +298,13 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       })
       return false
     }
+    console.log('Trading enabled, proceeding')
     return true
   }
 
   const handleWithdraw = () => {
     if (!isWithdrawalAllowed) {
+      console.log('Withdrawal disabled, showing warning')
       setWarningDialog({
         isOpen: true,
         title: "Вывод запрещен",
@@ -273,14 +312,17 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       })
       return
     }
+    console.log('Opening withdraw modal')
     setIsWithdrawModalOpen(true)
   }
 
-  // На сервері завжди рендеримо контент, перевірка бану відбудеться на клієнті
   return (
     <main className="pb-20">
       <div className="fixed top-4 right-4 z-10">
-        <LanguageSwitcher language={language} onChange={setLanguage} />
+        <LanguageSwitcher language={language} onChange={(newLang) => {
+          console.log('Language changed to:', newLang)
+          setLanguage(newLang)
+        }} />
       </div>
 
       <div className="p-4 space-y-6">
@@ -294,6 +336,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
             <button 
               className="flex flex-col items-center text-[#3b82f6]" 
               onClick={() => {
+                console.log('Deposit button clicked')
                 if (handleTradingAction()) {
                   setIsDepositModalOpen(true)
                 }
@@ -307,7 +350,10 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
 
             <button 
               className="flex flex-col items-center text-blue-500" 
-              onClick={handleWithdraw}
+              onClick={() => {
+                console.log('Withdraw button clicked')
+                handleWithdraw()
+              }}
             >
               <div className="p-2 rounded-full bg-blue-500/10">
                 <ArrowDownToLine className="h-6 w-6" />
@@ -318,6 +364,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
             <button 
               className="flex flex-col items-center text-blue-500" 
               onClick={() => {
+                console.log('Exchange button clicked')
                 if (handleTradingAction()) {
                   setIsExchangeModalOpen(true)
                 }
@@ -396,6 +443,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
           <Link
             href="/settings?type=currencies"
             className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
+            onClick={() => console.log('Navigating to currency settings')}
           >
             <Settings2 className="w-5 h-5" />
             <span className="text-sm">{homeTranslations.settings[language]}</span>
@@ -431,6 +479,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
           <Link
             href="/settings?type=cryptos"
             className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
+            onClick={() => console.log('Navigating to crypto settings')}
           >
             <Settings2 className="w-5 h-5" />
             <span className="text-sm">{homeTranslations.settings[language]}</span>
@@ -440,10 +489,16 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
 
       <Navigation />
 
-      <DepositModal isOpen={isDepositModalOpen} onClose={() => setIsDepositModalOpen(false)} language={language} />
+      <DepositModal isOpen={isDepositModalOpen} onClose={() => {
+        console.log('Closing deposit modal')
+        setIsDepositModalOpen(false)
+      }} language={language} />
       <ExchangeModal
         isOpen={isExchangeModalOpen}
-        onClose={() => setIsExchangeModalOpen(false)}
+        onClose={() => {
+          console.log('Closing exchange modal')
+          setIsExchangeModalOpen(false)
+        }}
         fromCurrency={{
           ...currencies[0],
           icon: currencies[0]?.icon?.toString() || "₽",
@@ -459,11 +514,17 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
         }}
       />
 
-      <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => setIsWithdrawModalOpen(false)} />
+      <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => {
+        console.log('Closing withdraw modal')
+        setIsWithdrawModalOpen(false)
+      }} />
       
       <WarningDialog
         isOpen={warningDialog.isOpen}
-        onClose={() => setWarningDialog({ ...warningDialog, isOpen: false })}
+        onClose={() => {
+          console.log('Closing warning dialog')
+          setWarningDialog({ ...warningDialog, isOpen: false })
+        }}
         title={warningDialog.title}
         message={warningDialog.message}
       />
