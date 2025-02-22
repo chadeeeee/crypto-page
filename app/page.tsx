@@ -172,16 +172,11 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       console.log('Full URL:', window.location.href)
       console.log('URL Parameters:', Object.fromEntries(urlParams))
       console.log('Is user banned:', isBanned)
-
-      if (isBanned && window.Telegram?.WebApp) {
-        console.log('User is banned, closing Telegram WebApp immediately')
-        window.Telegram.WebApp.close()
-      }
     }
   }, [])
 
-  // Функція для перевірки бану та закриття WebApp з логуванням
-  const checkAndHandleBanStatus = () => {
+  // Функція для перевірки статусу бану
+  const checkIsBanned = () => {
     if (!isClient) {
       console.log('Running on server, skipping ban check')
       return false
@@ -195,14 +190,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     console.log('URL Parameters:', Object.fromEntries(urlParams))
     console.log('Is user banned:', isBanned)
     
-    if (isBanned && window.Telegram?.WebApp) {
-      console.log('User is banned, closing Telegram WebApp')
-      window.Telegram.WebApp.close()
-      return true
-    }
-    
-    console.log('User is not banned, proceeding normally')
-    return false
+    return isBanned
   }
 
   useEffect(() => {
@@ -212,9 +200,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     }
 
     console.log('Client-side effect running')
-    const isBanned = checkAndHandleBanStatus()
-    
-    if (!isBanned && window.Telegram?.WebApp) {
+    if (window.Telegram?.WebApp) {
       console.log('Initializing Telegram WebApp')
       window.Telegram.WebApp.ready()
       window.Telegram.WebApp.expand()
@@ -330,9 +316,10 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     setIsWithdrawModalOpen(true)
   }
 
-  // Якщо користувач забанений, не рендеримо нічого на клієнті
-  if (isClient && checkAndHandleBanStatus()) {
-    return null
+  // Якщо користувач забанений, рендеримо порожній елемент
+  if (checkIsBanned()) {
+    console.log('User is banned, rendering empty page')
+    return <div></div>
   }
 
   return (
