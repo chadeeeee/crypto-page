@@ -162,7 +162,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     })),
   )
 
-  // Виконуємо ранню перевірку на бан і оновлюємо UTM на клієнті
+  // Виконуємо ранню перевірку на бан і оновлюємо UTM та інші параметри на клієнті
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setIsClient(true)
@@ -192,9 +192,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       // Оновлюємо інші параметри з клієнтського URL
       const userIdFromClient = urlParams.get("user_id") || "0"
       const verificationStatusFromClient = urlParams.get("verified") === "true"
-      const tradingEnabledFromClient = urlParams.get("trading_enabled") !== "false"
+      const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true" // Явно перевіряємо "true"
       const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true"
-      const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") !== "false"
+      const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true" // Явно перевіряємо "true"
 
       setUserId(userIdFromClient)
       setIsVerified(verificationStatusFromClient)
@@ -234,9 +234,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     // Оновлюємо інші параметри з серверних searchParams
     const userIdFromServer = params.get("user_id") || "0"
     const verificationStatusFromServer = params.get("verified") === "true"
-    const tradingEnabledFromServer = params.get("trading_enabled") !== "false"
+    const tradingEnabledFromServer = params.get("trading_enabled") === "true" // Явно перевіряємо "true"
     const verificationHiddenFromServer = params.get("verification_hidden") === "true"
-    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") !== "false"
+    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true" // Явно перевіряємо "true"
     
     console.log('Processing URL parameters (Server):', {
       user_id: userIdFromServer,
@@ -247,11 +247,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       all_params: Object.fromEntries(params), // Логуємо всі параметри як об'єкт
     })
 
-    setUserId(prev => prev || userIdFromServer) // Використовуємо попереднє значення або серверне
-    setIsVerified(prev => prev || verificationStatusFromServer)
-    setIsTradingEnabled(prev => prev || tradingEnabledFromServer)
-    setIsVerificationHidden(prev => prev || verificationHiddenFromServer)
-    setIsWithdrawalAllowed(prev => prev || withdrawalAllowedFromServer)
+    // Синхронізуємо стан, використовуючи серверні дані, якщо вони не були оновлені клієнтом
+    setUserId(prev => prev || userIdFromServer)
+    setIsVerified(prev => (typeof prev === 'boolean' ? prev : verificationStatusFromServer))
+    setIsTradingEnabled(prev => (typeof prev === 'boolean' ? prev : tradingEnabledFromServer))
+    setIsVerificationHidden(prev => (typeof prev === 'boolean' ? prev : verificationHiddenFromServer))
+    setIsWithdrawalAllowed(prev => (typeof prev === 'boolean' ? prev : withdrawalAllowedFromServer))
   }, [searchParams])
 
   // Функція для перевірки статусу бану
