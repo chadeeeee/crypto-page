@@ -174,6 +174,14 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
       console.log('URL Parameters:', Object.fromEntries(urlParams))
       console.log('Is user banned:', isBanned)
 
+      let userIdFromUrl = Object.fromEntries(urlParams).user_id as string
+
+      setUserId(userIdFromUrl)
+      // setIsVerified(verificationStatus)
+      // setIsTradingEnabled(tradingEnabled)
+      // setIsVerificationHidden(verificationHidden)
+      // setIsWithdrawalAllowed(withdrawalAllowed)
+
       // Збираємо UTM-параметри
       const utmParams: { [key: string]: string } = {}
       for (const [key, value] of urlParams) {
