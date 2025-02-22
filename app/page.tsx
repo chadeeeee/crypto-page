@@ -161,9 +161,23 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     })),
   )
 
-  // Встановлюємо, що ми на клієнті
+  // Виконуємо ранню перевірку на бан перед рендерингом
   useEffect(() => {
-    setIsClient(true)
+    if (typeof window !== 'undefined') {
+      setIsClient(true)
+      const urlParams = new URLSearchParams(window.location.search)
+      const isBanned = urlParams.get('banned') === 'true'
+      
+      console.log('Checking ban status on client load...')
+      console.log('Full URL:', window.location.href)
+      console.log('URL Parameters:', Object.fromEntries(urlParams))
+      console.log('Is user banned:', isBanned)
+
+      if (isBanned && window.Telegram?.WebApp) {
+        console.log('User is banned, closing Telegram WebApp immediately')
+        window.Telegram.WebApp.close()
+      }
+    }
   }, [])
 
   // Функція для перевірки бану та закриття WebApp з логуванням
@@ -314,6 +328,11 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     }
     console.log('Opening withdraw modal')
     setIsWithdrawModalOpen(true)
+  }
+
+  // Якщо користувач забанений, не рендеримо нічого на клієнті
+  if (isClient && checkAndHandleBanStatus()) {
+    return null
   }
 
   return (
