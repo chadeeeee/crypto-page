@@ -296,7 +296,7 @@ export default function Home({ searchParams }: { searchParams?: { [key: string]:
     setIsTradingEnabled(tradingEnabled)
     setIsVerificationHidden(verificationHidden)
     setIsWithdrawalAllowed(withdrawalAllowed)
-  }, [searchParams])
+  }, [])
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
