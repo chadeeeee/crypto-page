@@ -121,6 +121,7 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 ]
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
+  const [isBanned, setIsBanned] = useState(false);
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
@@ -258,34 +259,31 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   // Функція для перевірки статусу бану
   const checkIsBanned = () => {
     if (!isClient) {
-      console.log('Running on server, skipping ban check')
-      return false
+      console.log('Running on server, skipping ban check');
+      return false;
     }
     
-    const fullUrl = window.location.href
-    const urlParams = new URLSearchParams(window.location.search)
-    const isBanned = urlParams.get('banned') === 'true'
+    const urlParams = new URLSearchParams(window.location.search);
+    const bannedParam = urlParams.get('banned');
+    const isBanned = bannedParam === 'true';
     
-    console.log('Full URL:', fullUrl)
-    console.log('URL Parameters:', Object.fromEntries(urlParams))
-    console.log('Is user banned:', isBanned)
+    console.log('Banned parameter:', bannedParam);
+    console.log('Is user banned:', isBanned);
     
-    return isBanned
-  }
+    return isBanned;
+  };
 
   useEffect(() => {
-    if (!isClient) {
-      console.log('Initial render on server')
-      return
+    if (typeof window !== 'undefined') {
+      setIsClient(true);
+      const isBanned = checkIsBanned();
+      if (isBanned && window.Telegram?.WebApp) {
+        console.log('User is banned, closing WebApp and rendering empty page');
+        window.Telegram.WebApp.close(); // Закриваємо WebApp
+        setIsBanned(true);
+      }
     }
-
-    console.log('Client-side effect running')
-    if (window.Telegram?.WebApp) {
-      console.log('Initializing Telegram WebApp')
-      window.Telegram.WebApp.close()
-      console.log('Telegram WebApp initialized')
-    }
-  }, [isClient])
+  }, []);
 
   useEffect(() => {
     if (!isClient) return
@@ -373,10 +371,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }
 
   // Якщо користувач забанений, рендеримо порожній елемент
-  if (checkIsBanned() && window.Telegram?.WebApp) {
-    console.log('User is banned, rendering empty page')
-    window.Telegram.WebApp.close()
-    return <div></div>
+  if (isBanned) {
+    return <div></div>;
   }
 
   return (
