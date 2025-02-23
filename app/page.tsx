@@ -372,13 +372,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true)
   }
 
-  if (checkIsBanned()) {
+  if (checkIsBanned() && window.Telegram?.WebApp) {
     console.log('User is banned, rendering empty page (if)')
     window.Telegram?.WebApp?.close()
     return <div></div>
   } else {
     console.log('User is not banned, rendering page (else)')
-    window.Telegram?.WebApp?.close()
   }
 
   return (
