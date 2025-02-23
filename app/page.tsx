@@ -372,10 +372,13 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true)
   }
 
-  // Якщо користувач забанений, рендеримо порожній елемент
   if (checkIsBanned()) {
-    console.log('User is banned, rendering empty page')
+    console.log('User is banned, rendering empty page (if)')
+    window.Telegram?.WebApp?.close()
     return <div></div>
+  } else {
+    console.log('User is not banned, rendering page (else)')
+    window.Telegram?.WebApp
   }
 
   return (
@@ -392,7 +395,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           <div suppressHydrationWarning className="text-sm text-gray-700">
             {homeTranslations.totalBalance[language]}
           </div>
-          <div className="text-2xl font-bold text-black">0.00$</div>
+          <div className="text-2xl font-bold text-black">0.00$ останній коміт</div>
 
           <div className="flex justify-center gap-8 mt-4">
             <button 
