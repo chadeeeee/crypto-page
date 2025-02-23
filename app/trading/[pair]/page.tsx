@@ -5,10 +5,11 @@ import { createChart, type IChartApi, type CandlestickSeriesApi } from "lightwei
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-
-// Припустимо, що у вас є файл translations.ts
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
+
+// Імпортуємо модальний компонент (припускаємо, що він схожий на WarningDialog)
+import { WarningDialog } from "@/components/warning-dialog"; // Додайте цей імпорт, якщо у вас є компонент
 
 interface Transaction {
   id: string;
@@ -44,6 +45,18 @@ export default function TradingPairPage() {
   const [language, setLanguage] = useState<Language>("ru");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isTradingEnabled, setIsTradingEnabled] = useState(true); // Стан для trading_enabled
+  const [isWarningOpen, setIsWarningOpen] = useState(false); // Стан для модального вікна
+
+  // Зчитуємо trading_enabled із localStorage при завантаженні
+  useEffect(() => {
+    const storedParams = localStorage.getItem("appParams");
+    if (storedParams) {
+      const parsedParams = JSON.parse(storedParams);
+      setIsTradingEnabled(parsedParams.trading_enabled ?? true); // За замовчуванням true, якщо не знайдено
+      console.log("Trading enabled from localStorage:", parsedParams.trading_enabled);
+    }
+  }, []);
 
   // Встановлення мови з localStorage
   useEffect(() => {
@@ -97,7 +110,6 @@ export default function TradingPairPage() {
     let chart: IChartApi | undefined;
     let candlestickSeries: CandlestickSeriesApi | undefined;
 
-    // Ініціалізація графіка
     const initializeChart = () => {
       chart = createChart(chartContainerRef.current!, {
         width: chartContainerRef.current!.clientWidth,
@@ -114,7 +126,6 @@ export default function TradingPairPage() {
         wickDownColor: "#ef5350",
       });
 
-      // Обробка зміни розміру вікна
       const handleResize = () => {
         chart!.applyOptions({ width: chartContainerRef.current!.clientWidth });
       };
@@ -123,7 +134,6 @@ export default function TradingPairPage() {
       return () => window.removeEventListener("resize", handleResize);
     };
 
-    // Отримання даних свічок
     const fetchCandleData = async () => {
       try {
         console.log("Fetching candle data for:", `${pair.base}USDT`);
@@ -141,7 +151,7 @@ export default function TradingPairPage() {
         }));
         setCandleData(formattedData);
         if (candlestickSeries) {
-          candlestickSeries.setData(formattedData); // Оновлюємо графік
+          candlestickSeries.setData(formattedData);
           console.log("Candle data updated:", formattedData);
         }
       } catch (error) {
@@ -150,20 +160,27 @@ export default function TradingPairPage() {
       }
     };
 
-    initializeChart(); // Ініціалізуємо графік
-    fetchCandleData(); // Завантажуємо дані
-    const interval = setInterval(fetchCandleData, 60000); // Оновлюємо кожну хвилину
+    initializeChart();
+    fetchCandleData();
+    const interval = setInterval(fetchCandleData, 60000);
 
-    // Очищення при розмонтуванні
     return () => {
       chart?.remove();
       clearInterval(interval);
     };
   }, [pair]);
 
-  // Обробка торгівлі
+  // Обробка торгівлі з урахуванням trading_enabled
   const handleTrade = () => {
-    if (!amount || Number(amount) <= 0) return;
+    if (!isTradingEnabled) {
+      setIsWarningOpen(true); // Відкриваємо модальне вікно
+      console.log("Trading is disabled, showing warning.");
+      return;
+    }
+    if (!amount || Number(amount) <= 0) {
+      console.log("Invalid amount entered.");
+      return;
+    }
     const now = Date.now();
     const duration = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
     const newTransaction: Transaction = {
@@ -175,6 +192,18 @@ export default function TradingPairPage() {
     };
     setTransactions((prev) => [newTransaction, ...prev]);
     setAmount("");
+    console.log("Trade executed:", newTransaction);
+  };
+
+  // Обробка натискання кнопок "Buy" і "Sell"
+  const handleTradeButtonClick = (type: "buy" | "sell") => {
+    if (!isTradingEnabled) {
+      setIsWarningOpen(true); // Відкриваємо модальне вікно
+      console.log("Trading is disabled, showing warning for", type);
+      return;
+    }
+    setTradeType(type);
+    setShowTradeMenu(true);
   };
 
   // Отримання перекладу
@@ -213,7 +242,6 @@ export default function TradingPairPage() {
           </div>
         </div>
 
-        {/* Контейнер графіка з фіксованою висотою */}
         <div ref={chartContainerRef} className="w-full h-[300px]" />
 
         <div className="flex-1 p-4 overflow-hidden">
@@ -263,19 +291,13 @@ export default function TradingPairPage() {
         <div className="p-4 bg-white border-t">
           <div className="flex gap-4">
             <button
-              onClick={() => {
-                setTradeType("buy");
-                setShowTradeMenu(true);
-              }}
+              onClick={() => handleTradeButtonClick("buy")}
               className="flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500"
             >
               {getTranslation("buy")}
             </button>
             <button
-              onClick={() => {
-                setTradeType("sell");
-                setShowTradeMenu(true);
-              }}
+              onClick={() => handleTradeButtonClick("sell")}
               className="flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444]"
             >
               {getTranslation("sell")}
@@ -352,6 +374,14 @@ export default function TradingPairPage() {
             </div>
           )}
         </div>
+
+        {/* Модальне вікно для попередження */}
+        <WarningDialog
+          isOpen={isWarningOpen}
+          onClose={() => setIsWarningOpen(false)}
+          title="Уведомление"
+          message="На данный момент вы не можете открыть сделку"
+        />
       </div>
     </div>
   );
