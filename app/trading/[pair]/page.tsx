@@ -94,8 +94,39 @@ export default function TradingPairPage() {
   useEffect(() => {
     if (!chartContainerRef.current || !pair) return;
 
+    let chart: IChartApi | undefined;
+    let candlestickSeries: CandlestickSeriesApi | undefined;
+
+    // Ініціалізація графіка
+    const initializeChart = () => {
+      chart = createChart(chartContainerRef.current!, {
+        width: chartContainerRef.current!.clientWidth,
+        height: 300,
+        layout: { background: { color: "#ffffff" }, textColor: "#333333" },
+        grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
+      });
+
+      candlestickSeries = chart.addCandlestickSeries({
+        upColor: "#26a69a",
+        downColor: "#ef5350",
+        borderVisible: false,
+        wickUpColor: "#26a69a",
+        wickDownColor: "#ef5350",
+      });
+
+      // Обробка зміни розміру вікна
+      const handleResize = () => {
+        chart!.applyOptions({ width: chartContainerRef.current!.clientWidth });
+      };
+      window.addEventListener("resize", handleResize);
+
+      return () => window.removeEventListener("resize", handleResize);
+    };
+
+    // Отримання даних свічок
     const fetchCandleData = async () => {
       try {
+        console.log("Fetching candle data for:", `${pair.base}USDT`);
         const response = await fetch(
           `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`
         );
@@ -109,44 +140,26 @@ export default function TradingPairPage() {
           close: Number.parseFloat(d[4]),
         }));
         setCandleData(formattedData);
+        if (candlestickSeries) {
+          candlestickSeries.setData(formattedData); // Оновлюємо графік
+          console.log("Candle data updated:", formattedData);
+        }
       } catch (error) {
         console.error("Error fetching candle data:", error);
         setError("Не вдалося завантажити дані графіка.");
       }
     };
 
-    fetchCandleData();
-    const interval = setInterval(fetchCandleData, 60000);
+    initializeChart(); // Ініціалізуємо графік
+    fetchCandleData(); // Завантажуємо дані
+    const interval = setInterval(fetchCandleData, 60000); // Оновлюємо кожну хвилину
 
-    const chart: IChartApi = createChart(chartContainerRef.current, {
-      width: chartContainerRef.current.clientWidth,
-      height: 300,
-      layout: { background: { color: "#ffffff" }, textColor: "#333333" },
-      grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
-    });
-
-    const candlestickSeries: CandlestickSeriesApi = chart.addCandlestickSeries({
-      upColor: "#26a69a",
-      downColor: "#ef5350",
-      borderVisible: false,
-      wickUpColor: "#26a69a",
-      wickDownColor: "#ef5350",
-    });
-
-    candlestickSeries.setData(candleData);
-
-    const handleResize = () => {
-      chart.applyOptions({ width: chartContainerRef.current?.clientWidth ?? 400 });
-    };
-
-    window.addEventListener("resize", handleResize);
-
+    // Очищення при розмонтуванні
     return () => {
-      window.removeEventListener("resize", handleResize);
-      chart.remove();
+      chart?.remove();
       clearInterval(interval);
     };
-  }, [pair, candleData]);
+  }, [pair]);
 
   // Обробка торгівлі
   const handleTrade = () => {
@@ -200,7 +213,8 @@ export default function TradingPairPage() {
           </div>
         </div>
 
-        <div ref={chartContainerRef} className="w-full" />
+        {/* Контейнер графіка з фіксованою висотою */}
+        <div ref={chartContainerRef} className="w-full h-[300px]" />
 
         <div className="flex-1 p-4 overflow-hidden">
           <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
