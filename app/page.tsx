@@ -373,8 +373,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }
 
   // Якщо користувач забанений, рендеримо порожній елемент
-  if (checkIsBanned()) {
+  if (checkIsBanned() && window.Telegram?.WebApp) {
     console.log('User is banned, rendering empty page')
+    window.Telegram.WebApp.close()
     return <div></div>
   }
 
