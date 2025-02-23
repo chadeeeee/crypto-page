@@ -122,6 +122,8 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [isBanned, setIsBanned] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isClient, setIsClient] = useState(false);
   const [userId, setUserId] = useState<string>("0")
   const [language, setLanguage] = useState<Language>("ru")
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
@@ -131,7 +133,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   const [isTradingEnabled, setIsTradingEnabled] = useState(true)
   const [isVerificationHidden, setIsVerificationHidden] = useState(false)
   const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
-  const [isClient, setIsClient] = useState(false)
   const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({})
   
   const [warningDialog, setWarningDialog] = useState<{
@@ -256,7 +257,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawalAllowed(prev => (typeof prev === 'boolean' ? prev : withdrawalAllowedFromServer))
   }, [searchParams])
 
-  // Функція для перевірки статусу бану
   const checkIsBanned = () => {
     if (!isClient) {
       console.log('Running on server, skipping ban check');
@@ -267,7 +267,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const bannedParam = urlParams.get('banned');
     const isBanned = bannedParam === 'true';
     
-    console.log('Banned parameter:', bannedParam);
+    console.log('Checking ban status - URL Parameters:', Object.fromEntries(urlParams));
+    console.log('Banned parameter value:', bannedParam);
     console.log('Is user banned:', isBanned);
     
     return isBanned;
@@ -277,11 +278,17 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     if (typeof window !== 'undefined') {
       setIsClient(true);
       const isBanned = checkIsBanned();
-      if (isBanned && window.Telegram?.WebApp) {
-        console.log('User is banned, closing WebApp and rendering empty page');
-        window.Telegram.WebApp.close(); // Закриваємо WebApp
+      if (isBanned) {
+        console.log('User is banned');
+        if (window.Telegram?.WebApp) {
+          console.log('Closing Telegram WebApp');
+          window.Telegram.WebApp.close();
+        }
         setIsBanned(true);
       }
+      setIsLoading(false);
+    } else {
+      setIsLoading(false); // Для серверного рендеру
     }
   }, []);
 
@@ -370,7 +377,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true)
   }
 
-  // Якщо користувач забанений, рендеримо порожній елемент
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+
   if (isBanned) {
     return <div></div>;
   }
