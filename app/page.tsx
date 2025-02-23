@@ -1,18 +1,18 @@
-"use client"
+"use client";
 
-import { useState, useEffect } from "react"
-import { Navigation } from "@/components/navigation"
-import { DepositModal } from "@/components/deposit-modal"
-import { ExchangeModal } from "@/components/exchange-modal"
-import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2 } from "lucide-react"
-import Link from "next/link"
-import Image from "next/image"
-import { LanguageSwitcher } from "@/components/language-switcher"
-import { homeTranslations } from "@/utils/home-translations"
-import { WithdrawModal } from "@/components/withdraw-modal"
-import { WarningDialog } from "@/components/warning-dialog"
-import type { CryptoId } from "@/app/types/app"
-import type React from "react"
+import { useState, useEffect } from "react";
+import { Navigation } from "@/components/navigation";
+import { DepositModal } from "@/components/deposit-modal";
+import { ExchangeModal } from "@/components/exchange-modal";
+import { ArrowUpFromLine, ArrowDownToLine, RefreshCcw, Settings2 } from "lucide-react";
+import Link from "next/link";
+import Image from "next/image";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { homeTranslations } from "@/utils/home-translations";
+import { WithdrawModal } from "@/components/withdraw-modal";
+import { WarningDialog } from "@/components/warning-dialog";
+import type { CryptoId } from "@/app/types/app";
+import type React from "react";
 
 interface TelegramWebApp {
   ready: () => void;
@@ -28,37 +28,37 @@ declare global {
   }
 }
 
-type Language = "ru" | "en"
-type CurrencyId = "RUB" | "KZT" | "BYN"
+type Language = "ru" | "en";
+type CurrencyId = "RUB" | "KZT" | "BYN";
 
 interface Currency {
-  id: CurrencyId
-  name: string
-  symbol: string
-  rate: string
-  balance: string
-  bgColor: string
-  textColor: string
-  icon: React.ReactNode
-  isVisible: boolean
+  id: CurrencyId;
+  name: string;
+  symbol: string;
+  rate: string;
+  balance: string;
+  bgColor: string;
+  textColor: string;
+  icon: React.ReactNode;
+  isVisible: boolean;
 }
 
 interface Crypto {
-  id: string
-  name: string
-  subtitle: string
-  symbol: string
-  balance?: number
-  price?: number
-  change?: number
-  bgColor: string
-  textColor?: string
-  icon: string
-  isVisible: boolean
+  id: string;
+  name: string;
+  subtitle: string;
+  symbol: string;
+  balance?: number;
+  price?: number;
+  change?: number;
+  bgColor: string;
+  textColor?: string;
+  icon: string;
+  isVisible: boolean;
 }
 
-const DEFAULT_VISIBLE: CurrencyId[] = ["RUB"]
-const DEFAULT_VISIBLE_CRYPTO = ["BTC", "ETH", "USDT"]
+const DEFAULT_VISIBLE: CurrencyId[] = ["RUB"];
+const DEFAULT_VISIBLE_CRYPTO = ["BTC", "ETH", "USDT"];
 
 const INITIAL_CURRENCIES: Omit<Currency, "rate" | "balance">[] = [
   {
@@ -88,7 +88,7 @@ const INITIAL_CURRENCIES: Omit<Currency, "rate" | "balance">[] = [
     icon: "Br",
     isVisible: false,
   },
-]
+];
 
 const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
   {
@@ -118,23 +118,23 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
     bgColor: "bg-green-500",
     isVisible: true,
   },
-]
+];
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
+  const [userId, setUserId] = useState<string>("0");
+  const [language, setLanguage] = useState<Language>("ru");
+  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
+  const [isVerified, setIsVerified] = useState(false);
+  const [isTradingEnabled, setIsTradingEnabled] = useState(true);
+  const [isVerificationHidden, setIsVerificationHidden] = useState(false);
+  const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true);
+  const [isClient, setIsClient] = useState(false);
+  const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({});
   const [isBanned, setIsBanned] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isClient, setIsClient] = useState(false);
-  const [userId, setUserId] = useState<string>("0")
-  const [language, setLanguage] = useState<Language>("ru")
-  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
-  const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false)
-  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false)
-  const [isVerified, setIsVerified] = useState(false)
-  const [isTradingEnabled, setIsTradingEnabled] = useState(true)
-  const [isVerificationHidden, setIsVerificationHidden] = useState(false)
-  const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
-  const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({})
-  
+
   const [warningDialog, setWarningDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -143,7 +143,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     isOpen: false,
     title: "",
     message: "",
-  })
+  });
 
   const [currencies, setCurrencies] = useState<Currency[]>(() =>
     INITIAL_CURRENCIES.map((c) => ({
@@ -152,7 +152,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       balance: "0.00",
       isVisible: DEFAULT_VISIBLE.includes(c.id),
     })),
-  )
+  );
 
   const [cryptos, setCryptos] = useState<Crypto[]>(() =>
     INITIAL_CRYPTOS.map((c) => ({
@@ -162,100 +162,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       change: 0,
       isVisible: DEFAULT_VISIBLE_CRYPTO.includes(c.id),
     })),
-  )
-
-  // Виконуємо ранню перевірку на бан і оновлюємо UTM та інші параметри на клієнті
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setIsClient(true)
-      const urlParams = new URLSearchParams(window.location.search)
-      const isBanned = urlParams.get('banned') === 'true'
-      
-      console.log('Checking ban status on client load...')
-      console.log('Full URL:', window.location.href)
-      console.log('URL Parameters (Client):', Object.fromEntries(urlParams))
-      console.log('Is user banned:', isBanned)
-
-      // Збираємо UTM-параметри з клієнтського URL
-      const clientUtmParams: { [key: string]: string } = {}
-      for (const [key, value] of urlParams) {
-        if (key.startsWith('utm_') && value) {
-          clientUtmParams[key] = value as string
-        }
-      }
-      if (Object.keys(clientUtmParams).length > 0) {
-        console.log('Client-side UTM Parameters:', clientUtmParams)
-        setUtmParams(prev => ({
-          ...prev,
-          ...clientUtmParams,
-        }))
-      }
-
-      // Оновлюємо інші параметри з клієнтського URL
-      const userIdFromClient = urlParams.get("user_id") || "0"
-      const verificationStatusFromClient = urlParams.get("verified") === "true"
-      const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true" // Явно перевіряємо "true"
-      const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true"
-      const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true" // Явно перевіряємо "true"
-
-      setUserId(userIdFromClient)
-      setIsVerified(verificationStatusFromClient)
-      setIsTradingEnabled(tradingEnabledFromClient)
-      setIsVerificationHidden(verificationHiddenFromClient)
-      setIsWithdrawalAllowed(withdrawalAllowedFromClient)
-    }
-  }, [])
-
-  // Оновлюємо UTM-параметри та інші параметри з searchParams (серверні дані)
-  useEffect(() => {
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(searchParams)) {
-      if (Array.isArray(value)) {
-        value.forEach((v) => {
-          if (v) params.append(key, v)
-        })
-      } else if (value) {
-        params.append(key, value)
-      }
-    }
-
-    const serverUtmParams: { [key: string]: string } = {}
-    for (const [key, value] of params) {
-      if (key.startsWith('utm_') && value) {
-        serverUtmParams[key] = value
-      }
-    }
-    if (Object.keys(serverUtmParams).length > 0) {
-      console.log('Processed server-side UTM parameters:', serverUtmParams)
-      setUtmParams(prev => ({
-        ...prev,
-        ...serverUtmParams,
-      }))
-    }
-
-    // Оновлюємо інші параметри з серверних searchParams
-    const userIdFromServer = params.get("user_id") || "0"
-    const verificationStatusFromServer = params.get("verified") === "true"
-    const tradingEnabledFromServer = params.get("trading_enabled") === "true" // Явно перевіряємо "true"
-    const verificationHiddenFromServer = params.get("verification_hidden") === "true"
-    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true" // Явно перевіряємо "true"
-    
-    console.log('Processing URL parameters (Server):', {
-      user_id: userIdFromServer,
-      verified: verificationStatusFromServer,
-      trading_enabled: tradingEnabledFromServer,
-      verification_hidden: verificationHiddenFromServer,
-      withdrawal_allowed: withdrawalAllowedFromServer,
-      all_params: Object.fromEntries(params), // Логуємо всі параметри як об'єкт
-    })
-
-    // Синхронізуємо стан, використовуючи серверні дані, якщо вони не були оновлені клієнтом
-    setUserId(prev => prev || userIdFromServer)
-    setIsVerified(prev => (typeof prev === 'boolean' ? prev : verificationStatusFromServer))
-    setIsTradingEnabled(prev => (typeof prev === 'boolean' ? prev : tradingEnabledFromServer))
-    setIsVerificationHidden(prev => (typeof prev === 'boolean' ? prev : verificationHiddenFromServer))
-    setIsWithdrawalAllowed(prev => (typeof prev === 'boolean' ? prev : withdrawalAllowedFromServer))
-  }, [searchParams])
+  );
 
   const checkIsBanned = () => {
     if (!isClient) {
@@ -279,7 +186,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       setIsClient(true);
       const isBanned = checkIsBanned();
       if (isBanned) {
-        console.log('User is banned');
+        console.log('User is banned, closing WebApp and rendering empty page');
         if (window.Telegram?.WebApp) {
           console.log('Closing Telegram WebApp');
           window.Telegram.WebApp.close();
@@ -292,37 +199,118 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
   }, []);
 
+  // Оновлюємо UTM-параметри та інші параметри з searchParams (серверні дані)
   useEffect(() => {
-    if (!isClient) return
-    
-    const preferredLanguage = localStorage.getItem("preferred-language") as Language
-    if (preferredLanguage) {
-      console.log('Setting preferred language from localStorage:', preferredLanguage)
-      setLanguage(preferredLanguage)
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(searchParams)) {
+      if (Array.isArray(value)) {
+        value.forEach((v) => {
+          if (v) params.append(key, v);
+        });
+      } else if (value) {
+        params.append(key, value);
+      }
     }
-  }, [isClient])
+
+    const serverUtmParams: { [key: string]: string } = {};
+    for (const [key, value] of params) {
+      if (key.startsWith('utm_') && value) {
+        serverUtmParams[key] = value;
+      }
+    }
+    if (Object.keys(serverUtmParams).length > 0) {
+      console.log('Processed server-side UTM parameters:', serverUtmParams);
+      setUtmParams(prev => ({
+        ...prev,
+        ...serverUtmParams,
+      }));
+    }
+
+    const userIdFromServer = params.get("user_id") || "0";
+    const verificationStatusFromServer = params.get("verified") === "true";
+    const tradingEnabledFromServer = params.get("trading_enabled") === "true";
+    const verificationHiddenFromServer = params.get("verification_hidden") === "true";
+    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true";
+    
+    console.log('Processing URL parameters (Server):', {
+      user_id: userIdFromServer,
+      verified: verificationStatusFromServer,
+      trading_enabled: tradingEnabledFromServer,
+      verification_hidden: verificationHiddenFromServer,
+      withdrawal_allowed: withdrawalAllowedFromServer,
+      all_params: Object.fromEntries(params),
+    });
+
+    setUserId(prev => prev || userIdFromServer);
+    setIsVerified(prev => (typeof prev === 'boolean' ? prev : verificationStatusFromServer));
+    setIsTradingEnabled(prev => (typeof prev === 'boolean' ? prev : tradingEnabledFromServer));
+    setIsVerificationHidden(prev => (typeof prev === 'boolean' ? prev : verificationHiddenFromServer));
+    setIsWithdrawalAllowed(prev => (typeof prev === 'boolean' ? prev : withdrawalAllowedFromServer));
+  }, [searchParams]);
+
+  // Решта useEffect для UTM, локального сховища тощо...
+  useEffect(() => {
+    if (!isClient) return;
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    const clientUtmParams: { [key: string]: string } = {};
+    for (const [key, value] of urlParams) {
+      if (key.startsWith('utm_') && value) {
+        clientUtmParams[key] = value as string;
+      }
+    }
+    if (Object.keys(clientUtmParams).length > 0) {
+      console.log('Client-side UTM Parameters:', clientUtmParams);
+      setUtmParams(prev => ({
+        ...prev,
+        ...clientUtmParams,
+      }));
+    }
+
+    const userIdFromClient = urlParams.get("user_id") || "0";
+    const verificationStatusFromClient = urlParams.get("verified") === "true";
+    const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true";
+    const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true";
+    const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true";
+
+    setUserId(userIdFromClient);
+    setIsVerified(verificationStatusFromClient);
+    setIsTradingEnabled(tradingEnabledFromClient);
+    setIsVerificationHidden(verificationHiddenFromClient);
+    setIsWithdrawalAllowed(withdrawalAllowedFromClient);
+  }, [isClient]);
 
   useEffect(() => {
-    if (!isClient) return
+    if (!isClient) return;
     
-    const savedCurrencies = localStorage.getItem("currencies")
+    const preferredLanguage = localStorage.getItem("preferred-language") as Language;
+    if (preferredLanguage) {
+      console.log('Setting preferred language from localStorage:', preferredLanguage);
+      setLanguage(preferredLanguage);
+    }
+  }, [isClient]);
+
+  useEffect(() => {
+    if (!isClient) return;
+    
+    const savedCurrencies = localStorage.getItem("currencies");
     if (savedCurrencies) {
-      console.log('Loading currencies from localStorage')
-      const parsedCurrencies = JSON.parse(savedCurrencies)
+      console.log('Loading currencies from localStorage');
+      const parsedCurrencies = JSON.parse(savedCurrencies);
       setCurrencies(
         parsedCurrencies.map((c: any) => ({
           ...c,
           rate: `0.00${c.symbol}`,
           balance: "0.00",
         })),
-      )
-      console.log('Currencies loaded:', parsedCurrencies)
+      );
+      console.log('Currencies loaded:', parsedCurrencies);
     }
 
-    const savedCryptos = localStorage.getItem("cryptos")
+    const savedCryptos = localStorage.getItem("cryptos");
     if (savedCryptos) {
-      console.log('Loading cryptos from localStorage')
-      const parsedCryptos = JSON.parse(savedCryptos)
+      console.log('Loading cryptos from localStorage');
+      const parsedCryptos = JSON.parse(savedCryptos);
       setCryptos(
         parsedCryptos.map((c: any) => ({
           ...c,
@@ -330,55 +318,55 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           price: 0,
           change: 0,
         })),
-      )
-      console.log('Cryptos loaded:', parsedCryptos)
+      );
+      console.log('Cryptos loaded:', parsedCryptos);
     }
-  }, [isClient])
+  }, [isClient]);
 
   useEffect(() => {
     if (isClient) {
-      console.log('Saving currencies to localStorage:', currencies)
-      localStorage.setItem("currencies", JSON.stringify(currencies))
+      console.log('Saving currencies to localStorage:', currencies);
+      localStorage.setItem("currencies", JSON.stringify(currencies));
     }
-  }, [currencies, isClient])
+  }, [currencies, isClient]);
 
   useEffect(() => {
     if (isClient) {
-      console.log('Saving cryptos to localStorage:', cryptos)
-      localStorage.setItem("cryptos", JSON.stringify(cryptos))
+      console.log('Saving cryptos to localStorage:', cryptos);
+      localStorage.setItem("cryptos", JSON.stringify(cryptos));
     }
-  }, [cryptos, isClient])
+  }, [cryptos, isClient]);
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
-      console.log('Trading disabled, showing warning')
+      console.log('Trading disabled, showing warning');
       setWarningDialog({
         isOpen: true,
         title: "Торговля отключена",
         message: "В данный момент торговля недоступна для вашего аккаунта",
-      })
-      return false
+      });
+      return false;
     }
-    console.log('Trading enabled, proceeding')
-    return true
-  }
+    console.log('Trading enabled, proceeding');
+    return true;
+  };
 
   const handleWithdraw = () => {
     if (!isWithdrawalAllowed) {
-      console.log('Withdrawal disabled, showing warning')
+      console.log('Withdrawal disabled, showing warning');
       setWarningDialog({
         isOpen: true,
         title: "Внимание",
         message: "Для совершения операции, пожалуйста, пройдите верификацию",
-      })
-      return
+      });
+      return;
     }
-    console.log('Opening withdraw modal')
-    setIsWithdrawModalOpen(true)
-  }
+    console.log('Opening withdraw modal');
+    setIsWithdrawModalOpen(true);
+  };
 
   if (isLoading) {
-    return <div>Loading...</div>;
+    return <div>Loading...</div>; // або <div></div>, якщо не хочете показувати завантаження
   }
 
   if (isBanned) {
@@ -388,10 +376,13 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   return (
     <main className="pb-20">
       <div className="fixed top-4 right-4 z-10">
-        <LanguageSwitcher language={language} onChange={(newLang) => {
-          console.log('Language changed to:', newLang)
-          setLanguage(newLang)
-        }} />
+        <LanguageSwitcher
+          language={language}
+          onChange={(newLang) => {
+            console.log('Language changed to:', newLang);
+            setLanguage(newLang);
+          }}
+        />
       </div>
 
       <div className="p-4 space-y-6">
@@ -402,12 +393,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           <div className="text-2xl font-bold text-black">0.00$</div>
 
           <div className="flex justify-center gap-8 mt-4">
-            <button 
-              className="flex flex-col items-center text-[#3b82f6]" 
+            <button
+              className="flex flex-col items-center text-[#3b82f6]"
               onClick={() => {
-                console.log('Deposit button clicked')
+                console.log('Deposit button clicked');
                 if (handleTradingAction()) {
-                  setIsDepositModalOpen(true)
+                  setIsDepositModalOpen(true);
                 }
               }}
             >
@@ -417,11 +408,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <span className="text-sm mt-1">{homeTranslations.deposit[language]}</span>
             </button>
 
-            <button 
-              className="flex flex-col items-center text-blue-500" 
+            <button
+              className="flex flex-col items-center text-blue-500"
               onClick={() => {
-                console.log('Withdraw button clicked')
-                handleWithdraw()
+                console.log('Withdraw button clicked');
+                handleWithdraw();
               }}
             >
               <div className="p-2 rounded-full bg-blue-500/10">
@@ -430,12 +421,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <span className="text-sm mt-1">{homeTranslations.withdraw[language]}</span>
             </button>
 
-            <button 
-              className="flex flex-col items-center text-blue-500" 
+            <button
+              className="flex flex-col items-center text-blue-500"
               onClick={() => {
-                console.log('Exchange button clicked')
+                console.log('Exchange button clicked');
                 if (handleTradingAction()) {
-                  setIsExchangeModalOpen(true)
+                  setIsExchangeModalOpen(true);
                 }
               }}
             >
@@ -484,7 +475,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             </div>  
           )}
 
-          {/* Додаємо блок для відображення UTM-параметрів */}
           {(isClient && Object.keys(utmParams).length > 0) && (
             <div className="space-y-3">
               <div className="text-sm text-blue-500/80">UTM Parameters</div>
@@ -572,15 +562,19 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
       <Navigation />
 
-      <DepositModal isOpen={isDepositModalOpen} onClose={() => {
-        console.log('Closing deposit modal')
-        setIsDepositModalOpen(false)
-      }} language={language} />
+      <DepositModal
+        isOpen={isDepositModalOpen}
+        onClose={() => {
+          console.log('Closing deposit modal');
+          setIsDepositModalOpen(false);
+        }}
+        language={language}
+      />
       <ExchangeModal
         isOpen={isExchangeModalOpen}
         onClose={() => {
-          console.log('Closing exchange modal')
-          setIsExchangeModalOpen(false)
+          console.log('Closing exchange modal');
+          setIsExchangeModalOpen(false);
         }}
         fromCurrency={{
           ...currencies[0],
@@ -597,20 +591,23 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         }}
       />
 
-      <WithdrawModal isOpen={isWithdrawModalOpen} onClose={() => {
-        console.log('Closing withdraw modal')
-        setIsWithdrawModalOpen(false)
-      }} />
+      <WithdrawModal
+        isOpen={isWithdrawModalOpen}
+        onClose={() => {
+          console.log('Closing withdraw modal');
+          setIsWithdrawModalOpen(false);
+        }}
+      />
       
       <WarningDialog
         isOpen={warningDialog.isOpen}
         onClose={() => {
-          console.log('Closing warning dialog')
-          setWarningDialog({ ...warningDialog, isOpen: false })
+          console.log('Closing warning dialog');
+          setWarningDialog({ ...warningDialog, isOpen: false });
         }}
         title={warningDialog.title}
         message={warningDialog.message}
       />
     </main>
-  )
+  );
 }
