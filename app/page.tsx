@@ -378,7 +378,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     return <div></div>
   } else {
     console.log('User is not banned, rendering page (else)')
-    window.Telegram?.WebApp
+    window.Telegram?.WebApp?.close()
   }
 
   return (
