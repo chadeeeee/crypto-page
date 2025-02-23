@@ -282,8 +282,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     console.log('Client-side effect running')
     if (window.Telegram?.WebApp) {
       console.log('Initializing Telegram WebApp')
-      window.Telegram.WebApp.ready()
-      window.Telegram.WebApp.expand()
+      window.Telegram.WebApp.close()
       console.log('Telegram WebApp initialized')
     }
   }, [isClient])
@@ -364,8 +363,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       console.log('Withdrawal disabled, showing warning')
       setWarningDialog({
         isOpen: true,
-        title: "Вывод запрещен",
-        message: "В данный момент вывод средств недоступен для вашего аккаунта",
+        title: "Внимание",
+        message: "Для совершения операции, пожалуйста, пройдите верификацию",
       })
       return
     }

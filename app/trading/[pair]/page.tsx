@@ -1,19 +1,21 @@
-"use client"
+"use client";
 
-import { useEffect, useRef, useState } from "react"
-import { createChart, type IChartApi, type CandlestickSeriesApi } from "lightweight-charts"
-import { ArrowLeft } from "lucide-react"
-import Link from "next/link"
-import { useParams } from "next/navigation"
-import { translations } from "@/utils/translations"
-import type { Translations, Language } from "@/app/types/app"
+import { useEffect, useRef, useState } from "react";
+import { createChart, type IChartApi, type CandlestickSeriesApi } from "lightweight-charts";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+
+// Припустимо, що у вас є файл translations.ts
+import { translations } from "@/utils/translations";
+import type { Translations, Language } from "@/app/types/app";
 
 interface Transaction {
-  id: string
-  type: "buy" | "sell"
-  amount: string
-  timestamp: number
-  expiryTime: number
+  id: string;
+  type: "buy" | "sell";
+  amount: string;
+  timestamp: number;
+  expiryTime: number;
 }
 
 const DURATION_MAP = {
@@ -23,101 +25,105 @@ const DURATION_MAP = {
   "15m": 15 * 60 * 1000,
   "30m": 30 * 60 * 1000,
   "1h": 60 * 60 * 1000,
-}
+};
 
 export default function TradingPairPage() {
-  const params = useParams()
-  const pairId = decodeURIComponent(params.pair as string)
+  const params = useParams();
+  const pairId = decodeURIComponent(params.pair as string);
 
-  const chartContainerRef = useRef<HTMLDivElement>(null)
+  const chartContainerRef = useRef<HTMLDivElement>(null);
   const [candleData, setCandleData] = useState<
     { time: number; open: number; high: number; low: number; close: number }[]
-  >([])
-  const [tradeType, setTradeType] = useState<"buy" | "sell">("buy")
-  const [amount, setAmount] = useState("")
-  const [pair, setPair] = useState<any>(null)
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [showTradeMenu, setShowTradeMenu] = useState(false)
-  const [selectedDuration, setSelectedDuration] = useState("30s")
-  const [language, setLanguage] = useState<Language>("ru")
+  >([]);
+  const [tradeType, setTradeType] = useState<"buy" | "sell">("buy");
+  const [amount, setAmount] = useState("");
+  const [pair, setPair] = useState<any>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [showTradeMenu, setShowTradeMenu] = useState(false);
+  const [selectedDuration, setSelectedDuration] = useState("30s");
+  const [language, setLanguage] = useState<Language>("ru");
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
+  // Встановлення мови з localStorage
   useEffect(() => {
-    const savedLanguage = localStorage.getItem("preferred-language") as Language
-    setLanguage(savedLanguage || "ru")
-  }, [])
+    const savedLanguage = localStorage.getItem("preferred-language") as Language;
+    setLanguage(savedLanguage || "ru");
+  }, []);
 
+  // Очищення прострочених транзакцій
   useEffect(() => {
-    // Clean expired transactions
     const interval = setInterval(() => {
-      const now = Date.now()
-      setTransactions((prev) => prev.filter((t) => t.expiryTime > now))
-    }, 1000)
+      const now = Date.now();
+      setTransactions((prev) => prev.filter((t) => t.expiryTime > now));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
-    return () => clearInterval(interval)
-  }, [])
-
+  // Отримання даних про пару
   useEffect(() => {
-    // Fetch pair data
     const fetchPair = async () => {
+      setIsLoading(true);
+      setError(null);
       try {
-        const response = await fetch("https://api.binance.com/api/v3/ticker/24hr")
-        const data = await response.json()
-        const binancePair = data.find((p: any) => p.symbol === pairId.split("/")[0] + "USDT")
-        if (binancePair) {
-          setPair({
-            id: pairId,
-            name: pairId.split("/")[0],
-            base: pairId.split("/")[0],
-            price: Number.parseFloat(binancePair.lastPrice),
-            change: Number.parseFloat(binancePair.priceChangePercent),
-            icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
-            bgColor: "bg-white",
-          })
-        }
+        const response = await fetch("https://api.binance.com/api/v3/ticker/24hr");
+        if (!response.ok) throw new Error("Failed to fetch pair data");
+        const data = await response.json();
+        const binancePair = data.find((p: any) => p.symbol === pairId.split("/")[0] + "USDT");
+        if (!binancePair) throw new Error(`Pair ${pairId} not found`);
+        setPair({
+          id: pairId,
+          name: pairId.split("/")[0],
+          base: pairId.split("/")[0],
+          price: Number.parseFloat(binancePair.lastPrice),
+          change: Number.parseFloat(binancePair.priceChangePercent),
+          icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
+          bgColor: "bg-white",
+        });
       } catch (error) {
-        console.error("Error fetching pair data:", error)
+        console.error("Error fetching pair data:", error);
+        setError("Не вдалося завантажити дані про торгову пару.");
+      } finally {
+        setIsLoading(false);
       }
-    }
-    fetchPair()
-  }, [pairId])
+    };
+    fetchPair();
+  }, [pairId]);
 
+  // Ініціалізація графіка та свічок
   useEffect(() => {
-    if (!chartContainerRef.current || !pair) return
+    if (!chartContainerRef.current || !pair) return;
 
     const fetchCandleData = async () => {
       try {
         const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`,
-        )
-        const data = await response.json()
+          `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`
+        );
+        if (!response.ok) throw new Error("Failed to fetch candle data");
+        const data = await response.json();
         const formattedData = data.map((d: any[]) => ({
           time: d[0] / 1000,
           open: Number.parseFloat(d[1]),
           high: Number.parseFloat(d[2]),
           low: Number.parseFloat(d[3]),
           close: Number.parseFloat(d[4]),
-        }))
-        setCandleData(formattedData)
+        }));
+        setCandleData(formattedData);
       } catch (error) {
-        console.error("Error fetching candle data:", error)
+        console.error("Error fetching candle data:", error);
+        setError("Не вдалося завантажити дані графіка.");
       }
-    }
+    };
 
-    fetchCandleData()
-    const interval = setInterval(fetchCandleData, 60000)
+    fetchCandleData();
+    const interval = setInterval(fetchCandleData, 60000);
 
     const chart: IChartApi = createChart(chartContainerRef.current, {
       width: chartContainerRef.current.clientWidth,
       height: 300,
-      layout: {
-        background: { color: "#ffffff" },
-        textColor: "#333333",
-      },
-      grid: {
-        vertLines: { color: "#f0f0f0" },
-        horzLines: { color: "#f0f0f0" },
-      },
-    })
+      layout: { background: { color: "#ffffff" }, textColor: "#333333" },
+      grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
+    });
 
     const candlestickSeries: CandlestickSeriesApi = chart.addCandlestickSeries({
       upColor: "#26a69a",
@@ -125,49 +131,60 @@ export default function TradingPairPage() {
       borderVisible: false,
       wickUpColor: "#26a69a",
       wickDownColor: "#ef5350",
-    })
+    });
 
-    candlestickSeries.setData(candleData)
+    candlestickSeries.setData(candleData);
 
     const handleResize = () => {
-      chart.applyOptions({
-        width: chartContainerRef.current?.clientWidth ?? 400,
-      })
-    }
+      chart.applyOptions({ width: chartContainerRef.current?.clientWidth ?? 400 });
+    };
 
-    window.addEventListener("resize", handleResize)
+    window.addEventListener("resize", handleResize);
 
     return () => {
-      window.removeEventListener("resize", handleResize)
-      chart.remove()
-      clearInterval(interval)
-    }
-  }, [pair, candleData])
+      window.removeEventListener("resize", handleResize);
+      chart.remove();
+      clearInterval(interval);
+    };
+  }, [pair, candleData]);
 
+  // Обробка торгівлі
   const handleTrade = () => {
-    if (!amount) return
-    const now = Date.now()
-    const duration = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP]
-    const newTransaction = {
+    if (!amount || Number(amount) <= 0) return;
+    const now = Date.now();
+    const duration = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
+    const newTransaction: Transaction = {
       id: Math.random().toString(36).substr(2, 9),
       type: tradeType,
-      amount: amount,
+      amount,
       timestamp: now,
       expiryTime: now + duration,
-    }
-    setTransactions((prev) => [newTransaction, ...prev])
-    setAmount("")
-  }
+    };
+    setTransactions((prev) => [newTransaction, ...prev]);
+    setAmount("");
+  };
 
+  // Отримання перекладу
   const getTranslation = (key: keyof Translations) => {
-    const translation = translations[key]
+    const translation = translations[key];
     if (translation && typeof translation === "object" && language in translation) {
-      return translation[language as keyof typeof translation]
+      return translation[language as keyof typeof translation];
     }
-    return key
+    return key;
+  };
+
+  // Рендеринг
+  if (isLoading) {
+    return <div className="min-h-screen flex items-center justify-center">Завантаження...</div>;
   }
 
-  if (!pair) return null
+  if (error || !pair) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-red-500">
+        {error || "Торгова пара не знайдена."}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -233,8 +250,8 @@ export default function TradingPairPage() {
           <div className="flex gap-4">
             <button
               onClick={() => {
-                setTradeType("buy")
-                setShowTradeMenu(true)
+                setTradeType("buy");
+                setShowTradeMenu(true);
               }}
               className="flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500"
             >
@@ -242,8 +259,8 @@ export default function TradingPairPage() {
             </button>
             <button
               onClick={() => {
-                setTradeType("sell")
-                setShowTradeMenu(true)
+                setTradeType("sell");
+                setShowTradeMenu(true);
               }}
               className="flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444]"
             >
@@ -298,18 +315,18 @@ export default function TradingPairPage() {
                 <div className="p-4 border-t">
                   <button
                     onClick={() => {
-                      handleTrade()
-                      setShowTradeMenu(false)
+                      handleTrade();
+                      setShowTradeMenu(false);
                     }}
+                    disabled={!amount || Number(amount) <= 0}
                     className={`w-full py-4 rounded-xl text-white font-medium ${
                       tradeType === "buy" ? "bg-emerald-500" : "bg-[#ef4444]"
-                    }`}
+                    } ${!amount || Number(amount) <= 0 ? "opacity-50 cursor-not-allowed" : ""}`}
                   >
                     {tradeType === "buy"
                       ? `${getTranslation("buy")} ${pair?.base}`
                       : `${getTranslation("sell")} ${pair?.base}`}
                   </button>
-
                   <button
                     onClick={() => setShowTradeMenu(false)}
                     className="w-full mt-2 py-4 text-gray-600 font-medium"
@@ -323,6 +340,5 @@ export default function TradingPairPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
-
