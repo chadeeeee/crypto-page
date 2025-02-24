@@ -7,10 +7,9 @@ export async function POST(req: Request) {
   try {
     const { amount, asset } = await req.json()
 
-    // Create invoice in USDT
     const invoice = await client.createInvoice({
       amount: Number(amount),
-      asset: "USDT", // Always create invoice in USDT
+      asset: "USDT",
     })
 
     console.log("Created invoice:", invoice)

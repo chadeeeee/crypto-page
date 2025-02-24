@@ -162,7 +162,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }))
   );
 
-  // Зчитуємо параметри з localStorage при першому завантаженні на клієнті
   useEffect(() => {
     if (typeof window !== "undefined") {
       setIsClient(true);
@@ -179,7 +178,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
   }, []);
 
-  // Виконуємо ранню перевірку на бан і оновлюємо UTM та інші параметри на клієнті
   useEffect(() => {
     if (!isClient) return;
 
@@ -191,7 +189,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     console.log("URL Parameters (Client):", Object.fromEntries(urlParams));
     console.log("Is user banned:", isBanned);
 
-    // Збираємо UTM-параметри з клієнтського URL
     const clientUtmParams: { [key: string]: string } = {};
     for (const [key, value] of urlParams) {
       if (key.startsWith("utm_") && value) {
@@ -200,9 +197,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
     setUtmParams((prev) => ({ ...prev, ...clientUtmParams }));
 
-    // Оновлюємо інші параметри з клієнтського URL
     const userIdFromClient = urlParams.get("user_id") || "0";
-    const verificationStatusFromClient = urlParams.get("verification") === "true"; // Замінено verified на verification
+    const verificationStatusFromClient = urlParams.get("verification") === "true";
     const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true";
     const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true";
     const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true";
@@ -213,11 +209,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsVerificationHidden(verificationHiddenFromClient);
     setIsWithdrawalAllowed(withdrawalAllowedFromClient);
 
-    // Зберігаємо в localStorage
     const paramsToSave = {
       utmParams: { ...utmParams, ...clientUtmParams },
       user_id: userIdFromClient,
-      verified: verificationStatusFromClient, // Зберігаємо як verified для зворотної сумісності
+      verified: verificationStatusFromClient,
       trading_enabled: tradingEnabledFromClient,
       verification_hidden: verificationHiddenFromClient,
       withdrawal_allowed: withdrawalAllowedFromClient,
@@ -225,7 +220,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     localStorage.setItem("appParams", JSON.stringify(paramsToSave));
   }, [isClient]);
 
-  // Оновлюємо UTM-параметри та інші параметри з searchParams (серверні дані)
   useEffect(() => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(searchParams)) {
@@ -247,7 +241,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setUtmParams((prev) => ({ ...prev, ...serverUtmParams }));
 
     const userIdFromServer = params.get("user_id") || "0";
-    const verificationStatusFromServer = params.get("verification") === "true"; // Використовуємо verification
+    const verificationStatusFromServer = params.get("verification") === "true";
     const tradingEnabledFromServer = params.get("trading_enabled") === "true";
     const verificationHiddenFromServer = params.get("verification_hidden") === "true";
     const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true";
@@ -267,11 +261,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsVerificationHidden((prev) => (typeof prev === "boolean" ? prev : verificationHiddenFromServer));
     setIsWithdrawalAllowed((prev) => (typeof prev === "boolean" ? prev : withdrawalAllowedFromServer));
 
-    // Зберігаємо в localStorage
     const paramsToSave = {
       utmParams: { ...utmParams, ...serverUtmParams },
       user_id: userIdFromServer,
-      verified: verificationStatusFromServer, // Зберігаємо як verified для зворотної сумісності
+      verified: verificationStatusFromServer,
       trading_enabled: tradingEnabledFromServer,
       verification_hidden: verificationHiddenFromServer,
       withdrawal_allowed: withdrawalAllowedFromServer,
@@ -279,7 +272,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     localStorage.setItem("appParams", JSON.stringify(paramsToSave));
   }, [searchParams]);
 
-  // Функція для перевірки статусу бану
   const checkIsBanned = () => {
     if (!isClient) {
       console.log("Running on server, skipping ban check");
@@ -428,9 +420,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               className="flex flex-col items-center text-[#3b82f6]"
               onClick={() => {
                 console.log("Deposit button clicked");
-                if (handleTradingAction()) {
-                  setIsDepositModalOpen(true);
-                }
+                setIsDepositModalOpen(true); // Видалено перевірку handleTradingAction
               }}
             >
               <div className="p-2 rounded-full bg-[#3b82f6]/10">
@@ -505,8 +495,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               )}
             </div>
           )}
-
-          {/* Додаємо блок для відображення UTM-параметрів */}
           {isClient && Object.keys(utmParams).length > 0 && (
             <div className="space-y-3">
               <div className="text-sm text-blue-500/80">UTM Parameters</div>

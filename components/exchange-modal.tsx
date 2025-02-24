@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowUpDown } from 'lucide-react'
 import Image from 'next/image'
-import type { Currency, Crypto, ExchangeModalProps } from '@/app/types/app'
+import type { ExchangeModalProps } from '@/app/types/app'
 import { translations } from '@/utils/translations'
 
 export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: ExchangeModalProps) {

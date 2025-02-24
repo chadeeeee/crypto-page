@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
-import { WarningDialog } from "@/components/warning-dialog"; // Імпортуємо модальне вікно
+import { WarningDialog } from "@/components/warning-dialog";
 
 interface Transaction {
   id: string;
@@ -43,26 +43,23 @@ export default function TradingPairPage() {
   const [language, setLanguage] = useState<Language>("ru");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isTradingEnabled, setIsTradingEnabled] = useState(true); // Стан для trading_enabled
-  const [isWarningOpen, setIsWarningOpen] = useState(false); // Стан для модального вікна
+  const [isTradingEnabled, setIsTradingEnabled] = useState(true); 
+  const [isWarningOpen, setIsWarningOpen] = useState(false); 
 
-  // Зчитуємо trading_enabled із localStorage при завантаженні
   useEffect(() => {
     const storedParams = localStorage.getItem("appParams");
     if (storedParams) {
       const parsedParams = JSON.parse(storedParams);
-      setIsTradingEnabled(parsedParams.trading_enabled ?? true); // За замовчуванням true
+      setIsTradingEnabled(parsedParams.trading_enabled ?? true);
       console.log("Trading enabled from localStorage:", parsedParams.trading_enabled);
     }
   }, []);
 
-  // Встановлення мови з localStorage
   useEffect(() => {
     const savedLanguage = localStorage.getItem("preferred-language") as Language;
     setLanguage(savedLanguage || "ru");
   }, []);
 
-  // Очищення прострочених транзакцій
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
@@ -71,7 +68,6 @@ export default function TradingPairPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // Отримання даних про пару
   useEffect(() => {
     const fetchPair = async () => {
       setIsLoading(true);
@@ -101,7 +97,6 @@ export default function TradingPairPage() {
     fetchPair();
   }, [pairId]);
 
-  // Ініціалізація графіка та свічок з виправленням помилки clientWidth
   useEffect(() => {
     if (!chartContainerRef.current || !pair) return;
 
@@ -136,7 +131,7 @@ export default function TradingPairPage() {
         window.removeEventListener("resize", handleResize);
         if (chart) {
           chart.remove();
-          chart = undefined; // Явно очищаємо посилання
+          chart = undefined;
         }
       };
     };
@@ -179,10 +174,9 @@ export default function TradingPairPage() {
     };
   }, [pair]);
 
-  // Обробка торгівлі з урахуванням trading_enabled та відправлення на сервер
   const handleTrade = async () => {
     if (!isTradingEnabled) {
-      setIsWarningOpen(true); // Відкриваємо модальне вікно
+      setIsWarningOpen(true);
       console.log("Trading is disabled, showing warning.");
       return;
     }
@@ -201,15 +195,13 @@ export default function TradingPairPage() {
       expiryTime: now + duration,
     };
 
-    // Отримання user_id з localStorage
     const storedParams = localStorage.getItem("appParams");
-    let userId = "0"; // За замовчуванням
+    let userId = "0";
     if (storedParams) {
       const parsedParams = JSON.parse(storedParams);
       userId = parsedParams.user_id || "0";
     }
 
-    // Дані для відправлення на сервер
     const tradeData = {
       userId,
       crypto: pair.base,
@@ -218,7 +210,6 @@ export default function TradingPairPage() {
     };
 
     try {
-      // Відправляємо дані на серверний ендпоінт
       const response = await fetch("/api/trade", {
         method: "POST",
         headers: {
@@ -228,7 +219,7 @@ export default function TradingPairPage() {
       });
 
       if (!response.ok) {
-        const text = await response.text(); // Отримуємо текст відповіді для дебагу
+        const text = await response.text();
         throw new Error(`Server error: ${response.status} - ${text || "No response body"}`);
       }
 
@@ -245,10 +236,9 @@ export default function TradingPairPage() {
     console.log("Trade executed and saved:", newTransaction);
   };
 
-  // Обробка натискання кнопок "Buy" і "Sell"
   const handleTradeButtonClick = (type: "buy" | "sell") => {
     if (!isTradingEnabled) {
-      setIsWarningOpen(true); // Відкриваємо модальне вікно
+      setIsWarningOpen(true);
       console.log("Trading is disabled, showing warning for", type);
       return;
     }
@@ -256,7 +246,6 @@ export default function TradingPairPage() {
     setShowTradeMenu(true);
   };
 
-  // Отримання перекладу
   const getTranslation = (key: keyof Translations) => {
     const translation = translations[key];
     if (translation && typeof translation === "object" && language in translation) {
@@ -265,7 +254,6 @@ export default function TradingPairPage() {
     return key;
   };
 
-  // Рендеринг
   if (isLoading) {
     return <div className="min-h-screen flex items-center justify-center">Завантаження...</div>;
   }
@@ -425,7 +413,6 @@ export default function TradingPairPage() {
           )}
         </div>
 
-        {/* Модальне вікно для попередження */}
         <WarningDialog
           isOpen={isWarningOpen}
           onClose={() => setIsWarningOpen(false)}

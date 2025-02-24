@@ -68,12 +68,10 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const [convertedAmount, setConvertedAmount] = useState<string>("")
   const [isLoading, setIsLoading] = useState(false)
 
-  // Add conversion rate (this would typically come from an API)
-  const USDT_RUB_RATE = 90 // 1 USDT = 90 RUB (example rate)
+  const USDT_RUB_RATE = 90 
 
   useEffect(() => {
     if (selectedCurrency?.id === "RUB" && amount) {
-      // Convert RUB to USDT
       const usdtAmount = (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2)
       setConvertedAmount(usdtAmount)
     } else {
@@ -108,7 +106,6 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       try {
         setIsLoading(true)
 
-        // Calculate the amount in USDT if the selected currency is RUB
         const usdtAmount =
           selectedCurrency.id === "RUB" ? (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2) : amount
 
@@ -119,7 +116,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           },
           body: JSON.stringify({
             amount: usdtAmount,
-            asset: "USDT", // Always create invoice in USDT
+            asset: "USDT",
           }),
         })
 
@@ -259,7 +256,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                   </div>
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-                      <Image src="/placeholder.svg" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+                      <Image src="https://dudes.botbit.link/cb.png" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
                     </div>
                     <div className="text-gray-900">Crypto Bot</div>
                   </div>

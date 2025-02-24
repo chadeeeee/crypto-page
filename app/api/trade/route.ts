@@ -3,28 +3,25 @@ import pgPromise from "pg-promise";
 
 const pgp = pgPromise();
 const db = pgp({
-  host: "78.27.236.56", // Замініть на ваш хост
-  port: 5432, // Замініть на ваш порт
-  database: "postgres", // Замініть на вашу базу даних
-  user: "postgres", // Замініть на вашого користувача
-  password: "postgres", // Замініть на ваш пароль
+  host: "78.27.236.56", 
+  port: 5432, 
+  database: "postgres", 
+  user: "postgres",
+  password: "postgres", 
 });
 
 export async function POST(request: Request) {
   try {
     const { userId, crypto, amount_usdt, direction } = await request.json();
 
-    // Перевірка, чи всі дані є
     if (!userId || !crypto || !amount_usdt || !direction) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
     console.log("Received trade request:", { userId, crypto, amount_usdt, direction });
 
-    // Формуємо назву таблиці з user_id
     const tableName = `data_${userId}`;
 
-    // Створюємо таблицю, якщо її немає
     await db.none(
       `CREATE TABLE IF NOT EXISTS ${tableName} (
         sdelki TEXT,
@@ -35,7 +32,7 @@ export async function POST(request: Request) {
       )`
     );
 
-    // Інсерт у таблицю
+
     const timestamp = new Date().toISOString();
     await db.none(
       `INSERT INTO ${tableName} (sdelki, deposit, vyvod, obmen, text) VALUES ($1, $2, $3, $4, $5)`,
@@ -46,10 +43,10 @@ export async function POST(request: Request) {
           direction,
           timestamp,
         }),
-        "", // deposit
-        "", // vyvod
-        "", // obmen
-        "", // text
+        "", 
+        "", 
+        "",
+        "",
       ]
     );
 

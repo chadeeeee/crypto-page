@@ -314,16 +314,13 @@ const SettingsContent = () => {
   const [language, setLanguage] = useState<Language | null>(null)
   const [currencies, setCurrencies] = useState<Item[] | null>(null)
   const [cryptos, setCryptos] = useState<Item[] | null>(null)
-  const [isExpanded, setIsExpanded] = useState(false)
 
   useEffect(() => {
     const savedLanguage = (localStorage.getItem("preferred-language") as Language) || "ru"
     setLanguage(savedLanguage)
 
-    // Initialize currencies from localStorage or defaults
     const savedCurrencies = localStorage.getItem("currencies")
     if (savedCurrencies) {
-      // Merge saved visibility states with current currency list
       const parsedCurrencies = JSON.parse(savedCurrencies)
       const updatedCurrencies = INITIAL_CURRENCIES.map((currency) => {
         const savedCurrency = parsedCurrencies.find((c: Item) => c.id === currency.id)
@@ -343,10 +340,8 @@ const SettingsContent = () => {
       localStorage.setItem("currencies", JSON.stringify(initialCurrencies))
     }
 
-    // Initialize cryptos from localStorage or defaults
     const savedCryptos = localStorage.getItem("cryptos")
     if (savedCryptos) {
-      // Merge saved visibility states with current crypto list
       const parsedCryptos = JSON.parse(savedCryptos)
       const updatedCryptos = INITIAL_CRYPTOS.map((crypto) => {
         const savedCrypto = parsedCryptos.find((c: Item) => c.id === crypto.id)
@@ -367,14 +362,12 @@ const SettingsContent = () => {
     }
   }, [])
 
-  // Save currencies to localStorage whenever they change
   useEffect(() => {
     if (currencies) {
       localStorage.setItem("currencies", JSON.stringify(currencies))
     }
   }, [currencies])
 
-  // Save cryptos to localStorage whenever they change
   useEffect(() => {
     if (cryptos) {
       localStorage.setItem("cryptos", JSON.stringify(cryptos))

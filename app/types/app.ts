@@ -1,6 +1,5 @@
-// Basic types
 export type Language = "ru" | "en"
-export type CryptoId1 = "rub" | "btc" | "eth" // Ваші ідентифікатори
+export type CryptoId1 = "rub" | "btc" | "eth"
 export type CurrencyId = "RUB" | "KZT" | "BYN"
 export type CryptoId =
   | "BTC"
@@ -28,7 +27,6 @@ export type CryptoId =
   | "AAVE"
   | "NOT"
 
-// Interfaces
 export interface DepositCurrency {
   id: CurrencyId | CryptoId
   name: string
