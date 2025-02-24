@@ -421,7 +421,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           <div suppressHydrationWarning className="text-sm text-gray-700">
             {homeTranslations.totalBalance[language]}
           </div>
-          <div className="text-2xl font-bold text-black">100000000000000000000000000000000$</div>
+          <div className="text-2xl font-bold text-black">0.00$</div>
 
           <div className="flex justify-center gap-8 mt-4">
             <button

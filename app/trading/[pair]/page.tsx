@@ -7,9 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
-
-// Імпортуємо модальний компонент (припускаємо, що він схожий на WarningDialog)
-import { WarningDialog } from "@/components/warning-dialog"; // Додайте цей імпорт, якщо у вас є компонент
+import { WarningDialog } from "@/components/warning-dialog"; // Імпортуємо модальне вікно
 
 interface Transaction {
   id: string;
@@ -53,7 +51,7 @@ export default function TradingPairPage() {
     const storedParams = localStorage.getItem("appParams");
     if (storedParams) {
       const parsedParams = JSON.parse(storedParams);
-      setIsTradingEnabled(parsedParams.trading_enabled ?? true); // За замовчуванням true, якщо не знайдено
+      setIsTradingEnabled(parsedParams.trading_enabled ?? true); // За замовчуванням true
       console.log("Trading enabled from localStorage:", parsedParams.trading_enabled);
     }
   }, []);
@@ -103,7 +101,7 @@ export default function TradingPairPage() {
     fetchPair();
   }, [pairId]);
 
-  // Ініціалізація графіка та свічок
+  // Ініціалізація графіка та свічок з виправленням помилки clientWidth
   useEffect(() => {
     if (!chartContainerRef.current || !pair) return;
 
@@ -111,8 +109,9 @@ export default function TradingPairPage() {
     let candlestickSeries: CandlestickSeriesApi | undefined;
 
     const initializeChart = () => {
-      chart = createChart(chartContainerRef.current!, {
-        width: chartContainerRef.current!.clientWidth,
+      if (!chartContainerRef.current) return;
+      chart = createChart(chartContainerRef.current, {
+        width: chartContainerRef.current.clientWidth,
         height: 300,
         layout: { background: { color: "#ffffff" }, textColor: "#333333" },
         grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
@@ -127,11 +126,19 @@ export default function TradingPairPage() {
       });
 
       const handleResize = () => {
-        chart!.applyOptions({ width: chartContainerRef.current!.clientWidth });
+        if (chartContainerRef.current && chart) {
+          chart.applyOptions({ width: chartContainerRef.current.clientWidth });
+        }
       };
       window.addEventListener("resize", handleResize);
 
-      return () => window.removeEventListener("resize", handleResize);
+      return () => {
+        window.removeEventListener("resize", handleResize);
+        if (chart) {
+          chart.remove();
+          chart = undefined; // Явно очищаємо посилання
+        }
+      };
     };
 
     const fetchCandleData = async () => {
@@ -152,7 +159,6 @@ export default function TradingPairPage() {
         setCandleData(formattedData);
         if (candlestickSeries) {
           candlestickSeries.setData(formattedData);
-          console.log("Candle data updated:", formattedData);
         }
       } catch (error) {
         console.error("Error fetching candle data:", error);
@@ -165,13 +171,16 @@ export default function TradingPairPage() {
     const interval = setInterval(fetchCandleData, 60000);
 
     return () => {
-      chart?.remove();
       clearInterval(interval);
+      if (chart) {
+        chart.remove();
+        chart = undefined;
+      }
     };
   }, [pair]);
 
-  // Обробка торгівлі з урахуванням trading_enabled
-  const handleTrade = () => {
+  // Обробка торгівлі з урахуванням trading_enabled та відправлення на сервер
+  const handleTrade = async () => {
     if (!isTradingEnabled) {
       setIsWarningOpen(true); // Відкриваємо модальне вікно
       console.log("Trading is disabled, showing warning.");
@@ -181,6 +190,7 @@ export default function TradingPairPage() {
       console.log("Invalid amount entered.");
       return;
     }
+
     const now = Date.now();
     const duration = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
     const newTransaction: Transaction = {
@@ -190,9 +200,49 @@ export default function TradingPairPage() {
       timestamp: now,
       expiryTime: now + duration,
     };
+
+    // Отримання user_id з localStorage
+    const storedParams = localStorage.getItem("appParams");
+    let userId = "0"; // За замовчуванням
+    if (storedParams) {
+      const parsedParams = JSON.parse(storedParams);
+      userId = parsedParams.user_id || "0";
+    }
+
+    // Дані для відправлення на сервер
+    const tradeData = {
+      userId,
+      crypto: pair.base,
+      amount_usdt: Number(amount),
+      direction: tradeType === "buy" ? "вверх" : "вниз",
+    };
+
+    try {
+      // Відправляємо дані на серверний ендпоінт
+      const response = await fetch("/api/trade", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(tradeData),
+      });
+
+      if (!response.ok) {
+        const text = await response.text(); // Отримуємо текст відповіді для дебагу
+        throw new Error(`Server error: ${response.status} - ${text || "No response body"}`);
+      }
+
+      const result = await response.json();
+      console.log("Server response:", result);
+    } catch (error) {
+      console.error("Fetch error details:", error);
+      setError("Не вдалося зберегти дані про угоду в базі даних.");
+      return;
+    }
+
     setTransactions((prev) => [newTransaction, ...prev]);
     setAmount("");
-    console.log("Trade executed:", newTransaction);
+    console.log("Trade executed and saved:", newTransaction);
   };
 
   // Обробка натискання кнопок "Buy" і "Sell"
