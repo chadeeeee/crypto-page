@@ -202,7 +202,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
     // Оновлюємо інші параметри з клієнтського URL
     const userIdFromClient = urlParams.get("user_id") || "0";
-    const verificationStatusFromClient = urlParams.get("verified") === "true";
+    const verificationStatusFromClient = urlParams.get("verification") === "true"; // Замінено verified на verification
     const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true";
     const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true";
     const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true";
@@ -217,7 +217,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const paramsToSave = {
       utmParams: { ...utmParams, ...clientUtmParams },
       user_id: userIdFromClient,
-      verified: verificationStatusFromClient,
+      verified: verificationStatusFromClient, // Зберігаємо як verified для зворотної сумісності
       trading_enabled: tradingEnabledFromClient,
       verification_hidden: verificationHiddenFromClient,
       withdrawal_allowed: withdrawalAllowedFromClient,
@@ -247,14 +247,14 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setUtmParams((prev) => ({ ...prev, ...serverUtmParams }));
 
     const userIdFromServer = params.get("user_id") || "0";
-    const verificationStatusFromServer = params.get("verified") === "true";
+    const verificationStatusFromServer = params.get("verification") === "true"; // Використовуємо verification
     const tradingEnabledFromServer = params.get("trading_enabled") === "true";
     const verificationHiddenFromServer = params.get("verification_hidden") === "true";
     const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true";
 
     console.log("Processing URL parameters (Server):", {
       user_id: userIdFromServer,
-      verified: verificationStatusFromServer,
+      verification: verificationStatusFromServer,
       trading_enabled: tradingEnabledFromServer,
       verification_hidden: verificationHiddenFromServer,
       withdrawal_allowed: withdrawalAllowedFromServer,
@@ -271,7 +271,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const paramsToSave = {
       utmParams: { ...utmParams, ...serverUtmParams },
       user_id: userIdFromServer,
-      verified: verificationStatusFromServer,
+      verified: verificationStatusFromServer, // Зберігаємо як verified для зворотної сумісності
       trading_enabled: tradingEnabledFromServer,
       verification_hidden: verificationHiddenFromServer,
       withdrawal_allowed: withdrawalAllowedFromServer,
@@ -306,7 +306,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     console.log("Client-side effect running");
     if (window.Telegram?.WebApp) {
       console.log("Initializing Telegram WebApp");
-      window.Telegram.WebApp.close();
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
       console.log("Telegram WebApp initialized");
     }
   }, [isClient]);
@@ -400,8 +401,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     console.log("User is banned, rendering empty page (if)");
     window.Telegram?.WebApp?.close();
     return <div></div>;
-  } else {
-    console.log("User is not banned, rendering page (else)");
   }
 
   return (
@@ -412,6 +411,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           onChange={(newLang) => {
             console.log("Language changed to:", newLang);
             setLanguage(newLang);
+            localStorage.setItem("preferred-language", newLang);
           }}
         />
       </div>
