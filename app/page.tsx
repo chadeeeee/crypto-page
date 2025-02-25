@@ -162,6 +162,21 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }))
   );
 
+  // Перевірка бану на сервері та клієнті
+  const isBanned = () => {
+    const urlParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    for (const [key, value] of Object.entries(searchParams)) {
+      if (value) {
+        if (Array.isArray(value)) {
+          value.forEach((v) => v && urlParams.append(key, v));
+        } else {
+          value && urlParams.append(key, value);
+        }
+      }
+    }
+    return urlParams.get("banned") === "true";
+  };
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       setIsClient(true);
@@ -182,13 +197,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     if (!isClient) return;
 
     const urlParams = new URLSearchParams(window.location.search);
-    const isBanned = urlParams.get("banned") === "true";
-
-    console.log("Checking ban status on client load...");
-    console.log("Full URL:", window.location.href);
-    console.log("URL Parameters (Client):", Object.fromEntries(urlParams));
-    console.log("Is user banned:", isBanned);
-
     const clientUtmParams: { [key: string]: string } = {};
     for (const [key, value] of urlParams) {
       if (key.startsWith("utm_") && value) {
@@ -223,12 +231,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   useEffect(() => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(searchParams)) {
-      if (Array.isArray(value)) {
-        value.forEach((v) => {
-          if (v) params.append(key, v);
-        });
-      } else if (value) {
-        params.append(key, value);
+      if (value) {
+        if (Array.isArray(value)) {
+          value.forEach((v) => v && params.append(key, v));
+        } else {
+          value && params.append(key, value);
+        }
       }
     }
 
@@ -271,38 +279,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     };
     localStorage.setItem("appParams", JSON.stringify(paramsToSave));
   }, [searchParams]);
-
-  const checkIsBanned = () => {
-    if (!isClient) {
-      console.log("Running on server, skipping ban check");
-      return false;
-    }
-
-    const fullUrl = window.location.href;
-    const urlParams = new URLSearchParams(window.location.search);
-    const isBanned = urlParams.get("banned") === "true";
-
-    console.log("Full URL:", fullUrl);
-    console.log("URL Parameters:", Object.fromEntries(urlParams));
-    console.log("Is user banned:", isBanned);
-
-    return isBanned;
-  };
-
-  useEffect(() => {
-    if (!isClient) {
-      console.log("Initial render on server");
-      return;
-    }
-
-    console.log("Client-side effect running");
-    if (window.Telegram?.WebApp) {
-      console.log("Initializing Telegram WebApp");
-      window.Telegram.WebApp.ready();
-      window.Telegram.WebApp.expand();
-      console.log("Telegram WebApp initialized");
-    }
-  }, [isClient]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -389,10 +365,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true);
   };
 
-  if (checkIsBanned() && window.Telegram?.WebApp) {
-    console.log("User is banned, rendering empty page (if)");
-    window.Telegram?.WebApp?.close();
-    return <div></div>;
+  // Рендеринг лише якщо користувач не забанений
+  if (isBanned()) {
+    return <div></div>; // Порожня сторінка для забанених користувачів
   }
 
   return (
