@@ -3,11 +3,11 @@ import pgPromise from "pg-promise";
 
 const pgp = pgPromise();
 const db = pgp({
-  host: "78.27.236.56", 
-  port: 5432, 
-  database: "postgres", 
-  user: "postgres",
-  password: "postgres", 
+  host: "btsetrade-btsetrade.d.aivencloud.com",
+  port: 16386,
+  database: "defaultdb", 
+  user: "avnadmin", 
+  password: "AVNS_vsItSdXUa7s09X_Ha4Z",
 });
 
 export async function POST(request: Request) {
