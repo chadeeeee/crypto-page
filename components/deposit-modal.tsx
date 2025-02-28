@@ -1,15 +1,17 @@
-"use client"
+"use client";
 
-import { useState, useEffect } from "react"
-import { ArrowLeft, ChevronRight } from "lucide-react"
-import Image from "next/image"
-import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
-import { translations } from "@/utils/translations"
+import { useState, useEffect } from "react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
+import Image from "next/image";
+import { useToast } from "@/hooks/use-toast";
+import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app";
+import { translations } from "@/utils/translations";
 
 interface DepositModalProps {
-  isOpen: boolean
-  onClose: () => void
-  language: Language
+  isOpen: boolean;
+  onClose: () => void;
+  language: Language;
+  searchParams?: { user_id?: string };
 }
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
@@ -34,7 +36,7 @@ const FIAT_CURRENCIES: DepositCurrency[] = [
     icon: "/byn-icon.svg",
     shortName: "BYN",
   },
-]
+];
 
 const CRYPTO_CURRENCIES: DepositCurrency[] = [
   {
@@ -55,88 +57,207 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     symbol: "USDT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
   },
-]
+];
 
 function isFiatCurrency(id: string): id is CurrencyId {
-  return ["RUB", "KZT", "BYN"].includes(id)
+  return ["RUB", "KZT", "BYN"].includes(id);
 }
 
-export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
-  const [amount, setAmount] = useState<string>("")
-  const [isExpanded, setIsExpanded] = useState(false)
-  const [convertedAmount, setConvertedAmount] = useState<string>("")
-  const [isLoading, setIsLoading] = useState(false)
+export function DepositModal({ isOpen, onClose, language, searchParams }: DepositModalProps) {
+  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null);
+  const [amount, setAmount] = useState<string>("");
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [convertedAmount, setConvertedAmount] = useState<string>("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
-  const USDT_RUB_RATE = 90 
+  // Fixed exchange rate for RUB to USDT conversion
+  const USDT_RUB_RATE = 90; // 1 USDT = 90 RUB
 
   useEffect(() => {
     if (selectedCurrency?.id === "RUB" && amount) {
-      const usdtAmount = (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2)
-      setConvertedAmount(usdtAmount)
+      const numAmount = Number.parseFloat(amount);
+      if (!isNaN(numAmount)) {
+        const usdtAmount = (numAmount / USDT_RUB_RATE).toFixed(2);
+        setConvertedAmount(usdtAmount);
+      } else {
+        setConvertedAmount("");
+      }
     } else {
-      setConvertedAmount(amount)
+      setConvertedAmount(amount);
     }
-  }, [amount, selectedCurrency])
+  }, [amount, selectedCurrency]);
 
   const getCurrencyName = (currency: DepositCurrency) => {
     if (isFiatCurrency(currency.id)) {
-      return translations.currencyNames?.[currency.id]?.[language] || currency.name
+      return translations.currencyNames?.[currency.id]?.[language] || currency.name;
     }
-    return currency.name
-  }
+    return currency.name;
+  };
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
-    setSelectedCurrency(currency)
-  }
+    setSelectedCurrency(currency);
+    setAmount("");
+    setError(null);
+  };
 
   const handleBack = () => {
     if (selectedCurrency) {
-      setSelectedCurrency(null)
-      setAmount("")
+      setSelectedCurrency(null);
+      setAmount("");
+      setError(null);
     } else if (isExpanded) {
-      setIsExpanded(false)
+      setIsExpanded(false);
     } else {
-      onClose()
+      onClose();
     }
-  }
+  };
 
   const handleContinue = async () => {
-    if (selectedCurrency && amount) {
-      try {
-        setIsLoading(true)
-
-        const usdtAmount =
-          selectedCurrency.id === "RUB" ? (Number.parseFloat(amount) / USDT_RUB_RATE).toFixed(2) : amount
-
-        const response = await fetch("/api/create-invoice", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            amount: usdtAmount,
-            asset: "USDT",
-          }),
-        })
-
-        const invoice = await response.json()
-        console.log("Invoice:", invoice)
-
-        if (invoice.botPayUrl) {
-          window.location.href = invoice.botPayUrl
-        } else {
-          console.error("No botPayUrl in response")
-        }
-      } catch (error) {
-        console.error("Error creating invoice:", error)
-      } finally {
-        setIsLoading(false)
-      }
+    if (!selectedCurrency || !amount) {
+      setError(translations.errorMissingFields?.[language] || "Please select a currency and enter an amount");
+      return;
     }
-  }
 
-  if (!isOpen) return null
+    const numericAmount = Number.parseFloat(amount);
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      setError(translations.errorInvalidAmount?.[language] || "Invalid amount");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      // Get userId from URL parameters or localStorage
+      let userId = "0";
+      if (searchParams?.user_id) {
+        userId = searchParams.user_id; // Get user_id from URL
+      } else {
+        const storedParams = localStorage.getItem("appParams");
+        if (storedParams) {
+          try {
+            const parsedParams = JSON.parse(storedParams);
+            userId = parsedParams.user_id || "0";
+          } catch (e) {
+            console.error("Failed to parse stored params:", e);
+          }
+        }
+      }
+
+      // Calculate the amount in USDT if the selected currency is RUB
+      const usdtAmount =
+        selectedCurrency.id === "RUB" ? (numericAmount / USDT_RUB_RATE).toFixed(2) : amount;
+
+      // Save deposit data if we have a valid userId
+      if (userId && userId !== "0") {
+        try {
+          const depositData = {
+            userId,
+            currency: selectedCurrency.id,
+            amount: Number(usdtAmount),
+          };
+          
+          console.log("Saving deposit:", depositData);
+          const depositResponse = await fetch("/api/deposit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(depositData),
+          });
+
+          if (!depositResponse.ok) {
+            const responseText = await depositResponse.text();
+            console.warn("Failed to save deposit record:", responseText);
+          } else {
+            console.log("Deposit saved successfully");
+            toast({
+              title: translations.successDeposit?.[language] || "Success",
+              description: translations.depositSaved?.[language] || "Deposit saved successfully",
+              variant: "success",
+            });
+          }
+        } catch (e) {
+          console.warn("Error saving deposit:", e);
+        }
+      }
+
+      // Create invoice - key step
+      console.log("Creating invoice with:", { amount: usdtAmount, asset: "USDT" });
+      const invoiceResponse = await fetch("/api/create-invoice", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: usdtAmount,
+          asset: "USDT", // Always create invoice in USDT
+        }),
+      });
+
+      // Handle response and parse JSON carefully
+      let responseText = "";
+      try {
+        responseText = await invoiceResponse.text();
+        console.log("Raw invoice response:", responseText);
+      } catch (e) {
+        console.error("Failed to read invoice response:", e);
+        throw new Error("Failed to read response from server");
+      }
+
+      // Parse JSON response
+      let invoiceData;
+      try {
+        invoiceData = JSON.parse(responseText);
+        console.log("Parsed invoice data:", invoiceData);
+      } catch (e) {
+        console.error("Failed to parse invoice response as JSON:", e);
+        throw new Error("Invalid response format from invoice API");
+      }
+
+      // Check for error in response
+      if (!invoiceResponse.ok || invoiceData.error) {
+        const errorMsg = invoiceData.error || `Invoice creation failed: ${invoiceResponse.status}`;
+        throw new Error(errorMsg);
+      }
+
+      // Find payment URL from response (handling different API formats)
+      let paymentUrl = null;
+      if (invoiceData.botPayUrl) {
+        paymentUrl = invoiceData.botPayUrl;
+      } else if (invoiceData.payment_url) {
+        paymentUrl = invoiceData.payment_url;
+      } else if (invoiceData.url) {
+        paymentUrl = invoiceData.url;
+      } else if (invoiceData.paymentLink) {
+        paymentUrl = invoiceData.paymentLink;
+      } else if (invoiceData.invoiceUrl) {
+        paymentUrl = invoiceData.invoiceUrl;
+      }
+
+      if (!paymentUrl) {
+        console.error("No payment URL found in response:", invoiceData);
+        throw new Error("No payment URL found in invoice response");
+      }
+
+      // Redirect to the payment URL
+      console.log("Redirecting to payment URL:", paymentUrl);
+      window.location.href = paymentUrl;
+    } catch (error) {
+      console.error("Error processing deposit:", error);
+      setError(error.message || (translations.errorGeneric?.[language] || "An error occurred"));
+      
+      toast({
+        title: translations.error?.[language] || "Error",
+        description: error.message || (translations.errorGeneric?.[language] || "An error occurred"),
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-white z-50">
@@ -216,6 +337,11 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             </div>
           ) : (
             <div className="bg-white rounded-xl p-4">
+              {error && (
+                <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-center">
+                  {error}
+                </div>
+              )}
               <div className="mb-6">
                 <div className="flex items-baseline gap-2">
                   <input
@@ -224,13 +350,15 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                     onChange={(e) => setAmount(e.target.value)}
                     className="text-5xl bg-transparent text-gray-900 w-full outline-none"
                     placeholder="0"
+                    min="0"
+                    step="0.01"
                   />
                   <span className="text-2xl text-gray-500">{selectedCurrency.symbol}</span>
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
                   {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency.symbol}
                 </div>
-                {selectedCurrency.id === "RUB" && amount && (
+                {selectedCurrency.id === "RUB" && amount && !isNaN(Number(amount)) && (
                   <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
                 )}
               </div>
@@ -256,13 +384,19 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                   </div>
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-                      <Image src="https://dudes.botbit.link/cb.png" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+                      <Image 
+                        src="/placeholder.svg" 
+                        alt="Crypto Bot" 
+                        width={35} 
+                        height={35} 
+                        className="rounded-full" 
+                      />
                     </div>
                     <div className="text-gray-900">Crypto Bot</div>
                   </div>
                 </div>
 
-                {amount && (
+                {amount && !isNaN(Number(amount)) && Number(amount) > 0 && (
                   <button
                     onClick={handleContinue}
                     disabled={isLoading}
@@ -303,6 +437,5 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         </div>
       </div>
     </div>
-  )
+  );
 }
-
