@@ -1,23 +1,127 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowUpDown } from 'lucide-react'
 import Image from 'next/image'
 import type { ExchangeModalProps } from '@/app/types/app'
 import { translations } from '@/utils/translations'
 
-export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: ExchangeModalProps) {
+export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userId }: ExchangeModalProps & { userId: string }) {
   const [amount, setAmount] = useState('')
   const [from, setFrom] = useState(fromCurrency)
   const [to, setTo] = useState(toCurrency)
+  const [convertedAmount, setConvertedAmount] = useState('0')
+  const [btcPrice, setBtcPrice] = useState<number | null>(null)
+  const [balances, setBalances] = useState({ BTC: 0, '₽': 0 })
 
-  if (!isOpen) return null
+  // Перевірка, чи userId визначений
+  if (!userId) {
+    console.error('userId не определен')
+    return null // Або відобразити повідомлення про помилку
+  }
+
+  useEffect(() => {
+    const fetchBtcPrice = async () => {
+      try {
+        const response = await fetch(
+          'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=rub'
+        )
+        const data = await response.json()
+        setBtcPrice(data.bitcoin.rub)
+      } catch (error) {
+        console.error('Ошибка при получении цены BTC:', error)
+      }
+    }
+
+    const fetchBalances = async () => {
+      try {
+        const response = await fetch(`/api/exchange?userId=${userId}&action=getBalances`)
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Ошибка получения балансов')
+        setBalances(data.balances || { BTC: 0, '₽': 0 })
+      } catch (error) {
+        console.error('Ошибка при получении балансов:', error)
+      }
+    }
+
+    fetchBtcPrice()
+    fetchBalances()
+  }, [userId])
+
+  const calculateConversion = (inputAmount: string) => {
+    const amountNum = parseFloat(inputAmount) || 0
+    let result = '0'
+
+    if (!btcPrice) return
+
+    if (from.symbol === '₽' && to.symbol === 'BTC') {
+      result = (amountNum / btcPrice).toFixed(8)
+    } else if (from.symbol === 'BTC' && to.symbol === '₽') {
+      result = (amountNum * btcPrice).toFixed(2)
+    }
+    setConvertedAmount(result)
+  }
+
+  useEffect(() => {
+    calculateConversion(amount)
+  }, [amount, from, to, btcPrice])
 
   const handleSwap = () => {
     const temp = from
     setFrom(to)
     setTo(temp)
   }
+
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value
+    const cleanedValue = value.replace(/[^0-9.]/g, '').replace(/^0+(?!$)/, '')
+    setAmount(cleanedValue)
+  }
+
+  const handleContinue = async () => {
+    if (!amount) {
+      alert('Введите сумму')
+      return
+    }
+
+    const requestData = {
+      userId,
+      currency: from.symbol,
+      amount_usdt: amount,
+      direction: `${from.symbol}_to_${to.symbol}`,
+    }
+
+    try {
+      const response = await fetch('/api/exchange', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData),
+      })
+
+      const data = await response.json()
+      if (response.ok) {
+        console.log('Обмен успешно сохранен:', data)
+        onClose()
+        const fetchBalances = async () => {
+          const balanceResponse = await fetch(`/api/exchange?userId=${userId}&action=getBalances`)
+          const balanceData = await balanceResponse.json()
+          if (!balanceResponse.ok) throw new Error(balanceData.error || 'Ошибка обновления балансов')
+          setBalances(balanceData.balances || { BTC: 0, '₽': 0 })
+        }
+        fetchBalances()
+      } else {
+        console.error('Ошибка при сохранении обмена:', data.error)
+        alert('Ошибка: ' + data.error)
+      }
+    } catch (error) {
+      console.error('Ошибка запроса:', error)
+      alert('Не удалось выполнить обмен')
+    }
+  }
+
+  if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 bg-white z-50">
@@ -59,13 +163,13 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: Exc
               </div>
               <div className="mt-2">
                 <input
-                  type="number"
+                  type="text"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={handleAmountChange}
                   className="w-full text-4xl bg-transparent text-gray-900 outline-none"
                   placeholder="0"
                 />
-                <div className="text-sm text-gray-500">Balance: 0.00 {from.symbol}</div>
+                <div className="text-sm text-gray-500">Balance: {balances[from.symbol] || 0} {from.symbol}</div>
               </div>
             </div>
 
@@ -101,15 +205,20 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: Exc
                 </div>
               </div>
               <div className="mt-2">
-                <div className="text-4xl text-gray-400">0</div>
-                <div className="text-sm text-gray-500">Balance: 0.00 {to.symbol}</div>
+                <div className="text-4xl text-gray-900">
+                  {btcPrice ? convertedAmount : 'Загрузка...'}
+                </div>
+                <div className="text-sm text-gray-500">Balance: {balances[to.symbol] || 0} {to.symbol}</div>
               </div>
             </div>
           </div>
         </div>
 
         <div className="p-4 border-t">
-          <button className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium">
+          <button
+            onClick={handleContinue}
+            className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium"
+          >
             {translations.continue.ru}
           </button>
         </div>
@@ -117,4 +226,3 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency }: Exc
     </div>
   )
 }
-

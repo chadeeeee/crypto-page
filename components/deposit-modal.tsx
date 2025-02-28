@@ -1,17 +1,15 @@
-"use client";
+"use client"
 
-import { useState, useEffect } from "react";
-import { ArrowLeft, ChevronRight } from "lucide-react";
-import Image from "next/image";
-import { useToast } from "@/hooks/use-toast";
-import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app";
-import { translations } from "@/utils/translations";
+import { useState, useEffect } from "react"
+import { ArrowLeft, ChevronRight, QrCode  } from "lucide-react"
+import Image from "next/image"
+import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
+import { translations } from "@/utils/translations"
 
 interface DepositModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  language: Language;
-  searchParams?: { user_id?: string };
+  isOpen: boolean
+  onClose: () => void
+  language: Language
 }
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
@@ -36,7 +34,7 @@ const FIAT_CURRENCIES: DepositCurrency[] = [
     icon: "/byn-icon.svg",
     shortName: "BYN",
   },
-];
+]
 
 const CRYPTO_CURRENCIES: DepositCurrency[] = [
   {
@@ -57,207 +55,339 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     symbol: "USDT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
   },
-];
+]
+
+type DepositMethod = "cryptobot" | "external"
 
 function isFiatCurrency(id: string): id is CurrencyId {
-  return ["RUB", "KZT", "BYN"].includes(id);
+  return ["RUB", "KZT", "BYN"].includes(id)
 }
 
-export function DepositModal({ isOpen, onClose, language, searchParams }: DepositModalProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null);
-  const [amount, setAmount] = useState<string>("");
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [convertedAmount, setConvertedAmount] = useState<string>("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { toast } = useToast();
+export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
+  const [step, setStep] = useState<"method" | "currency" | "amount">("method")
+  const [depositMethod, setDepositMethod] = useState<DepositMethod | null>(null)
+  const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
+  const [amount, setAmount] = useState<string>("")
+  const [isExpanded, setIsExpanded] = useState(false)
+  const [convertedAmount, setConvertedAmount] = useState<string>("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  // Fixed exchange rate for RUB to USDT conversion
-  const USDT_RUB_RATE = 90; // 1 USDT = 90 RUB
+  // Add conversion rate (this would typically come from an API)
+  const USDT_RUB_RATE = 90 // 1 USDT = 90 RUB (example rate)
 
   useEffect(() => {
     if (selectedCurrency?.id === "RUB" && amount) {
       const numAmount = Number.parseFloat(amount);
       if (!isNaN(numAmount)) {
-        const usdtAmount = (numAmount / USDT_RUB_RATE).toFixed(2);
-        setConvertedAmount(usdtAmount);
+        const usdtAmount = (numAmount / USDT_RUB_RATE).toFixed(2)
+        setConvertedAmount(usdtAmount)
       } else {
-        setConvertedAmount("");
+        setConvertedAmount("")
       }
     } else {
-      setConvertedAmount(amount);
+      setConvertedAmount(amount)
     }
-  }, [amount, selectedCurrency]);
-
-  const getCurrencyName = (currency: DepositCurrency) => {
-    if (isFiatCurrency(currency.id)) {
-      return translations.currencyNames?.[currency.id]?.[language] || currency.name;
-    }
-    return currency.name;
-  };
-
-  const handleCurrencySelect = (currency: DepositCurrency) => {
-    setSelectedCurrency(currency);
-    setAmount("");
-    setError(null);
-  };
+  }, [amount, selectedCurrency])
 
   const handleBack = () => {
-    if (selectedCurrency) {
-      setSelectedCurrency(null);
-      setAmount("");
-      setError(null);
-    } else if (isExpanded) {
-      setIsExpanded(false);
+    setError(null)
+    if (step === "amount") {
+      setStep("currency")
+      setAmount("")
+    } else if (step === "currency") {
+      setStep("method")
+      setSelectedCurrency(null)
     } else {
-      onClose();
+      if (depositMethod) {
+        setDepositMethod(null)
+      } else {
+        onClose()
+      }
     }
-  };
+  }
+
+  const handleMethodSelect = (method: DepositMethod) => {
+    setDepositMethod(method)
+    setStep("currency")
+    setError(null)
+  }
+
+  const handleCurrencySelect = (currency: DepositCurrency) => {
+    setSelectedCurrency(currency)
+    setStep("amount")
+    setError(null)
+  }
 
   const handleContinue = async () => {
-    if (!selectedCurrency || !amount) {
-      setError(translations.errorMissingFields?.[language] || "Please select a currency and enter an amount");
-      return;
+    if (!selectedCurrency || !amount || !depositMethod) {
+      setError(translations.errorMissingFields?.[language] || "Please select a method, currency, and enter an amount")
+      return
     }
 
-    const numericAmount = Number.parseFloat(amount);
+    const numericAmount = Number.parseFloat(amount)
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      setError(translations.errorInvalidAmount?.[language] || "Invalid amount");
-      return;
+      setError(translations.errorInvalidAmount?.[language] || "Please enter a valid amount")
+      return
     }
 
     try {
-      setIsLoading(true);
-      setError(null);
+      setIsLoading(true)
+      setError(null)
 
-      // Get userId from URL parameters or localStorage
-      let userId = "0";
-      if (searchParams?.user_id) {
-        userId = searchParams.user_id; // Get user_id from URL
+      const usdtAmount = 
+        selectedCurrency.id === "RUB" 
+          ? (numericAmount / USDT_RUB_RATE).toFixed(2) 
+          : amount
+
+      if (depositMethod === "cryptobot") {
+        const response = await fetch("/api/create-invoice", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            amount: usdtAmount,
+            asset: "USDT",
+          }),
+        })
+
+        if (!response.ok) {
+          throw new Error("Failed to create invoice")
+        }
+
+        const invoice = await response.json()
+        if (invoice.botPayUrl) {
+          window.location.href = invoice.botPayUrl
+        } else {
+          throw new Error("No payment URL in response")
+        }
       } else {
-        const storedParams = localStorage.getItem("appParams");
-        if (storedParams) {
-          try {
-            const parsedParams = JSON.parse(storedParams);
-            userId = parsedParams.user_id || "0";
-          } catch (e) {
-            console.error("Failed to parse stored params:", e);
-          }
-        }
+        // Handle external wallet deposit
+        console.log("External wallet deposit:", { 
+          currency: selectedCurrency.id, 
+          amount: usdtAmount 
+        })
+        // Here you could add logic to show wallet address or redirect to external payment
       }
-
-      // Calculate the amount in USDT if the selected currency is RUB
-      const usdtAmount =
-        selectedCurrency.id === "RUB" ? (numericAmount / USDT_RUB_RATE).toFixed(2) : amount;
-
-      // Save deposit data if we have a valid userId
-      if (userId && userId !== "0") {
-        try {
-          const depositData = {
-            userId,
-            currency: selectedCurrency.id,
-            amount: Number(usdtAmount),
-          };
-          
-          console.log("Saving deposit:", depositData);
-          const depositResponse = await fetch("/api/deposit", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(depositData),
-          });
-
-          if (!depositResponse.ok) {
-            const responseText = await depositResponse.text();
-            console.warn("Failed to save deposit record:", responseText);
-          } else {
-            console.log("Deposit saved successfully");
-            toast({
-              title: translations.successDeposit?.[language] || "Success",
-              description: translations.depositSaved?.[language] || "Deposit saved successfully",
-              variant: "success",
-            });
-          }
-        } catch (e) {
-          console.warn("Error saving deposit:", e);
-        }
-      }
-
-      // Create invoice - key step
-      console.log("Creating invoice with:", { amount: usdtAmount, asset: "USDT" });
-      const invoiceResponse = await fetch("/api/create-invoice", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          amount: usdtAmount,
-          asset: "USDT", // Always create invoice in USDT
-        }),
-      });
-
-      // Handle response and parse JSON carefully
-      let responseText = "";
-      try {
-        responseText = await invoiceResponse.text();
-        console.log("Raw invoice response:", responseText);
-      } catch (e) {
-        console.error("Failed to read invoice response:", e);
-        throw new Error("Failed to read response from server");
-      }
-
-      // Parse JSON response
-      let invoiceData;
-      try {
-        invoiceData = JSON.parse(responseText);
-        console.log("Parsed invoice data:", invoiceData);
-      } catch (e) {
-        console.error("Failed to parse invoice response as JSON:", e);
-        throw new Error("Invalid response format from invoice API");
-      }
-
-      // Check for error in response
-      if (!invoiceResponse.ok || invoiceData.error) {
-        const errorMsg = invoiceData.error || `Invoice creation failed: ${invoiceResponse.status}`;
-        throw new Error(errorMsg);
-      }
-
-      // Find payment URL from response (handling different API formats)
-      let paymentUrl = null;
-      if (invoiceData.botPayUrl) {
-        paymentUrl = invoiceData.botPayUrl;
-      } else if (invoiceData.payment_url) {
-        paymentUrl = invoiceData.payment_url;
-      } else if (invoiceData.url) {
-        paymentUrl = invoiceData.url;
-      } else if (invoiceData.paymentLink) {
-        paymentUrl = invoiceData.paymentLink;
-      } else if (invoiceData.invoiceUrl) {
-        paymentUrl = invoiceData.invoiceUrl;
-      }
-
-      if (!paymentUrl) {
-        console.error("No payment URL found in response:", invoiceData);
-        throw new Error("No payment URL found in invoice response");
-      }
-
-      // Redirect to the payment URL
-      console.log("Redirecting to payment URL:", paymentUrl);
-      window.location.href = paymentUrl;
     } catch (error) {
-      console.error("Error processing deposit:", error);
-      setError(error.message || (translations.errorGeneric?.[language] || "An error occurred"));
-      
-      toast({
-        title: translations.error?.[language] || "Error",
-        description: error.message || (translations.errorGeneric?.[language] || "An error occurred"),
-        variant: "destructive",
-      });
+      console.error("Error processing deposit:", error)
+      setError(
+        error instanceof Error 
+          ? error.message 
+          : (translations.errorGeneric?.[language] || "An error occurred")
+      )
     } finally {
-      setIsLoading(false);
+      setIsLoading(false)
     }
-  };
+  }
 
-  if (!isOpen) return null;
+  const renderMethodSelection = () => (
+    <div className="space-y-4">
+      <button
+        className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+        onClick={() => handleMethodSelect("cryptobot")}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center">
+            <Image src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png" alt="CryptoBot" width={40} height={40} />
+          </div>
+          <div className="text-left">
+            <div className="font-medium text-gray-900">CryptoBot</div>
+            <div className="text-sm text-gray-600">
+              {language === "ru" ? "Пополнение через CryptoBot" : "Deposit via CryptoBot"}
+            </div>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-gray-600" />
+      </button>
+      <button
+        className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+        onClick={() => handleMethodSelect("external")}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gray-500 flex items-center justify-center">
+            <QrCode  className="w-6 h-6 text-white-600" />
+          </div>
+          <div className="text-left">
+            <div className="font-medium text-gray-900">
+              {language === "ru" ? "Внешние кошельки" : "External Wallets"}
+            </div>
+            <div className="text-sm text-gray-600">
+              {language === "ru" ? "Пополнение через внешние кошельки" : "Deposit via external wallets"}
+            </div>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-gray-600" />
+      </button>
+    </div>
+  )
+
+  const renderCurrencySelection = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
+          <button
+            key={currency.id}
+            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            onClick={() => handleCurrencySelect(currency)}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-xl">
+                {currency.symbol}
+              </div>
+              <div className="text-left">
+                <div className="font-medium text-gray-900">{currency.id}</div>
+                <div className="text-sm text-gray-600">
+                  {translations.currencyNames?.[currency.id as CurrencyId]?.[language] || currency.name}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-gray-600" />
+          </button>
+        ))}
+
+        {isExpanded && (
+          <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
+            {translations.collapse?.[language] || "Свернуть"}
+          </button>
+        )}
+        {!isExpanded && FIAT_CURRENCIES.length > 1 && (
+          <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
+            {language === "ru" ? "Показать все" : "Show all"}
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        {CRYPTO_CURRENCIES.map((currency) => (
+          <button
+            key={currency.id}
+            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            onClick={() => handleCurrencySelect(currency)}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-white flex items-center justify-center">
+                <Image
+                  src={currency.icon || "/placeholder.svg"}
+                  alt={currency.name}
+                  width={32}
+                  height={32}
+                  className="object-contain"
+                />
+              </div>
+              <div className="text-left">
+                <div className="font-medium text-gray-900">{currency.id}</div>
+                <div className="text-sm text-gray-600">{currency.name}</div>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-gray-600" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
+  const renderAmountInput = () => (
+    <div className="bg-white rounded-xl p-4">
+      {error && (
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-center">
+          {error}
+        </div>
+      )}
+      <div className="mb-6">
+        <div className="flex items-baseline gap-2">
+          <input
+            type="number"
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value)
+              setError(null)
+            }}
+            className="text-5xl bg-transparent text-gray-900 w-full outline-none"
+            placeholder="0"
+            min="0"
+            step="0.01"
+          />
+          <span className="text-2xl text-gray-500">{selectedCurrency?.symbol}</span>
+        </div>
+        <div className="text-sm text-gray-500 mt-2">
+          {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency?.symbol}
+        </div>
+        {selectedCurrency?.id === "RUB" && amount && !isNaN(Number(amount)) && (
+          <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
+        )}
+      </div>
+
+      {selectedCurrency && isFiatCurrency(selectedCurrency.id) && (
+        <div className="grid grid-cols-4 gap-2 mb-6">
+          {[5000, 10000, 15000, 25000].map((value) => (
+            <button
+              key={value}
+              onClick={() => {
+                setAmount(value.toString())
+                setError(null)
+              }}
+              className="p-2 rounded-lg bg-gray-50 text-gray-900 hover:bg-gray-100 transition-colors"
+            >
+              {value} {selectedCurrency.symbol}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6">
+        <div className="p-4 rounded-lg bg-gray-50 mb-4">
+          <div className="text-sm text-gray-500">{translations.paymentMethod?.[language] || "Payment Method"}</div>
+          <div className="flex items-center gap-2 mt-2">
+            <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
+              {depositMethod === "cryptobot" ? (
+                <Image src="/placeholder.svg" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+              ) : (
+                <Wallet className="w-5 h-5 text-green-600" />
+              )}
+            </div>
+            <div className="text-gray-900">
+              {depositMethod === "cryptobot"
+                ? "Crypto Bot"
+                : language === "ru"
+                  ? "Внешние кошельки"
+                  : "External Wallets"}
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={handleContinue}
+          disabled={isLoading || !amount || !selectedCurrency || !depositMethod}
+          className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isLoading ? (
+            <span className="flex items-center justify-center">
+              <svg
+                className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
+              </svg>
+              {translations.processing?.[language] || "Processing..."}
+            </span>
+          ) : (
+            translations.continue?.[language] || "Continue"
+          )}
+        </button>
+      </div>
+    </div>
+  )
+
+  if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 bg-white z-50">
@@ -267,175 +397,24 @@ export function DepositModal({ isOpen, onClose, language, searchParams }: Deposi
             <ArrowLeft className="h-6 w-6" />
           </button>
           <h2 className="ml-4 text-xl font-medium text-gray-900">
-            {selectedCurrency
-              ? `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency.id}`
-              : translations.whatToDeposit?.[language] || "What to deposit"}
+            {step === "method"
+              ? translations.whatToDeposit?.[language] || "What to deposit"
+              : step === "currency"
+                ? depositMethod === "cryptobot"
+                  ? "CryptoBot"
+                  : language === "ru"
+                    ? "Внешние кошельки"
+                    : "External Wallets"
+                : `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency?.id}`}
           </h2>
         </div>
 
-        <div className="flex-1 overflow-auto bg-[#fffff] p-4">
-          {!selectedCurrency ? (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
-                  <button
-                    key={currency.id}
-                    className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-                    onClick={() => handleCurrencySelect(currency)}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-xl">
-                        {currency.symbol}
-                      </div>
-                      <div className="text-left">
-                        <div className="font-medium text-gray-900">{currency.id}</div>
-                        <div className="text-sm text-gray-600">{getCurrencyName(currency)}</div>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-gray-600" />
-                  </button>
-                ))}
-
-                {isExpanded && (
-                  <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
-                    {translations.collapse?.[language] || "Свернуть"}
-                  </button>
-                )}
-                {!isExpanded && FIAT_CURRENCIES.length > 1 && (
-                  <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
-                    {language === "ru" ? "Показать все" : "Show all"}
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {CRYPTO_CURRENCIES.map((currency) => (
-                  <button
-                    key={currency.id}
-                    className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-                    onClick={() => handleCurrencySelect(currency)}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full overflow-hidden bg-white flex items-center justify-center">
-                        <Image
-                          src={currency.icon || "/placeholder.svg"}
-                          alt={currency.name}
-                          width={32}
-                          height={32}
-                          className="object-contain"
-                        />
-                      </div>
-                      <div className="text-left">
-                        <div className="font-medium text-gray-900">{currency.id}</div>
-                        <div className="text-sm text-gray-600">{currency.name}</div>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-gray-600" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl p-4">
-              {error && (
-                <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-center">
-                  {error}
-                </div>
-              )}
-              <div className="mb-6">
-                <div className="flex items-baseline gap-2">
-                  <input
-                    type="number"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="text-5xl bg-transparent text-gray-900 w-full outline-none"
-                    placeholder="0"
-                    min="0"
-                    step="0.01"
-                  />
-                  <span className="text-2xl text-gray-500">{selectedCurrency.symbol}</span>
-                </div>
-                <div className="text-sm text-gray-500 mt-2">
-                  {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency.symbol}
-                </div>
-                {selectedCurrency.id === "RUB" && amount && !isNaN(Number(amount)) && (
-                  <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
-                )}
-              </div>
-
-              {isFiatCurrency(selectedCurrency.id) && (
-                <div className="grid grid-cols-4 gap-2 mb-6">
-                  {[5000, 10000, 15000, 25000].map((value) => (
-                    <button
-                      key={value}
-                      onClick={() => setAmount(value.toString())}
-                      className="p-2 rounded-lg bg-gray-50 text-gray-900 hover:bg-gray-100 transition-colors"
-                    >
-                      {value} {selectedCurrency.symbol}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-6">
-                <div className="p-4 rounded-lg bg-gray-50 mb-4">
-                  <div className="text-sm text-gray-500">
-                    {translations.paymentMethod?.[language] || "Payment Method"}
-                  </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-                      <Image 
-                        src="/placeholder.svg" 
-                        alt="Crypto Bot" 
-                        width={35} 
-                        height={35} 
-                        className="rounded-full" 
-                      />
-                    </div>
-                    <div className="text-gray-900">Crypto Bot</div>
-                  </div>
-                </div>
-
-                {amount && !isNaN(Number(amount)) && Number(amount) > 0 && (
-                  <button
-                    onClick={handleContinue}
-                    disabled={isLoading}
-                    className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? (
-                      <span className="flex items-center justify-center">
-                        <svg
-                          className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                          xmlns="http://www.w3.org/2000/svg"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                        >
-                          <circle
-                            className="opacity-25"
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="4"
-                          ></circle>
-                          <path
-                            className="opacity-75"
-                            fill="currentColor"
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                          ></path>
-                        </svg>
-                        {translations.processing?.[language] || "Processing..."}
-                      </span>
-                    ) : (
-                      translations.continue?.[language] || "Continue"
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+        <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
+          {step === "method" && renderMethodSelection()}
+          {step === "currency" && renderCurrencySelection()}
+          {step === "amount" && renderAmountInput()}
         </div>
       </div>
     </div>
-  );
+  )
 }

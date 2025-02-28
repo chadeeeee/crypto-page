@@ -6,11 +6,11 @@ const pgp = pgPromise({ capSQL: true });
 
 // Initialize database with configuration
 const db = pgp({
-    user: "postgres",
-    password: "postgres",
+    user: "btsetrade",
+    password: "btsetrade",
     host: "78.27.236.56",
-    port: 5432,
-    database: "postgres",
+    port: 5433,
+    database: "btsetrade",
 });
 
 export async function POST(request: Request) {

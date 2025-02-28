@@ -3,11 +3,11 @@ const pg = require('pg');
 const url = require('url');
 
 const config = {
-    user: "postgres",
-    password: "postgres",
+    user: "btsetrade",
+    password: "btsetrade",
     host: "78.27.236.56",
-    port: 5432,
-    database: "postgres",
+    port: 5433,
+    database: "btsetrade",
 };
 
 const client = new pg.Client(config);

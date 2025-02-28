@@ -122,6 +122,9 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0");
+  const [isExchangeOpen, setIsExchangeOpen] = useState(false)
+  const fromCurrency = { symbol: '₽', name: 'Российский рубль' }
+  const toCurrency = { symbol: 'BTC', name: 'Биткоин' }
   const [language, setLanguage] = useState<Language>("ru");
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false);
@@ -568,24 +571,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         language={language}
       />
       <ExchangeModal
-        isOpen={isExchangeModalOpen}
-        onClose={() => {
-          console.log("Closing exchange modal");
-          setIsExchangeModalOpen(false);
-        }}
-        fromCurrency={{
-          ...currencies[0],
-          icon: currencies[0]?.icon?.toString() || "₽",
-          rate: currencies[0]?.rate || "0",
-          balance: currencies[0]?.balance || "0",
-        }}
-        toCurrency={{
-          ...cryptos[0],
-          id: cryptos[0]?.id as CryptoId,
-          balance: cryptos[0]?.balance || 0,
-          price: cryptos[0]?.price || 0,
-          change: cryptos[0]?.change || 0,
-        }}
+        isOpen={isExchangeOpen}
+        onClose={() => setIsExchangeOpen(false)}
+        fromCurrency={fromCurrency}
+        toCurrency={toCurrency}
+        userId={userId} // Передаємо userId
       />
 
       <WithdrawModal

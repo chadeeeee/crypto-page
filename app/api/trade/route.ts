@@ -6,11 +6,11 @@ const pgp = pgPromise({ capSQL: true });
 
 // Ініціалізація бази даних із конфігурацією
 const db = pgp({
-    user: "postgres",
-    password: "postgres",
-    host: "78.27.236.56",
-    port: 5432,
-    database: "postgres",
+  user: "btsetrade",
+  password: "btsetrade",
+  host: "78.27.236.56",
+  port: 5433,
+  database: "btsetrade",
 });
 
 export async function POST(request: Request) {
