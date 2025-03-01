@@ -229,7 +229,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
           <button
             key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
             onClick={() => handleCurrencySelect(currency)}
           >
             <div className="flex items-center gap-3">
@@ -263,7 +263,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         {CRYPTO_CURRENCIES.map((currency) => (
           <button
             key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
             onClick={() => handleCurrencySelect(currency)}
           >
             <div className="flex items-center gap-3">

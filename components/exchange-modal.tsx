@@ -7,18 +7,21 @@ import type { ExchangeModalProps } from '@/app/types/app'
 import { translations } from '@/utils/translations'
 
 export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userId }: ExchangeModalProps & { userId: string }) {
+  console.log('isOpen в ExchangeModal:', isOpen, 'userId:', userId)
+
+  if (!isOpen) return null
+
+  if (!userId) {
+    console.error('userId не определен')
+    return null
+  }
+
   const [amount, setAmount] = useState('')
   const [from, setFrom] = useState(fromCurrency)
   const [to, setTo] = useState(toCurrency)
   const [convertedAmount, setConvertedAmount] = useState('0')
   const [btcPrice, setBtcPrice] = useState<number | null>(null)
   const [balances, setBalances] = useState({ BTC: 0, '₽': 0 })
-
-  // Перевірка, чи userId визначений
-  if (!userId) {
-    console.error('userId не определен')
-    return null // Або відобразити повідомлення про помилку
-  }
 
   useEffect(() => {
     const fetchBtcPrice = async () => {
@@ -120,8 +123,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
       alert('Не удалось выполнить обмен')
     }
   }
-
-  if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 bg-white z-50">

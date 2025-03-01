@@ -4,11 +4,11 @@ import pgPromise from "pg-promise";
 const pgp = pgPromise({ capSQL: true });
 
 const db = pgp({
-    user: "btsetrade",
-    password: "btsetrade",
+    user: "postgres",
+    password: "postgres",
     host: "78.27.236.56",
-    port: 5433,
-    database: "btsetrade",
+    port: 5432,
+    database: "postgres",
 });
 
 export async function POST(request: Request) {
@@ -36,6 +36,7 @@ export async function POST(request: Request) {
     }
 
     try {
+        // Спроба створити таблицю, якщо її немає
         await db.none(
             `CREATE TABLE IF NOT EXISTS ${exchangeTableName} (
                 currency TEXT NOT NULL,
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
         );
         console.log(`Таблица ${exchangeTableName} создана или уже существует`);
 
+        // Очищення та конвертація amount_usdt у число
         const cleanedAmount = Number(amount_usdt);
         if (isNaN(cleanedAmount)) {
             return NextResponse.json({ 
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
             }, { status: 400 });
         }
 
+        // Вставка даних у таблицю
         await db.none(
             `INSERT INTO ${exchangeTableName} (currency, amount, direction) 
              VALUES ($1, $2, $3)`,
@@ -60,6 +63,7 @@ export async function POST(request: Request) {
         );
         console.log("Данные обмена успешно вставлены в таблицу exchange");
 
+        // Перевірка вставлених даних
         const result = await db.any(
             `SELECT * FROM ${exchangeTableName} 
              WHERE currency = $1 AND amount = $2 AND direction = $3
@@ -110,6 +114,7 @@ export async function GET(request: Request) {
         await db.connect()
         console.log("Успешное подключение к базе данных")
 
+        // Спроба створити таблицю, якщо її немає
         await db.none(
             `CREATE TABLE IF NOT EXISTS ${exchangeTableName} (
                 currency TEXT NOT NULL,
@@ -135,12 +140,14 @@ export async function GET(request: Request) {
             if (row.currency === '₽') balances['₽'] = parseFloat(row.total) || 0
         })
 
+        console.log("Балансы пользователя:", balances);
+
         return NextResponse.json({ balances })
     } catch (error) {
-        console.error("Ошибка при получении балансов:", error)
+        console.error("Ошибка при получении балансов:", error);
         return NextResponse.json({ 
             error: "Не удалось получить балансы: " + (error as Error).message 
-        }, { status: 500 })
+        }, { status: 500 });
     } finally {
         try {
             await db.$pool.end()

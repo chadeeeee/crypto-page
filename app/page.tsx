@@ -122,12 +122,11 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0");
-  const [isExchangeOpen, setIsExchangeOpen] = useState(false)
-  const fromCurrency = { symbol: '₽', name: 'Российский рубль' }
-  const toCurrency = { symbol: 'BTC', name: 'Биткоин' }
+  const [isExchangeOpen, setIsExchangeOpen] = useState(false); // Використовуємо isExchangeOpen замість isExchangeModalOpen
+  const fromCurrency = { symbol: '₽', name: 'Российский рубль' };
+  const toCurrency = { symbol: 'BTC', name: 'Биткоин' };
   const [language, setLanguage] = useState<Language>("ru");
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
-  const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
   const [isTradingEnabled, setIsTradingEnabled] = useState(true);
@@ -398,7 +397,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               className="flex flex-col items-center text-[#3b82f6]"
               onClick={() => {
                 console.log("Deposit button clicked");
-                setIsDepositModalOpen(true); // Видалено перевірку handleTradingAction
+                setIsDepositModalOpen(true);
               }}
             >
               <div className="p-2 rounded-full bg-[#3b82f6]/10">
@@ -425,7 +424,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               onClick={() => {
                 console.log("Exchange button clicked");
                 if (handleTradingAction()) {
-                  setIsExchangeModalOpen(true);
+                  setIsExchangeOpen(true); // Використовуємо setIsExchangeOpen замість setIsExchangeModalOpen
                 }
               }}
             >
@@ -575,7 +574,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         onClose={() => setIsExchangeOpen(false)}
         fromCurrency={fromCurrency}
         toCurrency={toCurrency}
-        userId={userId} // Передаємо userId
+        userId={userId}
       />
 
       <WithdrawModal
