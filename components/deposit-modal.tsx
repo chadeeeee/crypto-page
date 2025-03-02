@@ -41,21 +41,147 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     id: "BTC",
     name: "Bitcoin",
     symbol: "BTC",
-    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png",
+    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png"
   },
   {
     id: "ETH",
     name: "Ethereum",
     symbol: "ETH",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png"
   },
   {
     id: "USDT",
     name: "Tether",
     symbol: "USDT",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png"
   },
-]
+  {
+    id: "TON",
+    name: "Toncoin",
+    symbol: "TON",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png"
+  },
+  {
+    id: "USDC",
+    name: "USD Coin",
+    symbol: "USDC",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png"
+  },
+  {
+    id: "BNB",
+    name: "BNB",
+    symbol: "BNB",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png"
+  },
+  {
+    id: "SOL",
+    name: "Solana",
+    symbol: "SOL",
+    icon: "https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756"
+  },
+  {
+    id: "DOGE",
+    name: "Dogecoin",
+    symbol: "DOGE",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/74.png"
+  },
+  {
+    id: "ADA",
+    name: "Cardano",
+    symbol: "ADA",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png"
+  },
+  {
+    id: "TRX",
+    name: "Tron",
+    symbol: "TRX",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png"
+  },
+  {
+    id: "DOT",
+    name: "Polkadot",
+    symbol: "DOT",
+    icon: "https://s2.coinmarketcap.com/static/cloud/img/logo/polkadot/Polkadot_Logo_Animation_64x64.gif"
+  },
+  {
+    id: "LINK",
+    name: "Chainlink",
+    symbol: "LINK",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png"
+  },
+  {
+    id: "LTC",
+    name: "Litecoin",
+    symbol: "LTC",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2.png"
+  },
+  {
+    id: "UNI",
+    name: "Uniswap",
+    symbol: "UNI",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png"
+  },
+  {
+    id: "ETC",
+    name: "Ethereum Classic",
+    symbol: "ETC",
+    icon: "https://assets.coingecko.com/coins/images/453/standard/ethereum-classic-logo.png?1696501717"
+  },
+  {
+    id: "APT",
+    name: "Aptos",
+    symbol: "APT",
+    icon: "https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528"
+  },
+  {
+    id: "FIL",
+    name: "Filecoin",
+    symbol: "FIL",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png"
+  },
+  {
+    id: "RENDER",
+    name: "Render",
+    symbol: "RENDER",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png"
+  },
+  {
+    id: "ATOM",
+    name: "Cosmos",
+    symbol: "ATOM",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png"
+  },
+  {
+    id: "SUI",
+    name: "Sui",
+    symbol: "SUI",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png"
+  },
+  {
+    id: "OP",
+    name: "Optimism",
+    symbol: "OP",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png"
+  },
+  {
+    id: "GRT",
+    name: "The Graph",
+    symbol: "GRT",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png"
+  },
+  {
+    id: "AAVE",
+    name: "Aave",
+    symbol: "AAVE",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png",
+  },
+  {
+    id: "NOT",
+    name: "Notcoin",
+    symbol: "NOT",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png"
+  },
+] 
 
 type DepositMethod = "cryptobot" | "external"
 
@@ -64,7 +190,7 @@ function isFiatCurrency(id: string): id is CurrencyId {
 }
 
 export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
-  const [step, setStep] = useState<"method" | "currency" | "amount">("method")
+  const [step, setStep] = useState<"method" | "currency" | "amount" | "image">("method")
   const [depositMethod, setDepositMethod] = useState<DepositMethod | null>(null)
   const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
   const [amount, setAmount] = useState<string>("")
@@ -92,7 +218,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleBack = () => {
     setError(null)
-    if (step === "amount") {
+    if (step === "image") {
+      setStep("currency")
+    } else if (step === "amount") {
       setStep("currency")
       setAmount("")
     } else if (step === "currency") {
@@ -115,7 +243,8 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
     setSelectedCurrency(currency)
-    setStep("amount")
+    // Instead of going to amount step, show the image
+    setStep("image")
     setError(null)
   }
 
@@ -288,6 +417,31 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
     </div>
   )
 
+  const renderImagePage = () => (
+    <div className="flex flex-col items-center justify-center h-full p-4">
+      <div className="w-full max-w-md bg-white rounded-xl p-4 shadow-md">
+        <h3 className="text-xl font-medium text-center mb-4 text-black">
+          {selectedCurrency?.name}
+        </h3>
+        <div className="flex justify-center mb-4">
+          <Image 
+            src="/image.png" 
+            alt={`${selectedCurrency?.name} Payment`} 
+            width={300} 
+            height={300} 
+            className="rounded-lg"
+          />
+        </div>
+        <div className="text-center text-gray-600 mb-4">
+          {language === "ru" 
+            ? `Выбрана валюта: ${selectedCurrency?.id}`
+            : `Selected currency: ${selectedCurrency?.id}`
+          }
+        </div>
+      </div>
+    </div>
+  )
+
   const renderAmountInput = () => (
     <div className="bg-white rounded-xl p-4">
       {error && (
@@ -342,9 +496,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           <div className="flex items-center gap-2 mt-2">
             <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
               {depositMethod === "cryptobot" ? (
-                <Image src="/placeholder.svg" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+                <Image src="/cryptobot.webp" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
               ) : (
-                <Wallet className="w-5 h-5 text-green-600" />
+                <QrCode className="w-5 h-5 text-green-600" />
               )}
             </div>
             <div className="text-gray-900">
@@ -405,13 +559,16 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                   : language === "ru"
                     ? "Внешние кошельки"
                     : "External Wallets"
-                : `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency?.id}`}
+                : step === "image"
+                  ? `${selectedCurrency?.name} (${selectedCurrency?.id})`
+                  : `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency?.id}`}
           </h2>
         </div>
 
         <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
           {step === "method" && renderMethodSelection()}
           {step === "currency" && renderCurrencySelection()}
+          {step === "image" && renderImagePage()}
           {step === "amount" && renderAmountInput()}
         </div>
       </div>

@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import pgPromise from "pg-promise";
 
+// Create a single pgp instance that can be reused
 const pgp = pgPromise({ capSQL: true });
 
-const db = pgp({
-    user: "postgres",
-    password: "postgres",
-    host: "78.27.236.56",
-    port: 5432,
-    database: "postgres",
-});
+// Create a connection function instead of a persistent connection
+const getDb = () => {
+  return pgp({
+    user: "btsetrade",
+    password: "btsetrade",
+    host: "78.27.236.56", // Consider moving this to environment variables
+    port: 5433,
+    database: "btsetrade",
+  });
+};
 
 export async function POST(request: Request) {
     const { userId, currency, amount_usdt, direction } = await request.json();
+    const db = getDb();
 
     if (!userId || !currency || !amount_usdt || !direction) {
         return NextResponse.json({ 
@@ -24,16 +29,6 @@ export async function POST(request: Request) {
 
     const exchangeTableName = pgp.as.name(`exchange_${userId}`);
     console.log(`Используется таблица: ${exchangeTableName}`);
-
-    try {
-        await db.connect();
-        console.log("Успешное подключение к базе данных");
-    } catch (connError) {
-        console.error("Ошибка подключения к базе данных:", connError);
-        return NextResponse.json({ 
-            error: "Не удалось подключиться к базе данных: " + (connError as Error).message 
-        }, { status: 500 });
-    }
 
     try {
         // Спроба створити таблицю, якщо її немає
@@ -81,39 +76,30 @@ export async function POST(request: Request) {
         return NextResponse.json({ 
             error: "Ошибка операции с базой данных: " + (dbError as Error).message 
         }, { status: 500 });
-    } finally {
-        try {
-            await db.$pool.end();
-            console.log("Подключение к базе данных закрыто");
-        } catch (closeError) {
-            console.error("Ошибка закрытия подключения к базе данных:", closeError);
-        }
     }
 }
 
 export async function GET(request: Request) {
-    const url = new URL(request.url)
-    const userId = url.searchParams.get('userId')
-    const action = url.searchParams.get('action')
+    const url = new URL(request.url);
+    const userId = url.searchParams.get('userId');
+    const action = url.searchParams.get('action');
+    const db = getDb();
 
     if (!userId) {
         return NextResponse.json({ 
             error: "Отсутствует userId" 
-        }, { status: 400 })
+        }, { status: 400 });
     }
 
     if (action !== 'getBalances') {
         return NextResponse.json({ 
             error: "Неподдерживаемое действие" 
-        }, { status: 400 })
+        }, { status: 400 });
     }
 
-    const exchangeTableName = pgp.as.name(`exchange_${userId}`)
+    const exchangeTableName = pgp.as.name(`exchange_${userId}`);
 
     try {
-        await db.connect()
-        console.log("Успешное подключение к базе данных")
-
         // Спроба створити таблицю, якщо її немає
         await db.none(
             `CREATE TABLE IF NOT EXISTS ${exchangeTableName} (
@@ -128,32 +114,25 @@ export async function GET(request: Request) {
             `SELECT currency, SUM(amount) as total 
              FROM ${exchangeTableName} 
              GROUP BY currency`
-        )
+        );
 
         const balances = {
             BTC: 0,
             '₽': 0
-        }
+        };
 
         result.forEach((row: any) => {
-            if (row.currency === 'BTC') balances.BTC = parseFloat(row.total) || 0
-            if (row.currency === '₽') balances['₽'] = parseFloat(row.total) || 0
-        })
+            if (row.currency === 'BTC') balances.BTC = parseFloat(row.total) || 0;
+            if (row.currency === '₽') balances['₽'] = parseFloat(row.total) || 0;
+        });
 
         console.log("Балансы пользователя:", balances);
 
-        return NextResponse.json({ balances })
+        return NextResponse.json({ balances });
     } catch (error) {
         console.error("Ошибка при получении балансов:", error);
         return NextResponse.json({ 
             error: "Не удалось получить балансы: " + (error as Error).message 
         }, { status: 500 });
-    } finally {
-        try {
-            await db.$pool.end()
-            console.log("Подключение к базе данных закрыто")
-        } catch (closeError) {
-            console.error("Ошибка закрытия подключения к базе данных:", closeError)
-        }
     }
 }
