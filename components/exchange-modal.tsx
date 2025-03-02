@@ -22,6 +22,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
   const [convertedAmount, setConvertedAmount] = useState('0')
   const [btcPrice, setBtcPrice] = useState<number | null>(null)
   const [balances, setBalances] = useState({ BTC: 0, '₽': 0 })
+  const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     const fetchBtcPrice = async () => {
@@ -51,6 +52,16 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
     fetchBalances()
   }, [userId])
 
+  // Reset form values when the modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setFrom(fromCurrency)
+      setTo(toCurrency)
+      setAmount('')
+      setConvertedAmount('0')
+    }
+  }, [isOpen, fromCurrency, toCurrency])
+
   const calculateConversion = (inputAmount: string) => {
     const amountNum = parseFloat(inputAmount) || 0
     let result = '0'
@@ -73,6 +84,9 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
     const temp = from
     setFrom(to)
     setTo(temp)
+    // Reset amount and recalculate when swapping
+    setAmount('')
+    setConvertedAmount('0')
   }
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,6 +100,15 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
       alert('Введите сумму')
       return
     }
+
+    // Check if user has sufficient balance
+    const amountNum = parseFloat(amount)
+    if (amountNum > (balances[from.symbol] || 0)) {
+      alert(`Недостаточно средств. Ваш баланс: ${balances[from.symbol] || 0} ${from.symbol}`)
+      return
+    }
+
+    setIsLoading(true)
 
     const requestData = {
       userId,
@@ -107,6 +130,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
       if (response.ok) {
         console.log('Обмен успешно сохранен:', data)
         onClose()
+        // Update balances after successful exchange
         const fetchBalances = async () => {
           const balanceResponse = await fetch(`/api/exchange?userId=${userId}&action=getBalances`)
           const balanceData = await balanceResponse.json()
@@ -121,7 +145,14 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
     } catch (error) {
       console.error('Ошибка запроса:', error)
       alert('Не удалось выполнить обмен')
+    } finally {
+      setIsLoading(false)
     }
+  }
+
+  // Handle dynamic currency balances
+  const getBalance = (symbol) => {
+    return typeof balances[symbol] !== 'undefined' ? balances[symbol] : 0
   }
 
   return (
@@ -170,7 +201,9 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
                   className="w-full text-4xl bg-transparent text-gray-900 outline-none"
                   placeholder="0"
                 />
-                <div className="text-sm text-gray-500">Balance: {balances[from.symbol] || 0} {from.symbol}</div>
+                <div className="text-sm text-gray-500">
+                  Balance: {getBalance(from.symbol)} {from.symbol}
+                </div>
               </div>
             </div>
 
@@ -209,7 +242,9 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
                 <div className="text-4xl text-gray-900">
                   {btcPrice ? convertedAmount : 'Загрузка...'}
                 </div>
-                <div className="text-sm text-gray-500">Balance: {balances[to.symbol] || 0} {to.symbol}</div>
+                <div className="text-sm text-gray-500">
+                  Balance: {getBalance(to.symbol)} {to.symbol}
+                </div>
               </div>
             </div>
           </div>
@@ -218,9 +253,12 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
         <div className="p-4 border-t">
           <button
             onClick={handleContinue}
-            className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium"
+            disabled={isLoading}
+            className={`w-full py-4 ${
+              isLoading ? 'bg-blue-300' : 'bg-blue-500'
+            } text-white rounded-xl font-medium`}
           >
-            {translations.continue.ru}
+            {isLoading ? 'Выполняется...' : translations.continue.ru}
           </button>
         </div>
       </div>

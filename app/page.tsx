@@ -122,7 +122,7 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
 
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0");
-  const [isExchangeOpen, setIsExchangeOpen] = useState(false); // Використовуємо isExchangeOpen замість isExchangeModalOpen
+  const [isExchangeOpen, setIsExchangeOpen] = useState(false);
   const fromCurrency = { symbol: '₽', name: 'Российский рубль' };
   const toCurrency = { symbol: 'BTC', name: 'Биткоин' };
   const [language, setLanguage] = useState<Language>("ru");

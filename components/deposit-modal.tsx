@@ -199,8 +199,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Add conversion rate (this would typically come from an API)
-  const USDT_RUB_RATE = 90 // 1 USDT = 90 RUB (example rate)
+  const USDT_RUB_RATE = 90
 
   useEffect(() => {
     if (selectedCurrency?.id === "RUB" && amount) {
@@ -243,7 +242,6 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
     setSelectedCurrency(currency)
-    // Instead of going to amount step, show the image
     setStep("image")
     setError(null)
   }
@@ -292,12 +290,10 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           throw new Error("No payment URL in response")
         }
       } else {
-        // Handle external wallet deposit
         console.log("External wallet deposit:", { 
           currency: selectedCurrency.id, 
           amount: usdtAmount 
         })
-        // Here you could add logic to show wallet address or redirect to external payment
       }
     } catch (error) {
       console.error("Error processing deposit:", error)

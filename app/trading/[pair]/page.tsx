@@ -175,11 +175,6 @@ export default function TradingPairPage() {
   }, [pair]);
 
   const handleTrade = async () => {
-    if (!isTradingEnabled) {
-      setIsWarningOpen(true);
-      console.log("Trading is disabled, showing warning.");
-      return;
-    }
     if (!amount || Number(amount) <= 0) {
       console.log("Invalid amount entered.");
       return;
@@ -237,11 +232,6 @@ export default function TradingPairPage() {
   };
 
   const handleTradeButtonClick = (type: "buy" | "sell") => {
-    if (!isTradingEnabled) {
-      setIsWarningOpen(true);
-      console.log("Trading is disabled, showing warning for", type);
-      return;
-    }
     setTradeType(type);
     setShowTradeMenu(true);
   };
