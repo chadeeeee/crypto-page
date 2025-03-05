@@ -472,20 +472,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               )}
             </div>
           )}
-          {isClient && Object.keys(utmParams).length > 0 && (
-            <div className="space-y-3">
-              <div className="text-sm text-blue-500/80">UTM Parameters</div>
-              <div className="p-3 rounded bg-ededed">
-                {Object.entries(utmParams)
-                  .sort()
-                  .map(([key, value]) => (
-                    <div key={key} className="text-gray-900">
-                      {key}: {value}
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="space-y-3">
