@@ -189,6 +189,33 @@ function isFiatCurrency(id: string): id is CurrencyId {
   return ["RUB", "KZT", "BYN"].includes(id)
 }
 
+const walletAddresses: Record<string, string> = {
+  btc: "bc1qel7gmultl5yz9jawyxxqrskf4hzncyjtthf0hg",
+  eth: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  usdt: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
+  ton: "UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbzcy", // перевірте теж для тон, якщо потрібно!
+  usdc: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
+  bnb: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  solana: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
+  doge: "DRFaErcdSrkBZorYyzkweSwLQNoN5LFLdL", // змінено з "dogecoin" на "doge"
+  ada: "addr1qydrnklvwjnvrpzlp28c2fy73vnxcznkqv0meggt2fhpu4ewkglcjkn5frrmqqgvx0a793z9tsne5wpx08jn3ckkwchsv38vqt",
+  trx: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
+  dot: "12P1PuF42bCT3RNfvpYsBnsdcnM94UmUYn8b1ypL8xVMvsAm",
+  "link-eth": "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  ltc: "ltc1qecquw6hly3g32xkt6nzhr3kj30ysd2uphkk4lw",
+  uni: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  etc: "0x4f8c2E4e629E3D11435d6B9bEcb1E855A939660D",
+  apt: "0x53f9c01f47e3cce89d5c4a7b4873ae4406cf9afa8195a04ae1416f7d33d8bcb6",
+  fil: "f1qvb6e24vmxhlup6pi4jea37k34mip2ohoykvljq",
+  render: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
+  atom: "cosmos1q7h6jh8svuamm43430uvtjashuqgn4efw9jqeg",
+  sui: "0x3fbe933cf1fdff9ce626e2876b1fb809917d0df8442134a6db0ed5480bd1fd3a",
+  op: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  grt: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  aave: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
+  not: "UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbzcy"
+}
+
 export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const [step, setStep] = useState<"method" | "currency" | "amount" | "image">("method")
   const [depositMethod, setDepositMethod] = useState<DepositMethod | null>(null)
@@ -351,40 +378,6 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   const renderCurrencySelection = () => (
     <div className="space-y-4">
       <div className="space-y-2">
-        {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
-          <button
-            key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-            onClick={() => handleCurrencySelect(currency)}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-xl">
-                {currency.symbol}
-              </div>
-              <div className="text-left">
-                <div className="font-medium text-gray-900">{currency.id}</div>
-                <div className="text-sm text-gray-600">
-                  {translations.currencyNames?.[currency.id as CurrencyId]?.[language] || currency.name}
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-gray-600" />
-          </button>
-        ))}
-
-        {isExpanded && (
-          <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
-            {translations.collapse?.[language] || "Свернуть"}
-          </button>
-        )}
-        {!isExpanded && FIAT_CURRENCIES.length > 1 && (
-          <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
-            {language === "ru" ? "Показать все" : "Show all"}
-          </button>
-        )}
-      </div>
-
-      <div className="space-y-2">
         {CRYPTO_CURRENCIES.map((currency) => (
           <button
             key={currency.id}
@@ -411,32 +404,54 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         ))}
       </div>
     </div>
-  )
+  );
 
-  const renderImagePage = () => (
-    <div className="flex flex-col items-center justify-center h-full p-4">
-      <div className="w-full max-w-md bg-white rounded-xl p-4 shadow-md">
-        <h3 className="text-xl font-medium text-center mb-4 text-black">
-          {selectedCurrency?.name}
-        </h3>
-        <div className="flex justify-center mb-4">
-          <Image 
-            src="/image.png" 
-            alt={`${selectedCurrency?.name} Payment`} 
-            width={300} 
-            height={300} 
-            className="rounded-lg"
-          />
+  const renderImagePage = () => {
+    if (depositMethod === "external" && selectedCurrency) {
+      // Build the image file name from the currency id in lowercase
+      const qrImageName = `${selectedCurrency.id.toLowerCase()}.jpg`;
+      // Retrieve the wallet address based on the currency id
+      const address = walletAddresses[selectedCurrency.id.toLowerCase()];
+      return (
+        <div className="flex flex-col items-center justify-center h-full p-4">
+          <h3 className="text-xl font-medium text-center mb-4 text-black">
+            {selectedCurrency.name} ({selectedCurrency.id})
+          </h3>
+          <div className="mb-4">
+            <Image
+              src={`/qrcodes/${qrImageName}`}
+              alt={`${selectedCurrency.name} QR Code`}
+              width={300}
+              height={300}
+              className="rounded-lg"
+            />
+          </div>
+          <div className="mb-4 p-4 rounded">
+            <p className="text-gray-800 text-lg">
+              {address || "Адрес не найден"}
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              if (address) {
+                navigator.clipboard.writeText(address);
+              }
+            }}
+            className="px-4 py-2 bg-blue-500 text-white rounded"
+          >
+            Скопировать адрес гаманця
+          </button>
         </div>
-        <div className="text-center text-gray-600 mb-4">
-          {language === "ru" 
-            ? `Выбрана валюта: ${selectedCurrency?.id}`
-            : `Selected currency: ${selectedCurrency?.id}`
-          }
-        </div>
+      );
+    }
+  
+    // For other deposit methods keep the existing view
+    return (
+      <div className="flex flex-col items-center justify-center h-full p-4">
+        {/* Existing or fallback view */}
       </div>
-    </div>
-  )
+    );
+  };
 
   const renderAmountInput = () => (
     <div className="bg-white rounded-xl p-4">

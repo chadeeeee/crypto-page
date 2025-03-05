@@ -84,7 +84,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
     const temp = from
     setFrom(to)
     setTo(temp)
-    // Reset amount and recalculate when swapping
     setAmount('')
     setConvertedAmount('0')
   }
@@ -96,18 +95,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
   }
 
   const handleContinue = async () => {
-    if (!amount) {
-      alert('Введите сумму')
-      return
-    }
-
-    // Check if user has sufficient balance
-    const amountNum = parseFloat(amount)
-    if (amountNum > (balances[from.symbol] || 0)) {
-      alert(`Недостаточно средств. Ваш баланс: ${balances[from.symbol] || 0} ${from.symbol}`)
-      return
-    }
-
     setIsLoading(true)
 
     const requestData = {
@@ -148,11 +135,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
     } finally {
       setIsLoading(false)
     }
-  }
-
-  // Handle dynamic currency balances
-  const getBalance = (symbol) => {
-    return typeof balances[symbol] !== 'undefined' ? balances[symbol] : 0
   }
 
   return (
@@ -201,9 +183,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
                   className="w-full text-4xl bg-transparent text-gray-900 outline-none"
                   placeholder="0"
                 />
-                <div className="text-sm text-gray-500">
-                  Balance: {getBalance(from.symbol)} {from.symbol}
-                </div>
               </div>
             </div>
 
@@ -241,9 +220,6 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
               <div className="mt-2">
                 <div className="text-4xl text-gray-900">
                   {btcPrice ? convertedAmount : 'Загрузка...'}
-                </div>
-                <div className="text-sm text-gray-500">
-                  Balance: {getBalance(to.symbol)} {to.symbol}
                 </div>
               </div>
             </div>
