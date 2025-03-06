@@ -1,10 +1,10 @@
-"use client"
+'use client'
 
-import { useState, useEffect } from "react"
-import { ArrowLeft, ChevronRight, QrCode } from "lucide-react"
-import Image from "next/image"
-import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
-import { translations } from "@/utils/translations"
+import { useState, useEffect } from 'react'
+import { ArrowLeft, ChevronRight, QrCode, Copy } from 'lucide-react'
+import Image from 'next/image'
+import type { Language, DepositCurrency, CurrencyId } from '@/app/types/app'
+import { translations } from '@/utils/translations'
 
 interface DepositModalProps {
   isOpen: boolean
@@ -14,228 +14,228 @@ interface DepositModalProps {
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
   {
-    id: "RUB" as const,
-    name: "Российский рубль",
-    symbol: "₽",
-    icon: "/rub-icon.svg",
-    shortName: "RUB",
+    id: 'RUB' as const,
+    name: 'Российский рубль',
+    symbol: '₽',
+    icon: '/rub-icon.svg',
+    shortName: 'RUB',
   },
   {
-    id: "KZT" as const,
-    name: "Казахстанский тенге",
-    symbol: "₸",
-    icon: "/kzt-icon.svg",
-    shortName: "KZT",
+    id: 'KZT' as const,
+    name: 'Казахстанский тенге',
+    symbol: '₸',
+    icon: '/kzt-icon.svg',
+    shortName: 'KZT',
   },
   {
-    id: "BYN" as const,
-    name: "Белорусский рубль",
-    symbol: "Br",
-    icon: "/byn-icon.svg",
-    shortName: "BYN",
+    id: 'BYN' as const,
+    name: 'Белорусский рубль',
+    symbol: 'Br',
+    icon: '/byn-icon.svg',
+    shortName: 'BYN',
   },
 ]
 
 const CRYPTO_CURRENCIES: DepositCurrency[] = [
   {
-    id: "BTC",
-    name: "Bitcoin",
-    symbol: "BTC",
-    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png"
+    id: 'BTC',
+    name: 'Bitcoin',
+    symbol: 'BTC',
+    icon: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png',
   },
   {
-    id: "ETH",
-    name: "Ethereum",
-    symbol: "ETH",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png"
+    id: 'ETH',
+    name: 'Ethereum',
+    symbol: 'ETH',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png',
   },
   {
-    id: "USDT",
-    name: "Tether",
-    symbol: "USDT",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png"
+    id: 'USDT',
+    name: 'Tether',
+    symbol: 'USDT',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png',
   },
   {
-    id: "TON",
-    name: "Toncoin",
-    symbol: "TON",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png"
+    id: 'TON',
+    name: 'Toncoin',
+    symbol: 'TON',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png',
   },
   {
-    id: "USDC",
-    name: "USD Coin",
-    symbol: "USDC",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png"
+    id: 'USDC',
+    name: 'USD Coin',
+    symbol: 'USDC',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png',
   },
   {
-    id: "BNB",
-    name: "BNB",
-    symbol: "BNB",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png"
+    id: 'BNB',
+    name: 'BNB',
+    symbol: 'BNB',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png',
   },
   {
-    id: "SOL",
-    name: "Solana",
-    symbol: "SOL",
-    icon: "https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756"
+    id: 'SOL',
+    name: 'Solana',
+    symbol: 'SOL',
+    icon: 'https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756',
   },
   {
-    id: "DOGE",
-    name: "Dogecoin",
-    symbol: "DOGE",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/74.png"
+    id: 'DOGE',
+    name: 'Dogecoin',
+    symbol: 'DOGE',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/74.png',
   },
   {
-    id: "ADA",
-    name: "Cardano",
-    symbol: "ADA",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png"
+    id: 'ADA',
+    name: 'Cardano',
+    symbol: 'ADA',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png',
   },
   {
-    id: "TRX",
-    name: "Tron",
-    symbol: "TRX",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png"
+    id: 'TRX',
+    name: 'Tron',
+    symbol: 'TRX',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png',
   },
   {
-    id: "DOT",
-    name: "Polkadot",
-    symbol: "DOT",
-    icon: "https://s2.coinmarketcap.com/static/cloud/img/logo/polkadot/Polkadot_Logo_Animation_64x64.gif"
+    id: 'DOT',
+    name: 'Polkadot',
+    symbol: 'DOT',
+    icon: 'https://s2.coinmarketcap.com/static/cloud/img/logo/polkadot/Polkadot_Logo_Animation_64x64.gif',
   },
   {
-    id: "LINK",
-    name: "Chainlink",
-    symbol: "LINK",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png"
+    id: 'LINK',
+    name: 'Chainlink',
+    symbol: 'LINK',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png',
   },
   {
-    id: "LTC",
-    name: "Litecoin",
-    symbol: "LTC",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2.png"
+    id: 'LTC',
+    name: 'Litecoin',
+    symbol: 'LTC',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2.png',
   },
   {
-    id: "UNI",
-    name: "Uniswap",
-    symbol: "UNI",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png"
+    id: 'UNI',
+    name: 'Uniswap',
+    symbol: 'UNI',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png',
   },
   {
-    id: "ETC",
-    name: "Ethereum Classic",
-    symbol: "ETC",
-    icon: "https://assets.coingecko.com/coins/images/453/standard/ethereum-classic-logo.png?1696501717"
+    id: 'ETC',
+    name: 'Ethereum Classic',
+    symbol: 'ETC',
+    icon: 'https://assets.coingecko.com/coins/images/453/standard/ethereum-classic-logo.png?1696501717',
   },
   {
-    id: "APT",
-    name: "Aptos",
-    symbol: "APT",
-    icon: "https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528"
+    id: 'APT',
+    name: 'Aptos',
+    symbol: 'APT',
+    icon: 'https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528',
   },
   {
-    id: "FIL",
-    name: "Filecoin",
-    symbol: "FIL",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png"
+    id: 'FIL',
+    name: 'Filecoin',
+    symbol: 'FIL',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png',
   },
   {
-    id: "RENDER",
-    name: "Render",
-    symbol: "RENDER",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png"
+    id: 'RENDER',
+    name: 'Render',
+    symbol: 'RENDER',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png',
   },
   {
-    id: "ATOM",
-    name: "Cosmos",
-    symbol: "ATOM",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png"
+    id: 'ATOM',
+    name: 'Cosmos',
+    symbol: 'ATOM',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png',
   },
   {
-    id: "SUI",
-    name: "Sui",
-    symbol: "SUI",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png"
+    id: 'SUI',
+    name: 'Sui',
+    symbol: 'SUI',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png',
   },
   {
-    id: "OP",
-    name: "Optimism",
-    symbol: "OP",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png"
+    id: 'OP',
+    name: 'Optimism',
+    symbol: 'OP',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png',
   },
   {
-    id: "GRT",
-    name: "The Graph",
-    symbol: "GRT",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png"
+    id: 'GRT',
+    name: 'The Graph',
+    symbol: 'GRT',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png',
   },
   {
-    id: "AAVE",
-    name: "Aave",
-    symbol: "AAVE",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png"
+    id: 'AAVE',
+    name: 'Aave',
+    symbol: 'AAVE',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png',
   },
   {
-    id: "NOT",
-    name: "Notcoin",
-    symbol: "NOT",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png"
+    id: 'NOT',
+    name: 'Notcoin',
+    symbol: 'NOT',
+    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png',
   },
 ]
 
-type DepositMethod = "cryptobot" | "external"
+type DepositMethod = 'cryptobot' | 'external'
 
 function isFiatCurrency(id: string): id is CurrencyId {
-  return ["RUB", "KZT", "BYN"].includes(id)
+  return ['RUB', 'KZT', 'BYN'].includes(id)
 }
 
 const walletAddresses: Record<string, string> = {
-  btc: "bc1qel7gmultl5yz9jawyxxqrskf4hzncyjtthf0hg",
-  eth: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  usdt: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
-  ton: "UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbZy",
-  usdc: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
-  bnb: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  sol: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
-  doge: "DRFaErcdSrkBZorYyzkweSwLQNoN5LFLdL",
-  ada: "addr1qydrnklvwjnvrpzlp28c2fy73vnxcznkqv0meggt2fhpu4ewkglcjkn5frrmqqgvx0a793z9tsne5wpx08jn3ckkwchsv38vqt",
-  trx: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
-  dot: "12P1PuF42bCT3RNfvpYsBnsdcnM94UmUYn8b1ypL8xVMvsAm",
-  "link-eth": "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  ltc: "ltc1qecquw6hly3g32xkt6nzhr3kj30ysd2uphkk4lw",
-  uni: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  etc: "0x4f8c2E4e629E3D11435d6B9bEcb1E855A939660D",
-  apt: "0x53f9c01f47e3cce89d5c4a7b4873ae4406cf9afa8195a04ae1416f7d33d8bcb6",
-  fil: "f1qvb6e24vmxhlup6pi4jea37k34mip2ohoykvljq",
-  render: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
-  atom: "cosmos1q7h6jh8svuamm43430uvtjashuqgn4efw9jqeg",
-  sui: "0x3fbe933cf1fdff9ce626e2876b1fb809917d0df8442134a6db0ed5480bd1fd3a",
-  op: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  grt: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  aave: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  not: "UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbZy"
+  btc: 'bc1qel7gmultl5yz9jawyxxqrskf4hzncyjtthf0hg',
+  eth: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  usdt: 'TGph9SzVjSBRHw84krtbASkkwLX25t2cHc',
+  ton: 'UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbZy',
+  usdc: 'TGph9SzVjSBRHw84krtbASkkwLX25t2cHc',
+  bnb: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  sol: '4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY',
+  doge: 'DRFaErcdSrkBZorYyzkweSwLQNoN5LFLdL',
+  ada: 'addr1qydrnklvwjnvrpzlp28c2fy73vnxcznkqv0meggt2fhpu4ewkglcjkn5frrmqqgvx0a793z9tsne5wpx08jn3ckkwchsv38vqt',
+  trx: 'TGph9SzVjSBRHw84krtbASkkwLX25t2cHc',
+  dot: '12P1PuF42bCT3RNfvpYsBnsdcnM94UmUYn8b1ypL8xVMvsAm',
+  'link-eth': '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  ltc: 'ltc1qecquw6hly3g32xkt6nzhr3kj30ysd2uphkk4lw',
+  uni: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  etc: '0x4f8c2E4e629E3D11435d6B9bEcb1E855A939660D',
+  apt: '0x53f9c01f47e3cce89d5c4a7b4873ae4406cf9afa8195a04ae1416f7d33d8bcb6',
+  fil: 'f1qvb6e24vmxhlup6pi4jea37k34mip2ohoykvljq',
+  render: '4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY',
+  atom: 'cosmos1q7h6jh8svuamm43430uvtjashuqgn4efw9jqeg',
+  sui: '0x3fbe933cf1fdff9ce626e2876b1fb809917d0df8442134a6db0ed5480bd1fd3a',
+  op: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  grt: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  aave: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
+  not: 'UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbZy',
 }
 
 export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
-  const [step, setStep] = useState<"method" | "currency" | "amount" | "image">("method")
+  const [step, setStep] = useState<'method' | 'currency' | 'amount' | 'image'>('method')
   const [depositMethod, setDepositMethod] = useState<DepositMethod | null>(null)
   const [selectedCurrency, setSelectedCurrency] = useState<DepositCurrency | null>(null)
-  const [amount, setAmount] = useState<string>("")
+  const [amount, setAmount] = useState<string>('')
   const [isExpanded, setIsExpanded] = useState(false)
-  const [convertedAmount, setConvertedAmount] = useState<string>("")
+  const [convertedAmount, setConvertedAmount] = useState<string>('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const USDT_RUB_RATE = 90
 
   useEffect(() => {
-    if (selectedCurrency?.id === "RUB" && amount) {
-      const numAmount = Number.parseFloat(amount);
+    if (selectedCurrency?.id === 'RUB' && amount) {
+      const numAmount = Number.parseFloat(amount)
       if (!isNaN(numAmount)) {
         const usdtAmount = (numAmount / USDT_RUB_RATE).toFixed(2)
         setConvertedAmount(usdtAmount)
       } else {
-        setConvertedAmount("")
+        setConvertedAmount('')
       }
     } else {
       setConvertedAmount(amount)
@@ -244,13 +244,13 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleBack = () => {
     setError(null)
-    if (step === "image") {
-      setStep("currency")
-    } else if (step === "amount") {
-      setStep("currency")
-      setAmount("")
-    } else if (step === "currency") {
-      setStep("method")
+    if (step === 'image') {
+      setStep('currency')
+    } else if (step === 'amount') {
+      setStep('currency')
+      setAmount('')
+    } else if (step === 'currency') {
+      setStep('method')
       setSelectedCurrency(null)
     } else {
       if (depositMethod) {
@@ -263,25 +263,28 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleMethodSelect = (method: DepositMethod) => {
     setDepositMethod(method)
-    setStep("currency")
+    setStep('currency')
     setError(null)
   }
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
     setSelectedCurrency(currency)
-    setStep(depositMethod === "cryptobot" ? "amount" : "image")
+    setStep(depositMethod === 'cryptobot' ? 'amount' : 'image')
     setError(null)
   }
 
   const handleContinue = async () => {
     if (!selectedCurrency || !amount || !depositMethod) {
-      setError(translations.errorMissingFields?.[language] || "Please select a method, currency, and enter an amount")
+      setError(
+        translations.errorMissingFields?.[language] ||
+          'Please select a method, currency, and enter an amount',
+      )
       return
     }
 
     const numericAmount = Number.parseFloat(amount)
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      setError(translations.errorInvalidAmount?.[language] || "Please enter a valid amount")
+      setError(translations.errorInvalidAmount?.[language] || 'Please enter a valid amount')
       return
     }
 
@@ -289,45 +292,43 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       setIsLoading(true)
       setError(null)
 
-      const usdtAmount = 
-        selectedCurrency.id === "RUB" 
-          ? (numericAmount / USDT_RUB_RATE).toFixed(2) 
-          : amount
+      const usdtAmount =
+        selectedCurrency.id === 'RUB' ? (numericAmount / USDT_RUB_RATE).toFixed(2) : amount
 
-      if (depositMethod === "cryptobot") {
-        const response = await fetch("/api/create-invoice", {
-          method: "POST",
+      if (depositMethod === 'cryptobot') {
+        const response = await fetch('/api/create-invoice', {
+          method: 'POST',
           headers: {
-            "Content-Type": "application/json",
+            'Content-Type': 'application/json',
           },
           body: JSON.stringify({
             amount: usdtAmount,
-            asset: "USDT",
+            asset: 'USDT',
           }),
         })
 
         if (!response.ok) {
-          throw new Error("Failed to create invoice")
+          throw new Error('Failed to create invoice')
         }
 
         const invoice = await response.json()
         if (invoice.botPayUrl) {
           window.location.href = invoice.botPayUrl
         } else {
-          throw new Error("No payment URL in response")
+          throw new Error('No payment URL in response')
         }
       } else {
-        console.log("External wallet deposit:", { 
-          currency: selectedCurrency.id, 
-          amount: usdtAmount 
+        console.log('External wallet deposit:', {
+          currency: selectedCurrency.id,
+          amount: usdtAmount,
         })
       }
     } catch (error) {
-      console.error("Error processing deposit:", error)
+      console.error('Error processing deposit:', error)
       setError(
-        error instanceof Error 
-          ? error.message 
-          : (translations.errorGeneric?.[language] || "An error occurred")
+        error instanceof Error
+          ? error.message
+          : translations.errorGeneric?.[language] || 'An error occurred',
       )
     } finally {
       setIsLoading(false)
@@ -338,16 +339,21 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
     <div className="space-y-4">
       <button
         className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-        onClick={() => handleMethodSelect("cryptobot")}
+        onClick={() => handleMethodSelect('cryptobot')}
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl flex items-center justify-center">
-            <Image src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png" alt="CryptoBot" width={40} height={40} />
+            <Image
+              src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png"
+              alt="CryptoBot"
+              width={40}
+              height={40}
+            />
           </div>
           <div className="text-left">
             <div className="font-medium text-gray-900">CryptoBot</div>
             <div className="text-sm text-gray-600">
-              {language === "ru" ? "Пополнение через CryptoBot" : "Deposit via CryptoBot"}
+              {language === 'ru' ? 'Пополнение через CryptoBot' : 'Deposit via CryptoBot'}
             </div>
           </div>
         </div>
@@ -355,7 +361,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       </button>
       <button
         className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-        onClick={() => handleMethodSelect("external")}
+        onClick={() => handleMethodSelect('external')}
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gray-500 flex items-center justify-center">
@@ -363,10 +369,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           </div>
           <div className="text-left">
             <div className="font-medium text-gray-900">
-              {language === "ru" ? "Внешние кошельки" : "External Wallets"}
+              {language === 'ru' ? 'Внешние кошельки' : 'External Wallets'}
             </div>
             <div className="text-sm text-gray-600">
-              {language === "ru" ? "Пополнение через внешние кошельки" : "Deposit via external wallets"}
+              {language === 'ru'
+                ? 'Пополнение через внешние кошельки'
+                : 'Deposit via external wallets'}
             </div>
           </div>
         </div>
@@ -377,7 +385,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const renderCurrencySelection = () => (
     <div className="space-y-4">
-      {depositMethod === "cryptobot" && (
+      {depositMethod === 'cryptobot' && (
         <div className="space-y-2">
           {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
             <button
@@ -392,7 +400,8 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                 <div className="text-left">
                   <div className="font-medium text-gray-900">{currency.id}</div>
                   <div className="text-sm text-gray-600">
-                    {translations.currencyNames?.[currency.id as CurrencyId]?.[language] || currency.name}
+                    {translations.currencyNames?.[currency.id as CurrencyId]?.[language] ||
+                      currency.name}
                   </div>
                 </div>
               </div>
@@ -400,13 +409,19 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             </button>
           ))}
           {isExpanded && FIAT_CURRENCIES.length > 1 && (
-            <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
-              {translations.collapse?.[language] || "Свернуть"}
+            <button
+              onClick={() => setIsExpanded(false)}
+              className="w-full text-center py-2 text-blue-500"
+            >
+              {translations.collapse?.[language] || 'Свернуть'}
             </button>
           )}
           {!isExpanded && FIAT_CURRENCIES.length > 1 && (
-            <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
-              {language === "ru" ? "Показать все" : "Show all"}
+            <button
+              onClick={() => setIsExpanded(true)}
+              className="w-full text-center py-2 text-blue-500"
+            >
+              {language === 'ru' ? 'Показать все' : 'Show all'}
             </button>
           )}
         </div>
@@ -422,7 +437,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full overflow-hidden bg-white flex items-center justify-center">
                 <Image
-                  src={currency.icon || "/placeholder.svg"}
+                  src={currency.icon || '/placeholder.svg'}
                   alt={currency.name}
                   width={32}
                   height={32}
@@ -442,7 +457,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
   )
 
   const renderImagePage = () => {
-    if (depositMethod === "external" && selectedCurrency) {
+    if (depositMethod === 'external' && selectedCurrency) {
       const qrImageName = `${selectedCurrency.id.toLowerCase()}.jpg`
       const address = walletAddresses[selectedCurrency.id.toLowerCase()]
       return (
@@ -459,9 +474,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
               className="rounded-lg"
             />
           </div>
-          <div className="mb-4 p-4 bg-gray-100 rounded">
-            <p className="text-gray-800 text-lg">
-              {address || "Адрес не найден"}
+          <div className="mb-4 p-4 bg-gray-100 rounded w-full max-w-md">
+            <p
+              className="text-gray-800 text-lg break-all"
+              style={{ wordBreak: 'break-all', overflowWrap: 'break-word' }}
+            >
+              {address || 'Адрес не найден'}
             </p>
           </div>
           <button
@@ -470,25 +488,20 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                 navigator.clipboard.writeText(address)
               }
             }}
-            className="px-4 py-2 bg-blue-500 text-white rounded"
+            className="px-4 py-2 bg-blue-500 text-white rounded-xl"
           >
-            Скопировать адрес гаманця
+            <Copy />
           </button>
         </div>
       )
     }
-    return (
-      <div className="flex flex-col items-center justify-center h-full p-4">
-      </div>
-    )
+    return <div className="flex flex-col items-center justify-center h-full p-4"></div>
   }
 
   const renderAmountInput = () => (
     <div className="bg-white rounded-xl p-4">
       {error && (
-        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-center">
-          {error}
-        </div>
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-center">{error}</div>
       )}
       <div className="mb-6">
         <div className="flex items-baseline gap-2">
@@ -507,9 +520,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           <span className="text-2xl text-gray-500">{selectedCurrency?.symbol}</span>
         </div>
         <div className="text-sm text-gray-500 mt-2">
-          {translations.balance?.[language] || "Balance"}: 0.00 {selectedCurrency?.symbol}
+          {translations.balance?.[language] || 'Balance'}: 0.00 {selectedCurrency?.symbol}
         </div>
-        {selectedCurrency?.id === "RUB" && amount && !isNaN(Number(amount)) && (
+        {selectedCurrency?.id === 'RUB' && amount && !isNaN(Number(amount)) && (
           <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
         )}
       </div>
@@ -533,21 +546,29 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
       <div className="mt-6">
         <div className="p-4 rounded-lg bg-gray-50 mb-4">
-          <div className="text-sm text-gray-500">{translations.paymentMethod?.[language] || "Payment Method"}</div>
+          <div className="text-sm text-gray-500">
+            {translations.paymentMethod?.[language] || 'Payment Method'}
+          </div>
           <div className="flex items-center gap-2 mt-2">
             <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-              {depositMethod === "cryptobot" ? (
-                <Image src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+              {depositMethod === 'cryptobot' ? (
+                <Image
+                  src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png"
+                  alt="Crypto Bot"
+                  width={35}
+                  height={35}
+                  className="rounded-full"
+                />
               ) : (
                 <QrCode className="w-5 h-5 text-green-600" />
               )}
             </div>
             <div className="text-gray-900">
-              {depositMethod === "cryptobot"
-                ? "Crypto Bot"
-                : language === "ru"
-                  ? "Внешние кошельки"
-                  : "External Wallets"}
+              {depositMethod === 'cryptobot'
+                ? 'Crypto Bot'
+                : language === 'ru'
+                ? 'Внешние кошельки'
+                : 'External Wallets'}
             </div>
           </div>
         </div>
@@ -565,17 +586,24 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
                 fill="none"
                 viewBox="0 0 24 24"
               >
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                ></circle>
                 <path
                   className="opacity-75"
                   fill="currentColor"
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                 ></path>
               </svg>
-              {translations.processing?.[language] || "Processing..."}
+              {translations.processing?.[language] || 'Processing...'}
             </span>
           ) : (
-            translations.continue?.[language] || "Continue"
+            translations.continue?.[language] || 'Continue'
           )}
         </button>
       </div>
@@ -592,25 +620,27 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             <ArrowLeft className="h-6 w-6" />
           </button>
           <h2 className="ml-4 text-xl font-medium text-gray-900">
-            {step === "method"
-              ? translations.whatToDeposit?.[language] || "What to deposit"
-              : step === "currency"
-                ? depositMethod === "cryptobot"
-                  ? "CryptoBot"
-                  : language === "ru"
-                    ? "Внешние кошельки"
-                    : "External Wallets"
-                : step === "image"
-                  ? `${selectedCurrency?.name} (${selectedCurrency?.id})`
-                  : `${translations.youAreDepositing?.[language] || "You are depositing"} ${selectedCurrency?.id}`}
+            {step === 'method'
+              ? translations.whatToDeposit?.[language] || 'What to deposit'
+              : step === 'currency'
+              ? depositMethod === 'cryptobot'
+                ? 'CryptoBot'
+                : language === 'ru'
+                ? 'Внешние кошельки'
+                : 'External Wallets'
+              : step === 'image'
+              ? `${selectedCurrency?.name} (${selectedCurrency?.id})`
+              : `${translations.youAreDepositing?.[language] || 'You are depositing'} ${
+                  selectedCurrency?.id
+                }`}
           </h2>
         </div>
 
         <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
-          {step === "method" && renderMethodSelection()}
-          {step === "currency" && renderCurrencySelection()}
-          {step === "image" && renderImagePage()}
-          {step === "amount" && renderAmountInput()}
+          {step === 'method' && renderMethodSelection()}
+          {step === 'currency' && renderCurrencySelection()}
+          {step === 'image' && renderImagePage()}
+          {step === 'amount' && renderAmountInput()}
         </div>
       </div>
     </div>
