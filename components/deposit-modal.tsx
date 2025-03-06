@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { ArrowLeft, ChevronRight, QrCode  } from "lucide-react"
+import { ArrowLeft, ChevronRight, QrCode } from "lucide-react"
 import Image from "next/image"
 import type { Language, DepositCurrency, CurrencyId } from "@/app/types/app"
 import { translations } from "@/utils/translations"
@@ -173,7 +173,7 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     id: "AAVE",
     name: "Aave",
     symbol: "AAVE",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png",
+    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png"
   },
   {
     id: "NOT",
@@ -181,7 +181,7 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     symbol: "NOT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png"
   },
-] 
+]
 
 type DepositMethod = "cryptobot" | "external"
 
@@ -196,8 +196,8 @@ const walletAddresses: Record<string, string> = {
   ton: "UQDJrWZrOazzHbv5vzp9ekf3dlMEWh5wei1MWot5w7m6kbZy",
   usdc: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
   bnb: "0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B",
-  solana: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
-  dogecoin: "DRFaErcdSrkBZorYyzkweSwLQNoN5LFLdL",
+  sol: "4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY",
+  doge: "DRFaErcdSrkBZorYyzkweSwLQNoN5LFLdL",
   ada: "addr1qydrnklvwjnvrpzlp28c2fy73vnxcznkqv0meggt2fhpu4ewkglcjkn5frrmqqgvx0a793z9tsne5wpx08jn3ckkwchsv38vqt",
   trx: "TGph9SzVjSBRHw84krtbASkkwLX25t2cHc",
   dot: "12P1PuF42bCT3RNfvpYsBnsdcnM94UmUYn8b1ypL8xVMvsAm",
@@ -269,7 +269,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleCurrencySelect = (currency: DepositCurrency) => {
     setSelectedCurrency(currency)
-    setStep("image")
+    setStep(depositMethod === "cryptobot" ? "amount" : "image")
     setError(null)
   }
 
@@ -359,7 +359,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gray-500 flex items-center justify-center">
-            <QrCode  className="w-6 h-6 text-white-600" />
+            <QrCode className="w-6 h-6 text-white-600" />
           </div>
           <div className="text-left">
             <div className="font-medium text-gray-900">
@@ -377,45 +377,46 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const renderCurrencySelection = () => (
     <div className="space-y-4">
-      <div className="space-y-2">
-        {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
-          <button
-            key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-            onClick={() => handleCurrencySelect(currency)}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-xl">
-                {currency.symbol}
-              </div>
-              <div className="text-left">
-                <div className="font-medium text-gray-900">{currency.id}</div>
-                <div className="text-sm text-gray-600">
-                  {translations.currencyNames?.[currency.id as CurrencyId]?.[language] || currency.name}
+      {depositMethod === "cryptobot" && (
+        <div className="space-y-2">
+          {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
+            <button
+              key={currency.id}
+              className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+              onClick={() => handleCurrencySelect(currency)}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gray-300 flex items-center justify-center text-xl">
+                  {currency.symbol}
+                </div>
+                <div className="text-left">
+                  <div className="font-medium text-gray-900">{currency.id}</div>
+                  <div className="text-sm text-gray-600">
+                    {translations.currencyNames?.[currency.id as CurrencyId]?.[language] || currency.name}
+                  </div>
                 </div>
               </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-gray-600" />
-          </button>
-        ))}
-
-        {isExpanded && (
-          <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
-            {translations.collapse?.[language] || "Свернуть"}
-          </button>
-        )}
-        {!isExpanded && FIAT_CURRENCIES.length > 1 && (
-          <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
-            {language === "ru" ? "Показать все" : "Show all"}
-          </button>
-        )}
-      </div>
+              <ChevronRight className="w-5 h-5 text-gray-600" />
+            </button>
+          ))}
+          {isExpanded && FIAT_CURRENCIES.length > 1 && (
+            <button onClick={() => setIsExpanded(false)} className="w-full text-center py-2 text-blue-500">
+              {translations.collapse?.[language] || "Свернуть"}
+            </button>
+          )}
+          {!isExpanded && FIAT_CURRENCIES.length > 1 && (
+            <button onClick={() => setIsExpanded(true)} className="w-full text-center py-2 text-blue-500">
+              {language === "ru" ? "Показать все" : "Show all"}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2">
         {CRYPTO_CURRENCIES.map((currency) => (
           <button
             key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
             onClick={() => handleCurrencySelect(currency)}
           >
             <div className="flex items-center gap-3">
@@ -442,10 +443,8 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const renderImagePage = () => {
     if (depositMethod === "external" && selectedCurrency) {
-      // Build the image file name from the currency id in lowercase
-      const qrImageName = `${selectedCurrency.id.toLowerCase()}.jpg`;
-      // Retrieve the wallet address based on the currency id
-      const address = walletAddresses[selectedCurrency.id.toLowerCase()];
+      const qrImageName = `${selectedCurrency.id.toLowerCase()}.jpg`
+      const address = walletAddresses[selectedCurrency.id.toLowerCase()]
       return (
         <div className="flex flex-col items-center justify-center h-full p-4">
           <h3 className="text-xl font-medium text-center mb-4 text-black">
@@ -468,7 +467,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           <button
             onClick={() => {
               if (address) {
-                navigator.clipboard.writeText(address);
+                navigator.clipboard.writeText(address)
               }
             }}
             className="px-4 py-2 bg-blue-500 text-white rounded"
@@ -476,16 +475,13 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
             Скопировать адрес гаманця
           </button>
         </div>
-      );
+      )
     }
-  
-    // For other deposit methods keep the existing view
     return (
       <div className="flex flex-col items-center justify-center h-full p-4">
-        {/* Existing or fallback view */}
       </div>
-    );
-  };
+    )
+  }
 
   const renderAmountInput = () => (
     <div className="bg-white rounded-xl p-4">
@@ -541,7 +537,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           <div className="flex items-center gap-2 mt-2">
             <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
               {depositMethod === "cryptobot" ? (
-                <Image src="/cryptobot.webp" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
+                <Image src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png" alt="Crypto Bot" width={35} height={35} className="rounded-full" />
               ) : (
                 <QrCode className="w-5 h-5 text-green-600" />
               )}
