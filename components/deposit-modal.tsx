@@ -228,6 +228,17 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const USDT_RUB_RATE = 90
 
+  // Функція для отримання user_id
+  const getUserId = () => {
+    // Отримання UTM-параметра з URL на клієнті
+    const urlParams = new URLSearchParams(window.location.search)
+    const utmUserId = urlParams.get('user_id')
+    // Отримання user_id з localStorage
+    const localStorageUserId = localStorage.getItem('user_id')
+    // Повертаємо UTM якщо є, інакше localStorage, інакше null
+    return utmUserId || localStorageUserId || null
+  }
+
   useEffect(() => {
     if (selectedCurrency?.id === 'RUB' && amount) {
       const numAmount = Number.parseFloat(amount)
@@ -284,7 +295,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
     const numericAmount = Number.parseFloat(amount)
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      setError(translations.errorInvalidAmount?.[language] || 'Please enter a valid amount')
+      setError(
+        translations.errorInvalidAmount?.[language] || 'Please enter a valid amount',
+      )
       return
     }
 
@@ -293,35 +306,50 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       setError(null)
 
       const usdtAmount =
-        selectedCurrency.id === 'RUB' ? (numericAmount / USDT_RUB_RATE).toFixed(2) : amount
+        selectedCurrency.id === 'RUB'
+          ? (numericAmount / USDT_RUB_RATE).toFixed(2)
+          : amount
+
+      // Отримуємо user_id
+      const user_id = getUserId()
+
+      // Формуємо payload для створення інвойсу та додавання даних у БД
+      const payload = {
+        depositMethod,
+        asset: selectedCurrency.id,
+        amount: usdtAmount,
+        originalAmount: amount,
+        user_id, // Додаємо user_id до payload
+      }
+
+      console.log('Sending payload to API:', payload)
+
+      // Додаємо user_id до query string, якщо він є
+      const queryString = user_id ? `?user_id=${encodeURIComponent(user_id)}` : ''
+      const response = await fetch(`/api/create-invoice${queryString}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Failed to create invoice')
+      }
+
+      const invoice = await response.json()
 
       if (depositMethod === 'cryptobot') {
-        const response = await fetch('/api/create-invoice', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: usdtAmount,
-            asset: 'USDT',
-          }),
-        })
-
-        if (!response.ok) {
-          throw new Error('Failed to create invoice')
-        }
-
-        const invoice = await response.json()
         if (invoice.botPayUrl) {
           window.location.href = invoice.botPayUrl
         } else {
           throw new Error('No payment URL in response')
         }
       } else {
-        console.log('External wallet deposit:', {
-          currency: selectedCurrency.id,
-          amount: usdtAmount,
-        })
+        console.log('External wallet invoice created:', invoice)
+        setStep('image')
       }
     } catch (error) {
       console.error('Error processing deposit:', error)

@@ -7,8 +7,6 @@ import type { ExchangeModalProps } from '@/app/types/app'
 import { translations } from '@/utils/translations'
 
 export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userId }: ExchangeModalProps & { userId: string }) {
-  console.log('isOpen в ExchangeModal:', isOpen, 'userId:', userId)
-
   if (!isOpen) return null
 
   if (!userId) {
