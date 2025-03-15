@@ -17,29 +17,39 @@ export async function GET(request: Request) {
     const tableName = searchParams.get("table");
     
     if (!tableName) {
-      return NextResponse.json({ color: "white" });
+      return NextResponse.json({ stats: { white: 0, red: 0, green: 0 } });
     }
     
     const safeTableName = pgp.as.name(tableName);
     
-    // Get data from table
-    const result = await db.one(`
-      SELECT 
-        white,
-        green,
-        red
-      FROM ${safeTableName}
+    // Create table if not exists
+    await db.none(`
+      CREATE TABLE IF NOT EXISTS ${safeTableName} (
+        white INTEGER DEFAULT 0,
+        red INTEGER DEFAULT 0,
+        green INTEGER DEFAULT 0
+      );
     `);
 
-    console.log(`Table ${tableName} data:`, result);
+    // Insert default values if table is empty
+    await db.none(`
+      INSERT INTO ${safeTableName} (white, red, green)
+      SELECT 0, 0, 0
+      WHERE NOT EXISTS (SELECT 1 FROM ${safeTableName});
+    `);
+
+    // Get current stats
+    const stats = await db.one(`
+      SELECT 
+        white::INTEGER as white,
+        red::INTEGER as red,
+        green::INTEGER as green
+      FROM ${safeTableName};
+    `);
+
+    console.log(`Stats for table ${tableName}:`, stats);
     
-    return NextResponse.json({
-      stats: {
-        white: result.white || 0,
-        green: result.green || 0,
-        red: result.red || 0
-      }
-    });
+    return NextResponse.json({ stats });
 
   } catch (error) {
     console.error("[STAT API] Error:", error);

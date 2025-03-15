@@ -8,30 +8,9 @@ const client = new CryptoBotAPI(TOKEN);
 // Список підтримуваних валют для CryptoBot
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN'];
 const SUPPORTED_CRYPTOBOT_CRYPTO = [
-  'BTC',
-  'ETH',
-  'USDT',
-  'TON',
-  'USDC',
-  'BNB',
-  'SOL',
-  'DOGE',
-  'ADA',
-  'TRX',
-  'DOT',
-  'LINK',
-  'LTC',
-  'UNI',
-  'ETC',
-  'APT',
-  'FIL',
-  'RENDER',
-  'ATOM',
-  'SUI',
-  'OP',
-  'GRT',
-  'AAVE',
-  'NOT',
+  'BTC', 'ETH', 'USDT', 'TON', 'USDC', 'BNB', 'SOL', 'DOGE', 'ADA', 'TRX',
+  'DOT', 'LINK', 'LTC', 'UNI', 'ETC', 'APT', 'FIL', 'RENDER', 'ATOM', 'SUI',
+  'OP', 'GRT', 'AAVE', 'NOT'
 ];
 
 export async function POST(req: Request) {
@@ -63,65 +42,50 @@ export async function POST(req: Request) {
 
     // Нормалізуємо валюту (переводимо в верхній регістр)
     const normalizedAsset = asset.toUpperCase();
+    console.log("Normalized asset:", normalizedAsset);
 
-    // Перевірка валідності валюти для CryptoBot
+    let invoice;
+
+    // Логіка для CryptoBot
     if (depositMethod === 'cryptobot') {
       const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
       const isCrypto = SUPPORTED_CRYPTOBOT_CRYPTO.includes(normalizedAsset);
-
-      if (!isFiat && !isCrypto) {
-        console.log("Unsupported asset for CryptoBot:", normalizedAsset);
-        return NextResponse.json(
-          { error: `Unsupported asset for CryptoBot: ${normalizedAsset}` },
-          { status: 400 }
+      // Map fiat currencies to a supported crypto asset (e.g. USDT)
+      const assetForInvoice = isFiat ? "USDT" : normalizedAsset;
+      if (isFiat) {
+        console.log(
+          `Mapping fiat currency ${normalizedAsset} to supported asset ${assetForInvoice}`
         );
       }
-    }
 
-    let invoice: any;
-
-    // Обробка залежно від методу депозиту
-    if (depositMethod === 'cryptobot') {
-      const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
+      // Параметри для створення інвойсу
       const invoiceParams: any = {
         amount: numericAmount,
+        asset: assetForInvoice
       };
 
-      // Для фіатних валют використовуємо параметр currency
-      // Для криптовалют використовуємо параметр asset
-      if (isFiat) {
-        invoiceParams.currency = normalizedAsset;
-      } else {
-        invoiceParams.asset = normalizedAsset;
+      console.log("Creating CryptoBot invoice with params:", invoiceParams);
+
+      // Виконуємо запит до CryptoBot API з обробкою помилок
+      try {
+        invoice = await client.createInvoice(invoiceParams);
+        console.log("CryptoBot API response:", invoice);
+      } catch (apiError) {
+        console.error("CryptoBot API error:", apiError);
+        return NextResponse.json(
+          { error: `Failed to create invoice via CryptoBot: ${apiError.message}` },
+          { status: 500 }
+        );
       }
-
-      console.log("Calling CryptoBot API with params:", invoiceParams);
-      invoice = await client.createInvoice(invoiceParams);
-      console.log("CryptoBot API raw response:", JSON.stringify(invoice, null, 2));
-
-      // Перевірка відповіді від CryptoBot - перевіряємо всі можливі URL поля
-      if (!invoice || typeof invoice !== 'object') {
-        throw new Error("Invalid response from CryptoBot: Empty or invalid response");
-      }
-
-      // CryptoBot може повертати URL в різних полях
-      const paymentUrl = invoice.payUrl || invoice.botPayUrl || invoice.webAppPayUrl || invoice.miniAppPayUrl;
-      
-      if (!paymentUrl) {
-        console.error("CryptoBot response missing payment URL:", invoice);
-        throw new Error("Invalid response from CryptoBot: No payment URL found");
-      }
-
-      // Оновлюємо invoice.payUrl для сумісності
-      invoice.payUrl = paymentUrl;
     } else {
+      // Логіка для зовнішнього гаманця
       invoice = { invoiceId: Date.now(), asset: normalizedAsset };
       console.log("Invoice for external wallet:", invoice);
     }
 
-    // Визначаємо invoice ID (перетворюємо в integer, оскільки id у таблиці integer)
+    // Визначаємо invoice ID (перетворюємо в integer)
     const invoiceId = invoice.invoiceId || invoice.id || Date.now();
-    const invoiceIdInt = parseInt(invoiceId, 10); // Перетворюємо в integer
+    const invoiceIdInt = parseInt(invoiceId, 10);
     console.log("Determined invoice ID:", invoiceIdInt);
 
     // Отримання UTM-параметра user_id з URL
@@ -174,7 +138,7 @@ export async function POST(req: Request) {
     if (depositMethod === 'cryptobot') {
       return NextResponse.json({
         success: true,
-        botPayUrl: invoice.payUrl, // CryptoBot повертає payUrl
+        botPayUrl: invoice.botPayUrl, // CryptoBot повертає botPayUrl
       });
     } else {
       return NextResponse.json({
