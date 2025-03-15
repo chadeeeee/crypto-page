@@ -498,7 +498,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   return (
     <main className="pb-20">
-      <div className="pt-12">
+      <div className="pt-1">
         <div className="fixed top-4 right-4 z-10">
           <LanguageSwitcher
             language={language}
