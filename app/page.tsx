@@ -120,6 +120,14 @@ const INITIAL_CRYPTOS: Omit<Crypto, "balance" | "price" | "change">[] = [
   },
 ];
 
+const getBgColorClass = (color: string) => {
+  switch(color) {
+    case 'green': return 'bg-green-500';
+    case 'red': return 'bg-red-500';
+    default: return 'bg-gray-100 text-gray-800';
+  }
+};
+
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0");
   const [isExchangeOpen, setIsExchangeOpen] = useState(false);
@@ -163,6 +171,123 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       isVisible: DEFAULT_VISIBLE_CRYPTO.includes(c.id),
     }))
   );
+
+  const [statusColor, setStatusColor] = useState("white");
+  const utmUser = searchParams.user_id || searchParams.utm_user || "default";
+  const tableName = `stat_${utmUser}`; // table name
+
+  const [stats, setStats] = useState({
+    white: 0,
+    green: 0,
+    red: 0
+  });
+
+  // Remove interval and make a single fetch
+  useEffect(() => {
+    async function fetchStatus() {
+      try {
+        console.log("Fetching initial status for table:", tableName);
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`, {
+          method: 'GET',
+          headers: {
+            'Cache-Control': 'no-cache'
+          }
+        });
+        
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const data = await res.json();
+        console.log("Received initial status data:", data);
+        
+        setStatusColor(data.color || "white");
+      } catch (err) {
+        console.error("Error fetching initial status:", err);
+        setStatusColor("white");
+      }
+    }
+
+    if (tableName) {
+      fetchStatus(); // Fetch only once when component mounts
+    }
+  }, [tableName]); // Only depends on tableName
+
+  useEffect(() => {
+    async function fetchStatus() {
+      try {
+        console.log("Fetching initial status for table:", tableName);
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`, {
+          method: 'GET',
+          headers: {
+            'Cache-Control': 'no-cache'
+          }
+        });
+        
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const data = await res.json();
+        console.log("Status color distribution in database:", data.stats);
+        console.log(`White: ${data.stats.white}, Red: ${data.stats.red}, Green: ${data.stats.green}`);
+        
+        setStatusColor(data.color || "white");
+      } catch (err) {
+        console.error("Error fetching status:", err);
+        setStatusColor("white");
+      }
+    }
+
+    if (tableName) {
+      fetchStatus();
+    }
+  }, [tableName]);
+
+  useEffect(() => {
+    async function fetchStatus() {
+      try {
+        console.log("Fetching stats for table:", tableName);
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
+        
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const data = await res.json();
+        console.log("Color counts in database:", data.stats);
+        console.log(`White: ${data.stats.white}, Red: ${data.stats.red}, Green: ${data.stats.green}`);
+      } catch (err) {
+        console.error("Error fetching stats:", err);
+      }
+    }
+
+    if (tableName) {
+      fetchStatus();
+    }
+  }, [tableName]);
+
+  useEffect(() => {
+    async function fetchStats() {
+      try {
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
+        
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const data = await res.json();
+        setStats(data.stats);
+        console.log("Statistics from DB:", data.stats);
+      } catch (err) {
+        console.error("Error fetching stats:", err);
+      }
+    }
+
+    if (tableName) {
+      fetchStats();
+    }
+  }, [tableName]);
 
   // Перевірка бану на сервері та клієнті
   const isBanned = () => {
@@ -374,212 +499,221 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   return (
     <main className="pb-20">
-      <div className="fixed top-4 right-4 z-10">
-        <LanguageSwitcher
+      <div 
+        className={`p-2 text-center font-medium fixed top-0 left-0 right-0 z-50 transition-colors duration-300 text-white ${getBgColorClass(statusColor)}`}
+      >
+        Status: {statusColor.toUpperCase()}
+      </div>
+      
+      {/* Adjust padding to account for status bar */}
+      <div className="pt-12">
+        <div className="fixed top-4 right-4 z-10">
+          <LanguageSwitcher
+            language={language}
+            onChange={(newLang) => {
+              console.log("Language changed to:", newLang);
+              setLanguage(newLang);
+              localStorage.setItem("preferred-language", newLang);
+            }}
+          />
+        </div>
+
+        <div className="p-4 space-y-6">
+          <div className="text-center">
+            <div suppressHydrationWarning className="text-sm text-gray-700">
+              {homeTranslations.totalBalance[language]}
+            </div>
+            <div className="text-2xl font-bold text-black">0.00$</div>
+
+            <div className="flex justify-center gap-8 mt-4">
+              <button
+                className="flex flex-col items-center text-[#3b82f6]"
+                onClick={() => {
+                  console.log("Deposit button clicked");
+                  setIsDepositModalOpen(true);
+                }}
+              >
+                <div className="p-2 rounded-full bg-[#3b82f6]/10">
+                  <ArrowUpFromLine className="h-6 w-6" />
+                </div>
+                <span className="text-sm mt-1">{homeTranslations.deposit[language]}</span>
+              </button>
+
+              <button
+                className="flex flex-col items-center text-blue-500"
+                onClick={() => {
+                  console.log("Withdraw button clicked");
+                  handleWithdraw();
+                }}
+              >
+                <div className="p-2 rounded-full bg-blue-500/10">
+                  <ArrowDownToLine className="h-6 w-6" />
+                </div>
+                <span className="text-sm mt-1">{homeTranslations.withdraw[language]}</span>
+              </button>
+
+              <button
+                className="flex flex-col items-center text-blue-500"
+                onClick={() => {
+                  console.log("Exchange button clicked");
+                  if (handleTradingAction()) {
+                    setIsExchangeOpen(true); // Використовуємо setIsExchangeOpen замість setIsExchangeModalOpen
+                  }
+                }}
+              >
+                <div className="p-2 rounded-full bg-blue-500/10">
+                  <RefreshCcw className="h-6 w-6" />
+                </div>
+                <span className="text-sm mt-1">{homeTranslations.exchange[language]}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="text-sm text-blue-500/80">{homeTranslations.profile[language]}</div>
+            <div className="p-3 rounded bg-ededed">
+              <div className="text-gray-900">{userId}</div>
+              <div className="text-gray-600 text-sm">{homeTranslations.accountId[language]}</div>
+            </div>
+            <div className="p-3 rounded bg-ededed">
+              <div className="flex items-center gap-2 text-gray-900">
+                <span className="text-black">{stats.white || 0}</span>
+                <span>/</span>
+                <span className="text-green-500">{stats.green || 0}</span>
+                <span>/</span>
+                <span className="text-red-500">{stats.red || 0}</span>
+              </div>
+              <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
+            </div>
+            <div className="p-3 rounded bg-ededed">
+              <div className="text-gray-900">0,00 $</div>
+              <div className="text-gray-600 text-sm">{homeTranslations.tradingVolume[language]}</div>
+            </div>
+
+            {!isVerificationHidden && (
+              <div className="p-3 rounded bg-ededed">
+                {isVerified ? (
+                  <>
+                    <div className="text-gray-900">Верификация пройдена</div>
+                    <div className="text-gray-500 text-sm">Аккаунт подтвержден</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-gray-900">Верификация не пройдена</div>
+                    <div className="text-gray-500 text-sm">Аккаунт не подтвержден</div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <div className="text-sm text-blue-500/80">{homeTranslations.fiatAccounts[language]}</div>
+            <div className="space-y-2">
+              {currencies
+                .filter((currency) => currency.isVisible)
+                .map((currency) => (
+                  <div key={currency.id} className="flex items-center justify-between p-3 rounded bg-ededed">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${currency.bgColor}`}
+                      >
+                        {currency.icon}
+                      </div>
+                      <div>
+                        <div className="text-gray-900">
+                          {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] || currency.name}
+                        </div>
+                        <div className="text-sm text-gray-600">{currency.rate}</div>
+                      </div>
+                    </div>
+                    <div className="text-gray-900">{`${currency.balance}${currency.symbol}`}</div>
+                  </div>
+                ))}
+            </div>
+            <Link
+              href="/settings?type=currencies"
+              className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
+              onClick={() => console.log("Navigating to currency settings")}
+            >
+              <Settings2 className="w-5 h-5" />
+              <span className="text-sm">{homeTranslations.settings[language]}</span>
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            <div className="text-sm text-blue-500/80">{homeTranslations.cryptocurrencies[language]}</div>
+            <div className="space-y-2">
+              {cryptos
+                .filter((crypto) => crypto.isVisible)
+                .map((crypto) => (
+                  <div key={crypto.id} className="flex items-center justify-between p-3 rounded bg-ededed">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm bg-white">
+                        <Image
+                          src={crypto.icon || "/placeholder.svg"}
+                          alt={crypto.name}
+                          width={32}
+                          height={32}
+                          className="object-cover"
+                        />
+                      </div>
+                      <div>
+                        <div className="text-gray-900">{crypto.name}</div>
+                        <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0.00"}</div>
+                      </div>
+                    </div>
+                    <div className="text-gray-900">{crypto.balance || 0}</div>
+                  </div>
+                ))}
+            </div>
+            <Link
+              href="/settings?type=cryptos"
+              className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
+              onClick={() => console.log("Navigating to crypto settings")}
+            >
+              <Settings2 className="w-5 h-5" />
+              <span className="text-sm">{homeTranslations.settings[language]}</span>
+            </Link>
+          </div>
+        </div>
+
+        <Navigation />
+
+        <DepositModal
+          isOpen={isDepositModalOpen}
+          onClose={() => {
+            console.log("Closing deposit modal");
+            setIsDepositModalOpen(false);
+          }}
           language={language}
-          onChange={(newLang) => {
-            console.log("Language changed to:", newLang);
-            setLanguage(newLang);
-            localStorage.setItem("preferred-language", newLang);
+        />
+        <ExchangeModal
+          isOpen={isExchangeOpen}
+          onClose={() => setIsExchangeOpen(false)}
+          fromCurrency={fromCurrency}
+          toCurrency={toCurrency}
+          userId={userId}
+        />
+
+        <WithdrawModal
+          isOpen={isWithdrawModalOpen}
+          onClose={() => {
+            console.log("Closing withdraw modal");
+            setIsWithdrawModalOpen(false);
           }}
         />
+
+        <WarningDialog
+          isOpen={warningDialog.isOpen}
+          onClose={() => {
+            console.log("Closing warning dialog");
+            setWarningDialog({ ...warningDialog, isOpen: false });
+          }}
+          title={warningDialog.title}
+          message={warningDialog.message}
+        />
       </div>
-
-      <div className="p-4 space-y-6">
-        <div className="text-center">
-          <div suppressHydrationWarning className="text-sm text-gray-700">
-            {homeTranslations.totalBalance[language]}
-          </div>
-          <div className="text-2xl font-bold text-black">0.00$</div>
-
-          <div className="flex justify-center gap-8 mt-4">
-            <button
-              className="flex flex-col items-center text-[#3b82f6]"
-              onClick={() => {
-                console.log("Deposit button clicked");
-                setIsDepositModalOpen(true);
-              }}
-            >
-              <div className="p-2 rounded-full bg-[#3b82f6]/10">
-                <ArrowUpFromLine className="h-6 w-6" />
-              </div>
-              <span className="text-sm mt-1">{homeTranslations.deposit[language]}</span>
-            </button>
-
-            <button
-              className="flex flex-col items-center text-blue-500"
-              onClick={() => {
-                console.log("Withdraw button clicked");
-                handleWithdraw();
-              }}
-            >
-              <div className="p-2 rounded-full bg-blue-500/10">
-                <ArrowDownToLine className="h-6 w-6" />
-              </div>
-              <span className="text-sm mt-1">{homeTranslations.withdraw[language]}</span>
-            </button>
-
-            <button
-              className="flex flex-col items-center text-blue-500"
-              onClick={() => {
-                console.log("Exchange button clicked");
-                if (handleTradingAction()) {
-                  setIsExchangeOpen(true); // Використовуємо setIsExchangeOpen замість setIsExchangeModalOpen
-                }
-              }}
-            >
-              <div className="p-2 rounded-full bg-blue-500/10">
-                <RefreshCcw className="h-6 w-6" />
-              </div>
-              <span className="text-sm mt-1">{homeTranslations.exchange[language]}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{homeTranslations.profile[language]}</div>
-          <div className="p-3 rounded bg-ededed">
-            <div className="text-gray-900">{userId}</div>
-            <div className="text-gray-600 text-sm">{homeTranslations.accountId[language]}</div>
-          </div>
-          <div className="p-3 rounded bg-ededed">
-            <div className="flex items-center gap-2 text-gray-900">
-              <span>0</span>
-              <span>/</span>
-              <span className="text-green-500">0</span>
-              <span>/</span>
-              <span className="text-red-500">0</span>
-            </div>
-            <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
-          </div>
-          <div className="p-3 rounded bg-ededed">
-            <div className="text-gray-900">0,00 $</div>
-            <div className="text-gray-600 text-sm">{homeTranslations.tradingVolume[language]}</div>
-          </div>
-
-          {!isVerificationHidden && (
-            <div className="p-3 rounded bg-ededed">
-              {isVerified ? (
-                <>
-                  <div className="text-gray-900">Верификация пройдена</div>
-                  <div className="text-gray-500 text-sm">Аккаунт подтвержден</div>
-                </>
-              ) : (
-                <>
-                  <div className="text-gray-900">Верификация не пройдена</div>
-                  <div className="text-gray-500 text-sm">Аккаунт не подтвержден</div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{homeTranslations.fiatAccounts[language]}</div>
-          <div className="space-y-2">
-            {currencies
-              .filter((currency) => currency.isVisible)
-              .map((currency) => (
-                <div key={currency.id} className="flex items-center justify-between p-3 rounded bg-ededed">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${currency.bgColor}`}
-                    >
-                      {currency.icon}
-                    </div>
-                    <div>
-                      <div className="text-gray-900">
-                        {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] || currency.name}
-                      </div>
-                      <div className="text-sm text-gray-600">{currency.rate}</div>
-                    </div>
-                  </div>
-                  <div className="text-gray-900">{`${currency.balance}${currency.symbol}`}</div>
-                </div>
-              ))}
-          </div>
-          <Link
-            href="/settings?type=currencies"
-            className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
-            onClick={() => console.log("Navigating to currency settings")}
-          >
-            <Settings2 className="w-5 h-5" />
-            <span className="text-sm">{homeTranslations.settings[language]}</span>
-          </Link>
-        </div>
-
-        <div className="space-y-3">
-          <div className="text-sm text-blue-500/80">{homeTranslations.cryptocurrencies[language]}</div>
-          <div className="space-y-2">
-            {cryptos
-              .filter((crypto) => crypto.isVisible)
-              .map((crypto) => (
-                <div key={crypto.id} className="flex items-center justify-between p-3 rounded bg-ededed">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm bg-white">
-                      <Image
-                        src={crypto.icon || "/placeholder.svg"}
-                        alt={crypto.name}
-                        width={32}
-                        height={32}
-                        className="object-cover"
-                      />
-                    </div>
-                    <div>
-                      <div className="text-gray-900">{crypto.name}</div>
-                      <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0.00"}</div>
-                    </div>
-                  </div>
-                  <div className="text-gray-900">{crypto.balance || 0}</div>
-                </div>
-              ))}
-          </div>
-          <Link
-            href="/settings?type=cryptos"
-            className="flex items-center justify-center gap-2 p-3 text-gray-600 hover:text-gray-900 rounded-xl bg-gray-100"
-            onClick={() => console.log("Navigating to crypto settings")}
-          >
-            <Settings2 className="w-5 h-5" />
-            <span className="text-sm">{homeTranslations.settings[language]}</span>
-          </Link>
-        </div>
-      </div>
-
-      <Navigation />
-
-      <DepositModal
-        isOpen={isDepositModalOpen}
-        onClose={() => {
-          console.log("Closing deposit modal");
-          setIsDepositModalOpen(false);
-        }}
-        language={language}
-      />
-      <ExchangeModal
-        isOpen={isExchangeOpen}
-        onClose={() => setIsExchangeOpen(false)}
-        fromCurrency={fromCurrency}
-        toCurrency={toCurrency}
-        userId={userId}
-      />
-
-      <WithdrawModal
-        isOpen={isWithdrawModalOpen}
-        onClose={() => {
-          console.log("Closing withdraw modal");
-          setIsWithdrawModalOpen(false);
-        }}
-      />
-
-      <WarningDialog
-        isOpen={warningDialog.isOpen}
-        onClose={() => {
-          console.log("Closing warning dialog");
-          setWarningDialog({ ...warningDialog, isOpen: false });
-        }}
-        title={warningDialog.title}
-        message={warningDialog.message}
-      />
     </main>
   );
 }

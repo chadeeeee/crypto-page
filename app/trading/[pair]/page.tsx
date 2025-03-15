@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createChart, type IChartApi, type CandlestickSeriesApi } from "lightweight-charts";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
 import { WarningDialog } from "@/components/warning-dialog";
@@ -28,7 +28,10 @@ const DURATION_MAP = {
 
 export default function TradingPairPage() {
   const params = useParams();
-  const pairId = decodeURIComponent(params.pair as string);
+  const pairId = decodeURIComponent(params.pair as string); // <-- ADDED: extract pairId
+  const searchParams = useSearchParams();
+  const utmUser = searchParams.get("utm_user") || "default"; // extract utm_user from URL
+  const tableName = `stat_${utmUser}`; // table name
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const [candleData, setCandleData] = useState<
@@ -45,6 +48,7 @@ export default function TradingPairPage() {
   const [error, setError] = useState<string | null>(null);
   const [isTradingEnabled, setIsTradingEnabled] = useState(true); 
   const [isWarningOpen, setIsWarningOpen] = useState(false); 
+  const [statusColor, setStatusColor] = useState("white"); // new state for color
 
   useEffect(() => {
     const storedParams = localStorage.getItem("appParams");
@@ -174,6 +178,38 @@ export default function TradingPairPage() {
     };
   }, [pair]);
 
+  // New useEffect to fetch status from DB via API using tableName
+  useEffect(() => {
+    async function fetchStatus() {
+      try {
+        console.log("Fetching status for table:", tableName);
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`, {
+          method: 'GET',
+          headers: {
+            'Cache-Control': 'no-cache'
+          }
+        });
+        
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
+        const data = await res.json();
+        console.log("Received status data:", data);
+        
+        setStatusColor(data.color || "white");
+      } catch (err) {
+        console.error("Error fetching status:", err);
+        setStatusColor("white");
+      }
+    }
+
+    if (tableName) {
+      console.log("Initiating status fetch for table:", tableName);
+      fetchStatus();
+    }
+  }, [tableName]);
+
   const handleTrade = async () => {
     if (!amount || Number(amount) <= 0) {
       console.log("Invalid amount entered.");
@@ -258,6 +294,16 @@ export default function TradingPairPage() {
 
   return (
     <div className="min-h-screen bg-white">
+      {/* Статус індикатор */}
+      <div 
+        className="p-2 text-center text-white font-medium"
+        style={{ 
+          backgroundColor: statusColor,
+          transition: 'background-color 0.3s ease'
+        }}
+      >
+        Trading Status: {statusColor.toUpperCase()}
+      </div>
       <div className="flex flex-col h-full">
         <div className="p-4 border-b flex items-center bg-white sticky top-0 z-10">
           <Link href="/trading" className="text-gray-600">
