@@ -1,34 +1,11 @@
 import { NextResponse } from 'next/server';
 import db from '../../../lib/db';
+import fetch from 'node-fetch';
 const CryptoBotAPI = require('crypto-bot-api');
-const axios = require('axios');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAihIGqb5RXRpiTg7sDyl26lTvPneMZwP1P";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAHlczV56TZatmNqZLJUbulpYFL4DDOOACo";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7356024080:AAF6qP_fufhM2pB5KzJStJsXEK2Ux4j28wM";
 const client = new CryptoBotAPI(TOKEN);
-
-// Helper function to send Telegram messages using the HTTP API directly
-async function sendTelegramMessage(chatId: string | number, text: string) {
-  if (!BOT_TOKEN) {
-    console.error("TELEGRAM_BOT_TOKEN not configured");
-    return;
-  }
-  
-  try {
-    const response = await axios.post(
-      `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
-      {
-        chat_id: chatId,
-        text: text,
-        parse_mode: 'HTML'
-      }
-    );
-    return response.data;
-  } catch (error) {
-    console.error(`Failed to send message to ${chatId}:`, error.response?.data || error.message);
-    throw error;
-  }
-}
 
 // Список підтримуваних валют для CryptoBot
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN'];
@@ -37,6 +14,47 @@ const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'DOT', 'LINK', 'LTC', 'UNI', 'ETC', 'APT', 'FIL', 'RENDER', 'ATOM', 'SUI',
   'OP', 'GRT', 'AAVE', 'NOT'
 ];
+
+// Простий і надійний спосіб відправки повідомлень через Telegram API
+async function sendTelegramMessage(chatId, text, inlineKeyboard = null) {
+  if (!BOT_TOKEN) {
+    console.error("BOT_TOKEN не налаштовано");
+    return false;
+  }
+
+  try {
+    const url = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
+    const body: any = {
+      chat_id: chatId,
+      text: text,
+      parse_mode: 'HTML'
+    };
+    
+    // Додаємо інлайн клавіатуру, якщо вона передана
+    if (inlineKeyboard) {
+      body.reply_markup = { inline_keyboard: inlineKeyboard };
+    }
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body)
+    });
+    
+    const data = await response.json();
+    if (!data.ok) {
+      console.error(`Помилка при відправці повідомлення до ${chatId}:`, data);
+      return false;
+    }
+    console.log(`Повідомлення успішно відправлено до ${chatId}`);
+    return true;
+  } catch (error) {
+    console.error(`Виняток при відправці повідомлення до ${chatId}:`, error);
+    return false;
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -70,19 +88,22 @@ export async function POST(req: Request) {
     console.log("Normalized asset:", normalizedAsset);
 
     let invoice;
-    const USDT_RUB_RATE = 90; // Conversion rate for RUB -> USDT
 
+    // Логіка для CryptoBot
     if (depositMethod === 'cryptobot') {
       const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
-      // For invoice creation: if fiat, use "USDT" and convert amount to USDT
+      const isCrypto = SUPPORTED_CRYPTOBOT_CRYPTO.includes(normalizedAsset);
+      // Map fiat currencies to a supported crypto asset (e.g. USDT)
       const assetForInvoice = isFiat ? "USDT" : normalizedAsset;
-      const invoiceAmountForInvoice = isFiat
-        ? ((originalAmount ? parseFloat(originalAmount) : numericAmount) / USDT_RUB_RATE)
-        : numericAmount;
-      
+      if (isFiat) {
+        console.log(
+          `Mapping fiat currency ${normalizedAsset} to supported asset ${assetForInvoice}`
+        );
+      }
+
       // Параметри для створення інвойсу
       const invoiceParams: any = {
-        amount: invoiceAmountForInvoice,
+        amount: numericAmount,
         asset: assetForInvoice
       };
 
@@ -147,41 +168,64 @@ export async function POST(req: Request) {
     console.log("Executing insert query:", insertQuery, [
       invoiceIdInt,
       normalizedAsset,
-      // Якщо фіатна валюта і передано originalAmount, використовуємо його, інакше numericAmount
-      (SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset) && originalAmount) ? parseFloat(originalAmount) : numericAmount
+      numericAmount,
     ]);
     const insertRes = await db.query(insertQuery, [
       invoiceIdInt,
       normalizedAsset,
-      (SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset) && originalAmount) ? parseFloat(originalAmount) : numericAmount
+      numericAmount,
     ]);
     console.log("Insert result:", insertRes.rowCount, insertRes);
 
+    // НОВЕ: Відправка повідомлення користувачу, який створив депозит
+    if (payloadUserId) {
+      try {
+        // Форматуємо суму з розділювачами тисяч та центами
+        const formattedAmount = new Intl.NumberFormat('ru-RU', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }).format(numericAmount);
+        
+        const userMessage = `Вы пополняете <code>${formattedAmount} ${normalizedAsset}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+        
+        // Створюємо інлайн-клавіатуру з кнопкою, яка веде на URL для оплати
+        const keyboard = [[
+          {
+            text: "Продолжить",
+            url: invoice.botPayUrl
+          }
+        ]];
+        
+        await sendTelegramMessage(payloadUserId, userMessage, keyboard);
+      } catch (userMessageError) {
+        console.error("Помилка при відправці повідомлення користувачу:", userMessageError);
+      }
+    }
+
     // Отримати всі user_id з таблиці workers_info та розіслати повідомлення
+    let workerNotificationResults = [];
     try {
-      const workersResult = await db.query("SELECT user_id FROM workers_info");
-      console.log(`Workers fetched: ${workersResult.rows.length}`);
+      // Отримуємо всіх працівників
+      const workersQuery = "SELECT user_id FROM workers_info";
+      const workersResult = await db.query(workersQuery);
+      console.log(`Знайдено працівників: ${workersResult.rows.length}`);
       
-      // Використовуємо Promise.all для паралельної відправки всіх повідомлень
-      const messagePromises = workersResult.rows.map(async (row) => {
-        try {
-          const message = `Новый депозит: /dep_${invoiceIdInt}`;
-          await sendTelegramMessage(row.user_id, message);
-          console.log(`Message sent to worker ${row.user_id}: ${message}`);
-          return true;
-        } catch (sendError) {
-          console.error(`Failed to send message to worker ${row.user_id}:`, sendError);
-          return false;
-        }
-      });
+      // Послідовно відправляємо повідомлення кожному
+      for (const worker of workersResult.rows) {
+        const chatId = worker.user_id;
+        const messageText = `Новый депозит: /dep_${invoiceIdInt}`;
+        console.log(`Спроба відправки повідомлення для ${chatId}: ${messageText}`);
+        
+        const success = await sendTelegramMessage(chatId, messageText);
+        workerNotificationResults.push({ chatId, success });
+        
+        // Невеличка пауза між відправками повідомлень щоб не перевантажувати API
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
       
-      // Чекаємо завершення всіх відправок
-      const results = await Promise.all(messagePromises);
-      const successCount = results.filter(result => result).length;
-      console.log(`Successfully sent messages to ${successCount}/${workersResult.rows.length} workers`);
-      
+      console.log("Результати відправки повідомлень працівникам:", workerNotificationResults);
     } catch (workersError) {
-      console.error("Error fetching workers from workers_info:", workersError);
+      console.error("Помилка при отриманні працівників або відправці повідомлень:", workersError);
     }
 
     // Повертаємо відповідь
@@ -189,11 +233,15 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         botPayUrl: invoice.botPayUrl,
+        notificationsSent: workerNotificationResults.length,
+        notificationsSucceeded: workerNotificationResults.filter(r => r.success).length
       });
     } else {
       return NextResponse.json({
         success: true,
         invoiceId: invoiceIdInt,
+        notificationsSent: workerNotificationResults.length,
+        notificationsSucceeded: workerNotificationResults.filter(r => r.success).length
       });
     }
   } catch (error) {
