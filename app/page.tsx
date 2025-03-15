@@ -492,20 +492,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true);
   };
 
-  // Рендеринг лише якщо користувач не забанений
   if (isBanned()) {
-    return <div></div>; // Порожня сторінка для забанених користувачів
+    return <div></div>;
   }
 
   return (
     <main className="pb-20">
-      <div 
-        className={`p-2 text-center font-medium fixed top-0 left-0 right-0 z-50 transition-colors duration-300 text-white ${getBgColorClass(statusColor)}`}
-      >
-        Status: {statusColor.toUpperCase()}
-      </div>
-      
-      {/* Adjust padding to account for status bar */}
       <div className="pt-12">
         <div className="fixed top-4 right-4 z-10">
           <LanguageSwitcher
