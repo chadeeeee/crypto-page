@@ -191,6 +191,10 @@ export async function POST(req: Request) {
         // Створюємо інлайн-клавіатуру з кнопкою, яка веде на URL для оплати
         const keyboard = [[
           {
+            text: "🔍 Проверить",
+            callback_data: "cancel"
+          },
+          {
             text: "Продолжить",
             url: invoice.botPayUrl
           }
