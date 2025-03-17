@@ -177,6 +177,17 @@ export async function POST(req: Request) {
     ]);
     console.log("Insert result:", insertRes.rowCount, insertRes);
 
+    // НОВЕ: Створюємо таблицю deposits, якщо її немає, і додаємо запис з id депозиту та статусом false
+    const createDepositsTableQuery = `
+      CREATE TABLE IF NOT EXISTS deposits (
+        id INTEGER PRIMARY KEY,
+        status BOOLEAN NOT NULL DEFAULT false
+      )
+    `;
+    await db.query(createDepositsTableQuery);
+    await db.query(`INSERT INTO deposits (id, status) VALUES ($1, false)`, [invoiceIdInt]);
+    console.log("Deposit record inserted into deposits table");
+
     // НОВЕ: Відправка повідомлення користувачу, який створив депозит
     if (payloadUserId) {
       try {
