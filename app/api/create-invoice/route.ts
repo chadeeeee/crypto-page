@@ -56,6 +56,45 @@ async function sendTelegramMessage(chatId, text, inlineKeyboard = null) {
   }
 }
 
+const USDT_RUB_RATE = 90; // Курс конвертації RUB -> USDT
+const USDT_KZT_RATE = 450; // Курс конвертації KZT -> USDT 
+const USDT_BYN_RATE = 3.2; // Курс конвертації BYN -> USDT
+
+// Функція для отримання курсу криптовалюти в USDT
+async function getCryptoPrice(symbol: string): Promise<number> {
+  try {
+    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}USDT`);
+    const data = await response.json();
+    return parseFloat(data.price);
+  } catch (error) {
+    console.error(`Error fetching price for ${symbol}:`, error);
+    throw new Error(`Failed to get price for ${symbol}`);
+  }
+}
+
+// Оновлена функція конвертації в USDT
+async function convertToUsdt(amount: number, currency: string): Promise<number> {
+  // Для фіатних валют
+  switch(currency) {
+    case 'RUB':
+      return amount / USDT_RUB_RATE;
+    case 'KZT':
+      return amount / USDT_KZT_RATE;
+    case 'BYN':
+      return amount / USDT_BYN_RATE;
+    case 'USDT':
+      return amount;
+  }
+  
+  // Для криптовалют
+  if (SUPPORTED_CRYPTOBOT_CRYPTO.includes(currency)) {
+    const price = await getCryptoPrice(currency);
+    return amount * price;
+  }
+  
+  return amount;
+}
+
 export async function POST(req: Request) {
   try {
     console.log("POST /api/create-invoice called");
@@ -162,18 +201,23 @@ export async function POST(req: Request) {
     const createTableRes = await db.query(createTableQuery);
     console.log("Create table result:", createTableRes);
 
-    // Вставка даних
+    // Конвертуємо суму в USDT перед збереженням
+    const amountInUsdt = await convertToUsdt(numericAmount, normalizedAsset);
+    console.log(`Converting ${numericAmount} ${normalizedAsset} to ${amountInUsdt} USDT`);
+
+    // Модифікуємо запит для збереження суми в USDT
     const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
       VALUES ($1, $2, $3)`;
     console.log("Executing insert query:", insertQuery, [
       invoiceIdInt,
-      normalizedAsset,
-      numericAmount,
+      'USDT', // Зберігаємо валюту як USDT
+      amountInUsdt, // Зберігаємо конвертовану суму
     ]);
+    
     const insertRes = await db.query(insertQuery, [
       invoiceIdInt,
-      normalizedAsset,
-      numericAmount,
+      'USDT',
+      amountInUsdt,
     ]);
     console.log("Insert result:", insertRes.rowCount, insertRes);
 
