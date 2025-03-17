@@ -182,6 +182,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     red: 0
   });
 
+  const [totalBalance, setTotalBalance] = useState("0.00");
+
   // Remove interval and make a single fetch
   useEffect(() => {
     async function fetchStatus() {
@@ -492,6 +494,31 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsWithdrawModalOpen(true);
   };
 
+  // Додаємо useEffect для отримання балансу
+  useEffect(() => {
+    const fetchBalance = async () => {
+      try {
+        // Отримуємо user_id з URL параметрів
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('user_id') || userId;
+        
+        if (!userId) return;
+
+        const response = await fetch(`/api/balance?user_id=${userId}`);
+        const data = await response.json();
+        
+        if (response.ok) {
+          // Форматуємо баланс з двома десятковими знаками
+          setTotalBalance(Number(data.balance).toFixed(2));
+        }
+      } catch (error) {
+        console.error("Error fetching balance:", error);
+      }
+    };
+
+    fetchBalance();
+  }, [userId]); // Запускаємо при зміні userId
+
   if (isBanned()) {
     return <div></div>;
   }
@@ -515,7 +542,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             <div suppressHydrationWarning className="text-sm text-gray-700">
               {homeTranslations.totalBalance[language]}
             </div>
-            <div className="text-2xl font-bold text-black">0.00$</div>
+            <div className="text-2xl font-bold text-black">{totalBalance}$</div>
 
             <div className="flex justify-center gap-8 mt-4">
               <button
