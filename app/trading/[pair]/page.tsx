@@ -8,6 +8,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
 import { WarningDialog } from "@/components/warning-dialog";
+import { TradeDetailsModal } from '@/components/trade-details-modal'; // додано імпорт
 
 interface Transaction {
   id: string;
@@ -15,6 +16,9 @@ interface Transaction {
   amount: string;
   timestamp: number;
   expiryTime: number;
+  openPrice: number;
+  preliminaryResult?: "win" | "loss" | "pending";
+  status: "active" | "completed";
 }
 
 const DURATION_MAP = {
@@ -49,6 +53,8 @@ export default function TradingPairPage() {
   const [isTradingEnabled, setIsTradingEnabled] = useState(true); 
   const [isWarningOpen, setIsWarningOpen] = useState(false); 
   const [statusColor, setStatusColor] = useState("white"); // new state for color
+  const [selectedTrade, setSelectedTrade] = useState<Transaction | null>(null);
+  const [showActiveOnly, setShowActiveOnly] = useState(false); // NEW: trade filter
 
   useEffect(() => {
     const storedParams = localStorage.getItem("appParams");
@@ -67,7 +73,12 @@ export default function TradingPairPage() {
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
-      setTransactions((prev) => prev.filter((t) => t.expiryTime > now));
+      setTransactions((prev) => prev.map((t) => {
+        if (t.expiryTime <= now && t.status === "active") {
+          return { ...t, status: "completed" };
+        }
+        return t;
+      }));
     }, 1000);
     return () => clearInterval(interval);
   }, []);
@@ -210,6 +221,45 @@ export default function TradingPairPage() {
     }
   }, [tableName]);
 
+  // NEW: effect to update expired trades based on user settings
+  useEffect(() => {
+    const updateExpiredTrades = async () => {
+      try {
+        const localUserId = localStorage.getItem("user_id") || "0";
+        const res = await fetch(`/api/user-settings?userId=${encodeURIComponent(localUserId)}`);
+        if (!res.ok) {
+          throw new Error('Failed to fetch user settings');
+        }
+        const settings = await res.json();
+        
+        setTransactions((prevTrades) =>
+          prevTrades.map((trade) => {
+            if (trade.expiryTime <= Date.now() && trade.status === "active") {
+              const updatedTrade = { ...trade, status: "completed" };
+              if (settings?.sdelka_mode === "on") {
+                // Compute result as (staked amount) * win_percent from settings
+                const computedResult = updatedTrade.openPrice * (settings.win_percent || 0.8);
+                updatedTrade.preliminaryResult = computedResult.toFixed(2);
+              }
+              return updatedTrade;
+            }
+            return trade;
+          })
+        );
+      } catch (err) {
+        console.error("Failed to update trade result", err);
+      }
+    };
+
+    const intervalId = setInterval(updateExpiredTrades, 1000);
+    return () => clearInterval(intervalId);
+  }, []);
+  
+  // When rendering trades, use filter based on showActiveOnly flag
+  const tradesToDisplay = showActiveOnly
+    ? transactions.filter((trade) => trade.status === "active")
+    : transactions;
+
   const handleTrade = async () => {
     if (!amount || Number(amount) <= 0) {
       console.log("Invalid amount entered.");
@@ -224,6 +274,10 @@ export default function TradingPairPage() {
       amount,
       timestamp: now,
       expiryTime: now + duration,
+      // Заміна: замість pair.price беремо суму депозиту (amount_usdt)
+      openPrice: Number(amount),
+      preliminaryResult: "pending",
+      status: "active"
     };
 
     const storedParams = localStorage.getItem("appParams");
@@ -295,15 +349,6 @@ export default function TradingPairPage() {
   return (
     <div className="min-h-screen bg-white">
       {/* Статус індикатор */}
-      <div 
-        className="p-2 text-center text-white font-medium"
-        style={{ 
-          backgroundColor: statusColor,
-          transition: 'background-color 0.3s ease'
-        }}
-      >
-        Trading Status: {statusColor.toUpperCase()}
-      </div>
       <div className="flex flex-col h-full">
         <div className="p-4 border-b flex items-center bg-white sticky top-0 z-10">
           <Link href="/trading" className="text-gray-600">
@@ -320,7 +365,26 @@ export default function TradingPairPage() {
 
         <div className="flex-1 p-4 overflow-hidden">
           <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
-            {transactions.length === 0 ? (
+            {/* NEW: control buttons for filtering */}
+            <div className="flex gap-4 mb-4">
+              <button
+                onClick={() => setShowActiveOnly(false)}
+                className={`flex-1 py-2 rounded ${
+                  !showActiveOnly ? "bg-blue-500 text-white" : "bg-gray-200 text-black"
+                }`}
+              >
+                Все
+              </button>
+              <button
+                onClick={() => setShowActiveOnly(true)}
+                className={`flex-1 py-2 rounded ${
+                  showActiveOnly ? "bg-blue-500 text-white" : "bg-gray-200 text-black"
+                }`}
+              >
+                Активные
+              </button>
+            </div>
+            {tradesToDisplay.length === 0 ? (
               <div className="text-center text-[#6b7280]">
                 <div className="mb-2">
                   <svg
@@ -341,18 +405,37 @@ export default function TradingPairPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {transactions.map((transaction) => (
-                  <div key={transaction.id} className="p-3 bg-white rounded-lg">
+                {tradesToDisplay.map((transaction) => (
+                  <div 
+                    key={transaction.id} 
+                    // Updated classes: smaller padding, text, rounded-sm and aligned right using ml-auto
+                    className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
+                    onClick={() => {
+                      console.log("Transaction clicked:", transaction);
+                      setSelectedTrade(transaction);
+                    }}
+                  >
+                    {/* ...existing trade content... */}
                     <div className="flex justify-between items-center">
                       <div className="text-[#6b7280]">
                         <div>{transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}</div>
-                        <div className="text-sm">{new Date(transaction.timestamp).toLocaleTimeString()}</div>
+                        <div className="text-xs">{new Date(transaction.timestamp).toLocaleTimeString()}</div>
+                        {/* Видалено рядок статусу, який показував "Закрытая" або "Активная" */}
                       </div>
                       <div className="text-right text-[#6b7280]">
                         <div>{transaction.amount} USDT</div>
-                        <div className="text-sm">
-                          {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}s
-                        </div>
+                        {transaction.status === "active" && (
+                          <div className="text-xs">
+                            {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}s
+                          </div>
+                        )}
+                        {transaction.status === "completed" &&
+                          transaction.preliminaryResult !== "pending" &&
+                          transaction.preliminaryResult && (
+                            <div className={`text-xs ${Number(transaction.preliminaryResult) >= 0 ? "text-green-500" : "text-red-500"}`}>
+                              {transaction.preliminaryResult} USDT
+                            </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -361,6 +444,13 @@ export default function TradingPairPage() {
             )}
           </div>
         </div>
+        
+        {/* Додано рендеринг модального вікна з деталями угоди */}
+        <TradeDetailsModal
+          isOpen={!!selectedTrade}
+          trade={selectedTrade!}
+          onClose={() => setSelectedTrade(null)}
+        />
 
         <div className="p-4 bg-white border-t">
           <div className="flex gap-4">

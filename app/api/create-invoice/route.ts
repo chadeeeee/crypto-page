@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAihIGqb5RXRpiTg7sDyl26lTvPneMZwP1P";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7356024080:AAF6qP_fufhM2pB5KzJStJsXEK2Ux4j28wM";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAHlczV56TZatmNqZLJUbulpYFL4DDOOACo";
 const client = new CryptoBotAPI(TOKEN);
 
 // Список підтримуваних валют для CryptoBot
