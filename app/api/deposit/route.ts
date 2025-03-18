@@ -15,89 +15,63 @@ const db = pgp({
 
 export async function POST(request: Request) {
     try {
-        const { userId, currency, amount_usdt, direction } = await request.json();
+        console.log("[DEPOSIT API] Request received"); // Added log
+        const body = await request.json();
+        console.log("[DEPOSIT API] Request body:", body); // Log full body
+
+        // Parse URL to extract utm user_id
+        const url = new URL(request.url);
+        const utmUserId = url.searchParams.get('user_id');
+        // Use utm user_id if exists, otherwise use the userId from payload
+        const finalUserId = utmUserId || body.userId;
+        console.log("[DEPOSIT API] Final user_id:", finalUserId);
+
+        const { currency, amount_usdt } = body;
 
         // Validate required fields
-        if (!userId || !currency || !amount_usdt) {
+        if (!finalUserId || !currency || !amount_usdt) {
+            console.error("[DEPOSIT API] Missing required fields", { finalUserId, currency, amount_usdt });
             return NextResponse.json({ 
-                error: "Missing required fields. Need userId, currency, and amount_usdt" 
+                error: "Missing required fields" 
             }, { status: 400 });
         }
 
-        console.log("Received deposit request:", { userId, currency, amount_usdt, direction });
-
-        // Create table name using user ID
-        const tableName = pgp.as.name(`sdelki_${userId}`);
-        console.log(`Using table: sdelki_${userId}`);
-
-        // Test database connection
-        try {
-            await db.connect();
-            console.log("Database connection successful");
-        } catch (connError) {
-            console.error("Database connection failed:", connError);
+        // Clean and convert amount_usdt to a number
+        const cleanAmount = Number(amount_usdt);
+        console.log("[DEPOSIT API] Cleaned amount:", cleanAmount);
+        if (isNaN(cleanAmount) || cleanAmount <= 0) {
+            console.error("[DEPOSIT API] Invalid amount value:", amount_usdt);
             return NextResponse.json({ 
-                error: "Failed to connect to database: " + (connError as Error).message 
-            }, { status: 500 });
+                error: "Invalid amount format" 
+            }, { status: 400 });
         }
 
-        try {
-            // Create table if it doesn't exist
-            await db.none(
-                `CREATE TABLE IF NOT EXISTS ${tableName} (
-                    currency TEXT NOT NULL,
-                    amount NUMERIC NOT NULL
-                )`
-            );
-            console.log(`Table ${tableName} created or already exists`);
+        const tableName = pgp.as.name(`sdelki_${finalUserId}`);
 
-            // Clean and convert amount_usdt to a number
-            const cleanedAmount = Number(amount_usdt);
-            if (isNaN(cleanedAmount)) {
-                return NextResponse.json({ 
-                    error: "Invalid amount format" 
-                }, { status: 400 });
-            }
+        // Create table if it doesn't exist
+        await db.none(
+            `CREATE TABLE IF NOT EXISTS ${tableName} (
+                currency TEXT NOT NULL,
+                amount NUMERIC NOT NULL
+            )`
+        );
 
-            // Insert deposit data into the table
-            await db.none(
-                `INSERT INTO ${tableName} (currency, amount) 
-                 VALUES ($1, $2)`,
-                [currency, cleanedAmount]
-            );
-            console.log("Deposit data inserted successfully");
+        // Insert exact USDT amount without conversion
+        console.log(`[DEPOSIT API] Inserting ${cleanAmount} USDT into deposit_${finalUserId}`);
+        await db.none(
+            `INSERT INTO ${tableName} (currency, amount) 
+             VALUES ($1, $2)`,
+            [currency, cleanAmount]
+        );
 
-            // Log the inserted data for verification
-            const result = await db.any(
-                `SELECT * FROM ${tableName} 
-                 WHERE currency = $1 AND amount = $2 
-                 ORDER BY ctid DESC LIMIT 1`,
-                [currency, cleanedAmount]
-            );
-            console.log("Verification of inserted deposit data:", result);
-
-            return NextResponse.json({
-                success: true,
-                message: "Deposit saved successfully to database"
-            });
-        } catch (dbError) {
-            console.error("Database operation failed:", dbError);
-            return NextResponse.json({ 
-                error: "Database operation failed: " + (dbError as Error).message 
-            }, { status: 500 });
-        }
+        return NextResponse.json({
+            success: true,
+            message: "Deposit saved successfully"
+        });
     } catch (error) {
-        console.error("Unexpected error in deposit API:", error);
+        console.error("[DEPOSIT API] Error in POST:", error);
         return NextResponse.json({ 
-            error: "Failed to process deposit: " + (error as Error).message 
+            error: "Failed to process deposit: " + (error instanceof Error ? error.message : "Unknown error") 
         }, { status: 500 });
-    } finally {
-        // Close the database connection pool when done
-        try {
-            await db.$pool.end();
-            console.log("Database connection closed");
-        } catch (closeError) {
-            console.error("Error closing database connection:", closeError);
-        }
     }
 }

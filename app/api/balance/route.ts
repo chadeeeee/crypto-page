@@ -11,15 +11,18 @@ export async function GET(request: Request) {
         }
 
         const tableName = `deposit_${userId}`;
-        
-        // Отримуємо суму всіх депозитів
+
+        // Змінений запит для отримання суми з поля amount
         const query = `
             SELECT COALESCE(SUM(amount), 0) as total_balance 
             FROM ${tableName}
+            WHERE currency = 'USDT'
         `;
         
         const result = await db.query(query);
-        const balance = result.rows[0]?.total_balance || 0;
+        const balance = parseFloat(result.rows[0]?.total_balance || 0).toFixed(2);
+
+        console.log(`Balance for user ${userId}:`, balance); // Додаємо лог для дебагу
 
         return NextResponse.json({ balance });
     } catch (error) {

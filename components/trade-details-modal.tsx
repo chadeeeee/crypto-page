@@ -22,9 +22,12 @@ export function TradeDetailsModal({ isOpen, onClose, trade }: TradeDetailsModalP
   const formatTime = (timestamp: number) => new Date(timestamp).toLocaleTimeString();
 
   // Replace preliminaryResult display with computed value
+  // Replace computed value to add the staked amount to the bonus:
+  // Previously: openPrice * winPercent
+  // Now: openPrice * (1 + winPercent)
   const winPercent = 0.8; // Alternatively, retrieve this value from user settings
   const resultAmount = trade.status === "completed"
-    ? (Number(trade.openPrice) * winPercent).toFixed(2)
+    ? (Number(trade.openPrice) * (1 + winPercent)).toFixed(2)
     : "";
 
   return (

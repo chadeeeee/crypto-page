@@ -498,26 +498,31 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   useEffect(() => {
     const fetchBalance = async () => {
       try {
-        // Отримуємо user_id з URL параметрів
         const urlParams = new URLSearchParams(window.location.search);
-        const userId = urlParams.get('user_id') || userId;
+        const currentUserId = urlParams.get('user_id') || userId;
         
-        if (!userId) return;
+        if (!currentUserId) {
+          console.log("No user_id found");
+          return;
+        }
 
-        const response = await fetch(`/api/balance?user_id=${userId}`);
+        console.log("Fetching balance for user:", currentUserId);
+        const response = await fetch(`/api/balance?user_id=${currentUserId}`);
         const data = await response.json();
         
         if (response.ok) {
-          // Форматуємо баланс з двома десятковими знаками
-          setTotalBalance(Number(data.balance).toFixed(2));
+          console.log("Balance received:", data.balance);
+          setTotalBalance(data.balance);
+        } else {
+          console.error("Error fetching balance:", data.error);
         }
       } catch (error) {
-        console.error("Error fetching balance:", error);
+        console.error("Failed to fetch balance:", error);
       }
     };
 
     fetchBalance();
-  }, [userId]); // Запускаємо при зміні userId
+  }, [userId]); // Re-fetch when userId changes
 
   if (isBanned()) {
     return <div></div>;
