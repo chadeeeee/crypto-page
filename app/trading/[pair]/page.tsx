@@ -238,79 +238,102 @@ export default function TradingPairPage() {
   useEffect(() => {
     let timeoutId: NodeJS.Timeout;
     const updateExpiredTrades = async () => {
-      if (!userId) return;
+      if (!userId) {
+        console.log("No userId, skipping trade update");
+        return;
+      }
 
       try {
-        // Get user's sdelka_mode from the correct table
-        const userResponse = await fetch(`/api/user_table/${userId}`);
+        // Get user data and settings
+        const userTableName = `user_${userId}`;
+        console.log('🔍 Checking trades for user:', userId);
+        
+        // Fetch user data with sdelka_mode
+        const userResponse = await fetch(`/api/user/${userId}`);
         if (!userResponse.ok) throw new Error('Failed to fetch user data');
         const userData = await userResponse.json();
         
-        // Get win_percent from settings
+        const sdelkaMode = userData.sdelka_mode || 'off';
+        console.log('🎯 Current sdelka_mode:', sdelkaMode);
+
+        // Fetch win percent from settings
         const settingsResponse = await fetch('/api/settings');
-        if (!settingsResponse.ok) throw new Error('Failed to fetch settings');
         const settings = await settingsResponse.json();
-        
-        const sdelkaMode = userData.sdelka_mode;
         const winPercent = settings.win_percent || 0.8;
+        console.log('📊 Win percent:', winPercent);
 
-        console.log(`
-Trade Info:
-- User ID: ${userId}
-- Sdelka Mode: ${sdelkaMode}
-- Win Percent: ${winPercent}
-`);
-
+        // Process each active trade
         for (const trade of transactions) {
           if (trade.expiryTime <= Date.now() && trade.status === "active") {
+            console.log('⚡ Processing trade:', trade.id);
             const tradeAmount = Number(trade.amount);
-            let resultAmount;
+            let resultAmount = 0;
 
             if (sdelkaMode === "win") {
-              // Calculate profit using win_percent
-              resultAmount = tradeAmount * (1 + winPercent);
-              console.log(`WIN calculation: ${tradeAmount} * (1 + ${winPercent}) = ${resultAmount}`);
+              // Calculate only the profit to add (bet * winPercent)
+              const profit = tradeAmount * winPercent;
+              resultAmount = profit; 
+              console.log(`WIN MODE: Profit = ${tradeAmount} * ${winPercent} = ${profit}`);
             } else {
-              // For "lose" or "off" modes, result is negative
-              resultAmount = -tradeAmount;
-              console.log(`LOSE/OFF calculation: -${tradeAmount}`);
+              // In lose mode the bet remains lost; no update needed.
+              resultAmount = 0;
+              console.log(`LOSE/OFF MODE: No profit, bet was lost`);
             }
 
-            const updatedTrade = {
+            console.log(`Updating balance for trade ${trade.id}:
+              Bet: ${tradeAmount} USDT
+              Amount to add: ${resultAmount} USDT
+              Mode: ${sdelkaMode}
+            `);
+
+            const updateResponse = await fetch("/api/balance/update", {
+              method: "POST",
+              headers: { 
+                "Content-Type": "application/json",
+                "Cache-Control": "no-cache"
+              },
+              body: JSON.stringify({
+                user_id: userId,
+                amount: resultAmount,
+                type: "trade_close",
+                mode: sdelkaMode
+              })
+            });
+
+            if (!updateResponse.ok) {
+              throw new Error('Failed to update balance');
+            }
+
+            const updatedBalance = await updateResponse.json();
+            console.log('💵 Balance updated:', updatedBalance.balance);
+
+            const updatedTrade: Transaction = {
               ...trade,
               status: "completed",
-              preliminaryResult: resultAmount.toFixed(2)
+              preliminaryResult: sdelkaMode === "win" ? "win" : "loss",
+              profitLoss: resultAmount,
+              balanceUpdated: true
             };
 
-            if (!trade.balanceUpdated) {
-              await fetch("/api/balance/update", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  user_id: userId,
-                  amount: resultAmount,
-                  type: "trade_close",
-                }),
-              });
-              updatedTrade.balanceUpdated = true;
-            }
-
-            setTransactions(prev => 
+            setTransactions(prev =>
               prev.map(t => t.id === trade.id ? updatedTrade : t)
             );
 
             console.log(`
-Trade Complete:
-- Amount: ${tradeAmount} USDT
-- Mode: ${sdelkaMode}
-- Result: ${resultAmount} USDT
-`);
+🎉 Trade completed:
+------------------
+User ID: ${userId}
+Mode: ${sdelkaMode}
+Bet: ${tradeAmount} USDT
+Profit: ${resultAmount >= 0 ? '+' : ''}${resultAmount} USDT
+New balance: ${updatedBalance.balance} USDT
+------------------`);
 
             await refreshBalance();
           }
         }
       } catch (err) {
-        console.error("Trade update error:", err);
+        console.error("❌ Trade update error:", err);
       }
     };
 
