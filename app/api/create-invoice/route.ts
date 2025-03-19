@@ -134,15 +134,31 @@ export async function POST(req: Request) {
     // Створення інвойсу
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
-      // Force using the converted USDT amount and asset "USDT"
+      // Ensure minimum amount and proper formatting
+      const minAmount = 1; // Minimum 1 USDT
+      if (usdtAmount < minAmount) {
+        return NextResponse.json(
+          { error: `Minimum amount is ${minAmount} USDT` },
+          { status: 400 }
+        );
+      }
+
+      // Format amount as string with exactly 2 decimal places
+      const formattedAmount = Number(usdtAmount).toFixed(2);
+      console.log("Formatted amount for CryptoBot:", formattedAmount);
+
       const invoiceParams = {
-        amount: usdtAmount.toFixed(2),  // <-- Change: pass amount as a string with two decimals
-        asset: 'USDT'
+        amount: formattedAmount,
+        asset: 'USDT',
+        accepts: ['USDT']  // Explicitly specify accepted currency
       };
+
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
         invoice = await client.createInvoice(invoiceParams);
+        if (!invoice || !invoice.botPayUrl) {
+          throw new Error('Invalid invoice response');
+        }
         console.log("CryptoBot API response:", invoice);
       } catch (apiError) {
         console.error("CryptoBot API error:", apiError);
