@@ -171,80 +171,35 @@ export default function TradingPairPage() {
 
     let chart: IChartApi | undefined;
     let candlestickSeries: CandlestickSeriesApi | undefined;
+    let isDisposed = false;
 
     const initializeChart = () => {
-      if (!chartContainerRef.current) return;
-      chart = createChart(chartContainerRef.current, {
-        width: chartContainerRef.current.clientWidth,
-        height: 300,
-        layout: { background: { color: "#ffffff" }, textColor: "#333333" },
-        grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
-      });
-
-      candlestickSeries = chart.addCandlestickSeries({
-        upColor: "#26a69a",
-        downColor: "#ef5350",
-        borderVisible: false,
-        wickUpColor: "#26a69a",
-        wickDownColor: "#ef5350",
-      });
-
-      const handleResize = () => {
-        if (chartContainerRef.current && chart) {
-          chart.applyOptions({ width: chartContainerRef.current.clientWidth });
-        }
-      };
-      window.addEventListener("resize", handleResize);
-
-      return () => {
-        window.removeEventListener("resize", handleResize);
-        if (chart) {
-          chart.remove();
-          chart = undefined;
-        }
-      };
-    };
-
-    const fetchCandleData = async () => {
+      if (!chartContainerRef.current || isDisposed) return;
+      
       try {
-        console.log("Fetching candle data for:", `${pair.base}USDT`);
-        const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`
-        );
-        if (!response.ok) throw new Error("Failed to fetch candle data");
-        const data = await response.json();
-        const formattedData = data.map((d: any[]) => ({
-          time: d[0] / 1000,
-          open: Number.parseFloat(d[1]),
-          high: Number.parseFloat(d[2]),
-          low: Number.parseFloat(d[3]),
-          close: Number.parseFloat(d[4]),
-        }));
-        setCandleData(formattedData);
-        if (candlestickSeries) {
-          candlestickSeries.setData(formattedData);
-        }
-      } catch (error: any) {
-        console.error("Error fetching candle data:", error.message);
-        if (error.message.includes("Failed to fetch")) {
-          setError("Не вдалося завантажити дані графіка. Перевірте з'єднання з Інтернетом.");
-        } else if (error.message.includes("Object is disposed")) {
-          setError("Об'єкт канвасу розпущено. Спробуйте перезавантажити сторінку.");
-        } else {
-          setError("Не вдалося завантажити дані графіка.");
-        }
+        chart = createChart(chartContainerRef.current, {
+          width: chartContainerRef.current.clientWidth,
+          height: 300,
+          layout: { background: { color: "#ffffff" }, textColor: "#333333" },
+          grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
+        });
+
+        candlestickSeries = chart.addCandlestickSeries();
+      } catch (e) {
+        console.error("Chart initialization error:", e);
       }
     };
 
     initializeChart();
-    fetchCandleData();
-    const interval = setInterval(fetchCandleData, 60000);
 
     return () => {
-      clearInterval(interval);
+      isDisposed = true;
       if (chart) {
-        chart.remove();
-        chart = undefined;
+        try {
+          chart.remove();
+        } catch (e) {
+          console.warn("Chart cleanup warning:", e);
+        }
       }
     };
   }, [pair]);
@@ -286,33 +241,39 @@ export default function TradingPairPage() {
       if (!userId) return;
 
       try {
-        // Get sdelka_mode from user_(user_id) table
-        const userTableResponse = await fetch(`/api/user-table?user_id=${userId}`);
-        const userData = await userTableResponse.json();
-        console.log('Fetched user data:', userData); // Debug log
-
-        // Get win percent from settings
-        const settingsRes = await fetch('/api/settings');
-        const settings = await settingsRes.json();
+        // Get user's sdelka_mode from the correct table
+        const userResponse = await fetch(`/api/user_table/${userId}`);
+        if (!userResponse.ok) throw new Error('Failed to fetch user data');
+        const userData = await userResponse.json();
         
+        // Get win_percent from settings
+        const settingsResponse = await fetch('/api/settings');
+        if (!settingsResponse.ok) throw new Error('Failed to fetch settings');
+        const settings = await settingsResponse.json();
+        
+        const sdelkaMode = userData.sdelka_mode;
         const winPercent = settings.win_percent || 0.8;
-        const mode = userData.sdelka_mode; // should be "win", "lose", or "off"
-        
-        console.log(`Trade check - user_id: ${userId}, sdelka_mode: ${mode}, win_percent: ${winPercent}`);
+
+        console.log(`
+Trade Info:
+- User ID: ${userId}
+- Sdelka Mode: ${sdelkaMode}
+- Win Percent: ${winPercent}
+`);
 
         for (const trade of transactions) {
           if (trade.expiryTime <= Date.now() && trade.status === "active") {
             const tradeAmount = Number(trade.amount);
-            
-            // Calculate result based on sdelka_mode
             let resultAmount;
-            if (mode === "win") {
-              resultAmount = tradeAmount + (tradeAmount * winPercent);
-              console.log(`WIN mode: ${tradeAmount} + (${tradeAmount} * ${winPercent}) = ${resultAmount}`);
+
+            if (sdelkaMode === "win") {
+              // Calculate profit using win_percent
+              resultAmount = tradeAmount * (1 + winPercent);
+              console.log(`WIN calculation: ${tradeAmount} * (1 + ${winPercent}) = ${resultAmount}`);
             } else {
-              // For both "lose" and "off" modes, result is negative
+              // For "lose" or "off" modes, result is negative
               resultAmount = -tradeAmount;
-              console.log(`LOSE/OFF mode: -${tradeAmount}`);
+              console.log(`LOSE/OFF calculation: -${tradeAmount}`);
             }
 
             const updatedTrade = {
@@ -321,7 +282,6 @@ export default function TradingPairPage() {
               preliminaryResult: resultAmount.toFixed(2)
             };
 
-            // Update balance only once
             if (!trade.balanceUpdated) {
               await fetch("/api/balance/update", {
                 method: "POST",
@@ -339,18 +299,18 @@ export default function TradingPairPage() {
               prev.map(t => t.id === trade.id ? updatedTrade : t)
             );
 
+            console.log(`
+Trade Complete:
+- Amount: ${tradeAmount} USDT
+- Mode: ${sdelkaMode}
+- Result: ${resultAmount} USDT
+`);
+
             await refreshBalance();
-            
-            console.log(`Trade Completed:
-  User ID: ${userId}
-  Mode: ${mode}
-  Amount: ${tradeAmount}
-  Result: ${resultAmount}
-  Balance Updated: yes`);
           }
         }
       } catch (err) {
-        console.error("Failed to update trade result", err);
+        console.error("Trade update error:", err);
       }
     };
 
