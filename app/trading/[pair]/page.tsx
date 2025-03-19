@@ -8,7 +8,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
 import { WarningDialog } from "@/components/warning-dialog";
-import { TradeDetailsModal } from '@/components/trade-details-modal'; // додано імпорт
+import { TradeDetailsModal } from '@/components/trade-details-modal';
 
 interface Transaction {
   id: string;
@@ -19,6 +19,11 @@ interface Transaction {
   openPrice: number;
   preliminaryResult?: "win" | "loss" | "pending";
   status: "active" | "completed";
+  balanceUpdated?: boolean;
+  balanceBefore?: number;
+  balanceAfter?: number;
+  timeToClose?: number; // in seconds
+  profitLoss?: number;
 }
 
 const DURATION_MAP = {
@@ -32,10 +37,54 @@ const DURATION_MAP = {
 
 export default function TradingPairPage() {
   const params = useParams();
-  const pairId = decodeURIComponent(params.pair as string); // <-- ADDED: extract pairId
   const searchParams = useSearchParams();
-  const utmUser = searchParams.get("utm_user") || "default"; // extract utm_user from URL
-  const tableName = `stat_${utmUser}`; // table name
+  const pairId = decodeURIComponent(params.pair as string);
+  const utmUser = searchParams.get("utm_user") || "default";
+  const tableName = `stat_${utmUser}`;
+  
+  // Add isClient check
+  const [isClient, setIsClient] = useState(false);
+  const [userId, setUserId] = useState<string>("");
+
+  // Add useEffect for client-side initialization
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  // Update userId initialization
+  useEffect(() => {
+    if (!isClient) return;
+
+    // First try to get from searchParams
+    const params = new URLSearchParams(window.location.search);
+    const urlUserId = params.get('user_id');
+
+    // Then try appParams from localStorage
+    let storedUserId = '';
+    try {
+      const appParams = localStorage.getItem('appParams');
+      if (appParams) {
+        const parsed = JSON.parse(appParams);
+        storedUserId = parsed.user_id;
+      }
+    } catch (e) {
+      console.warn('Failed to parse appParams:', e);
+    }
+
+    // Finally try direct localStorage
+    const localUserId = localStorage.getItem("user_id");
+    
+    // Use in order of priority
+    const effectiveUserId = urlUserId || storedUserId || localUserId;
+    
+    if (effectiveUserId) {
+      setUserId(effectiveUserId);
+      localStorage.setItem("user_id", effectiveUserId);
+      console.log("Using user_id:", effectiveUserId);
+    } else {
+      console.warn("No user_id found in any source");
+    }
+  }, [isClient, searchParams]);
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const [candleData, setCandleData] = useState<
@@ -50,11 +99,14 @@ export default function TradingPairPage() {
   const [language, setLanguage] = useState<Language>("ru");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isTradingEnabled, setIsTradingEnabled] = useState(true); 
-  const [isWarningOpen, setIsWarningOpen] = useState(false); 
-  const [statusColor, setStatusColor] = useState("white"); // new state for color
+  const [isTradingEnabled, setIsTradingEnabled] = useState(true);
+  const [isWarningOpen, setIsWarningOpen] = useState(false);
+  const [statusColor, setStatusColor] = useState("white");
   const [selectedTrade, setSelectedTrade] = useState<Transaction | null>(null);
-  const [showActiveOnly, setShowActiveOnly] = useState(false); // NEW: trade filter
+  const [showActiveOnly, setShowActiveOnly] = useState(false);
+  const [userBalance, setUserBalance] = useState<string>("0");
+  const [balanceError, setBalanceError] = useState<string>("");
+  const [showError, setShowError] = useState(false);
 
   useEffect(() => {
     const storedParams = localStorage.getItem("appParams");
@@ -73,12 +125,14 @@ export default function TradingPairPage() {
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
-      setTransactions((prev) => prev.map((t) => {
-        if (t.expiryTime <= now && t.status === "active") {
-          return { ...t, status: "completed" };
-        }
-        return t;
-      }));
+      setTransactions((prev) =>
+        prev.map((t) => {
+          if (t.expiryTime <= now && t.status === "active") {
+            return { ...t, status: "completed" };
+          }
+          return t;
+        })
+      );
     }, 1000);
     return () => clearInterval(interval);
   }, []);
@@ -170,9 +224,15 @@ export default function TradingPairPage() {
         if (candlestickSeries) {
           candlestickSeries.setData(formattedData);
         }
-      } catch (error) {
-        console.error("Error fetching candle data:", error);
-        setError("Не вдалося завантажити дані графіка.");
+      } catch (error: any) {
+        console.error("Error fetching candle data:", error.message);
+        if (error.message.includes("Failed to fetch")) {
+          setError("Не вдалося завантажити дані графіка. Перевірте з'єднання з Інтернетом.");
+        } else if (error.message.includes("Object is disposed")) {
+          setError("Об'єкт канвасу розпущено. Спробуйте перезавантажити сторінку.");
+        } else {
+          setError("Не вдалося завантажити дані графіка.");
+        }
       }
     };
 
@@ -189,25 +249,24 @@ export default function TradingPairPage() {
     };
   }, [pair]);
 
-  // New useEffect to fetch status from DB via API using tableName
   useEffect(() => {
     async function fetchStatus() {
       try {
         console.log("Fetching status for table:", tableName);
         const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`, {
-          method: 'GET',
+          method: "GET",
           headers: {
-            'Cache-Control': 'no-cache'
-          }
+            "Cache-Control": "no-cache",
+          },
         });
-        
+
         if (!res.ok) {
           throw new Error(`HTTP error! status: ${res.status}`);
         }
-        
+
         const data = await res.json();
         console.log("Received status data:", data);
-        
+
         setStatusColor(data.color || "white");
       } catch (err) {
         console.error("Error fetching status:", err);
@@ -221,104 +280,215 @@ export default function TradingPairPage() {
     }
   }, [tableName]);
 
-  // NEW: effect to update expired trades based on user settings
   useEffect(() => {
+    let timeoutId: NodeJS.Timeout;
     const updateExpiredTrades = async () => {
+      if (!userId) return;
+
       try {
-        const localUserId = localStorage.getItem("user_id") || "0";
-        const res = await fetch(`/api/user-settings?userId=${encodeURIComponent(localUserId)}`);
-        if (!res.ok) {
-          throw new Error('Failed to fetch user settings');
-        }
-        const settings = await res.json();
+        // Get sdelka_mode from user_(user_id) table
+        const userTableResponse = await fetch(`/api/user-table?user_id=${userId}`);
+        const userData = await userTableResponse.json();
+        console.log('Fetched user data:', userData); // Debug log
+
+        // Get win percent from settings
+        const settingsRes = await fetch('/api/settings');
+        const settings = await settingsRes.json();
         
-        setTransactions((prevTrades) =>
-          prevTrades.map((trade) => {
-            if (trade.expiryTime <= Date.now() && trade.status === "active") {
-              const updatedTrade = { ...trade, status: "completed" };
-              if (settings?.sdelka_mode === "on") {
-                // Compute result as (staked amount) * win_percent from settings
-                const computedResult = updatedTrade.openPrice * (settings.win_percent || 0.8);
-                updatedTrade.preliminaryResult = computedResult.toFixed(2);
-              }
-              return updatedTrade;
+        const winPercent = settings.win_percent || 0.8;
+        const mode = userData.sdelka_mode; // should be "win", "lose", or "off"
+        
+        console.log(`Trade check - user_id: ${userId}, sdelka_mode: ${mode}, win_percent: ${winPercent}`);
+
+        for (const trade of transactions) {
+          if (trade.expiryTime <= Date.now() && trade.status === "active") {
+            const tradeAmount = Number(trade.amount);
+            
+            // Calculate result based on sdelka_mode
+            let resultAmount;
+            if (mode === "win") {
+              resultAmount = tradeAmount + (tradeAmount * winPercent);
+              console.log(`WIN mode: ${tradeAmount} + (${tradeAmount} * ${winPercent}) = ${resultAmount}`);
+            } else {
+              // For both "lose" and "off" modes, result is negative
+              resultAmount = -tradeAmount;
+              console.log(`LOSE/OFF mode: -${tradeAmount}`);
             }
-            return trade;
-          })
-        );
+
+            const updatedTrade = {
+              ...trade,
+              status: "completed",
+              preliminaryResult: resultAmount.toFixed(2)
+            };
+
+            // Update balance only once
+            if (!trade.balanceUpdated) {
+              await fetch("/api/balance/update", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  user_id: userId,
+                  amount: resultAmount,
+                  type: "trade_close",
+                }),
+              });
+              updatedTrade.balanceUpdated = true;
+            }
+
+            setTransactions(prev => 
+              prev.map(t => t.id === trade.id ? updatedTrade : t)
+            );
+
+            await refreshBalance();
+            
+            console.log(`Trade Completed:
+  User ID: ${userId}
+  Mode: ${mode}
+  Amount: ${tradeAmount}
+  Result: ${resultAmount}
+  Balance Updated: yes`);
+          }
+        }
       } catch (err) {
         console.error("Failed to update trade result", err);
       }
     };
 
-    const intervalId = setInterval(updateExpiredTrades, 1000);
-    return () => clearInterval(intervalId);
-  }, []);
-  
-  // When rendering trades, use filter based on showActiveOnly flag
+    if (userId && transactions.some(t => t.status === "active")) {
+      timeoutId = setTimeout(updateExpiredTrades, 5000);
+    }
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [userId, transactions]);
+
   const tradesToDisplay = showActiveOnly
     ? transactions.filter((trade) => trade.status === "active")
     : transactions;
 
-  const handleTrade = async () => {
-    if (!amount || Number(amount) <= 0) {
-      console.log("Invalid amount entered.");
-      return;
-    }
-
-    const now = Date.now();
-    const duration = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
-    const newTransaction: Transaction = {
-      id: Math.random().toString(36).substr(2, 9),
-      type: tradeType,
-      amount,
-      timestamp: now,
-      expiryTime: now + duration,
-      // Заміна: замість pair.price беремо суму депозиту (amount_usdt)
-      openPrice: Number(amount),
-      preliminaryResult: "pending",
-      status: "active"
-    };
-
-    const storedParams = localStorage.getItem("appParams");
-    let userId = "0";
-    if (storedParams) {
-      const parsedParams = JSON.parse(storedParams);
-      userId = parsedParams.user_id || "0";
-    }
-
-    const tradeData = {
-      userId,
-      crypto: pair.base,
-      amount_usdt: Number(amount),
-      direction: tradeType === "buy" ? "вверх" : "вниз",
-    };
-
-    try {
-      const response = await fetch("/api/trade", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(tradeData),
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(`Server error: ${response.status} - ${text || "No response body"}`);
+  useEffect(() => {
+    const fetchUserBalance = async () => {
+      if (!userId) {
+        console.log("No user_id available yet");
+        return;
       }
 
-      const result = await response.json();
-      console.log("Server response:", result);
-    } catch (error) {
-      console.error("Fetch error details:", error);
-      setError("Не вдалося зберегти дані про угоду в базі даних.");
+      try {
+        const response = await fetch(`/api/balance?user_id=${userId}`);
+        const data = await response.json();
+
+        if (data.error) {
+          throw new Error(data.error);
+        }
+
+        setUserBalance(data.balance.toString());
+        console.log("Balance set to:", data.balance);
+      } catch (error) {
+        console.error("Failed to fetch balance:", error);
+        setShowError(true);
+        setBalanceError("Ошибка при получении баланса");
+      }
+    };
+
+    if (userId) {
+      fetchUserBalance();
+    }
+  }, [userId]);
+
+  const refreshBalance = async (): Promise<number> => {
+    const currentUserId = userId || searchParams.get('user_id');
+    
+    if (!currentUserId) {
+      console.warn("No userId available for balance refresh");
+      return 0;
+    }
+
+    try {
+      // Add cache-busting and ensure fresh data
+      const response = await fetch(`/api/balance?user_id=${encodeURIComponent(currentUserId)}&t=${Date.now()}`, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache'
+        }
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to refresh balance");
+      }
+      
+      const data = await response.json();
+      const balance = data.balance?.toString() || "0";
+      
+      // Update local state with fresh DB value
+      setUserBalance(balance);
+      return Number(parseFloat(balance));
+    } catch (err) {
+      console.error("Failed to refresh balance:", err);
+      return 0; // Return 0 instead of cached value on error
+    }
+  };
+
+  const handleTrade = async () => {
+    if (!userId) {
+      setShowError(true);
+      setBalanceError("Ошибка: не найден ID пользователя");
       return;
     }
 
-    setTransactions((prev) => [newTransaction, ...prev]);
-    setAmount("");
-    console.log("Trade executed and saved:", newTransaction);
+    const tradeAmount = Number(parseFloat(amount));
+    
+    try {
+      // Save user's balance before trade
+      const oldBalance = Number(userBalance);
+      console.log(`Trade Opened: user_id = ${userId}`); // Log user_id on trade open
+      // Immediately deduct the trade amount from the balance (show negative)
+      const deductResponse = await fetch("/api/balance/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          amount: -tradeAmount,
+          type: "trade_open",
+        }),
+      });
+      if (!deductResponse.ok) {
+        throw new Error("Failed to deduct balance");
+      }
+      const deductData = await deductResponse.json();
+      
+      const now = Date.now();
+      const newTransaction: Transaction = {
+        id: Math.random().toString(36).substr(2, 9),
+        type: tradeType,
+        amount: tradeAmount.toString(),
+        timestamp: now,
+        expiryTime: now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP],
+        status: "active",
+        openPrice: tradeAmount, // Use bet amount as openPrice
+        preliminaryResult: "pending", // set as pending
+        balanceUpdated: false,
+        balanceBefore: oldBalance,
+        balanceAfter: Number(deductData.balance)
+      };
+
+      setTransactions((prev) => [...prev, newTransaction]);
+      setUserBalance(deductData.balance);
+      setAmount("");
+      setShowError(false);
+      setBalanceError("");
+      
+      // Optionally log trade open details:
+      console.log(`Trade Opened Details:
+  user_id: ${userId}
+  Balance before: ${oldBalance} USDT
+  Bet: ${tradeAmount} USDT
+  Expires in: ${DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP] / 1000}s`);
+    } catch (error) {
+      console.error("Trade failed:", error);
+      setShowError(true);
+      setBalanceError("Ошибка при открытии сделки");
+    }
   };
 
   const handleTradeButtonClick = (type: "buy" | "sell") => {
@@ -348,16 +518,13 @@ export default function TradingPairPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      {/* Статус індикатор */}
       <div className="flex flex-col h-full">
         <div className="p-4 border-b flex items-center bg-white sticky top-0 z-10">
           <Link href="/trading" className="text-gray-600">
             <ArrowLeft className="h-6 w-6" />
           </Link>
           <div className="ml-4 text-[#6b7280]">
-            <div className="font-medium">
-              {tradeType === "buy" ? getTranslation("buying") : getTranslation("selling")}
-            </div>
+            <div className="font-medium">{pair.name}</div>
           </div>
         </div>
 
@@ -365,7 +532,6 @@ export default function TradingPairPage() {
 
         <div className="flex-1 p-4 overflow-hidden">
           <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
-            {/* NEW: control buttons for filtering */}
             <div className="flex gap-4 mb-4">
               <button
                 onClick={() => setShowActiveOnly(false)}
@@ -406,21 +572,22 @@ export default function TradingPairPage() {
             ) : (
               <div className="space-y-2">
                 {tradesToDisplay.map((transaction) => (
-                  <div 
-                    key={transaction.id} 
-                    // Updated classes: smaller padding, text, rounded-sm and aligned right using ml-auto
+                  <div
+                    key={transaction.id}
                     className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
                     onClick={() => {
                       console.log("Transaction clicked:", transaction);
                       setSelectedTrade(transaction);
                     }}
                   >
-                    {/* ...existing trade content... */}
                     <div className="flex justify-between items-center">
                       <div className="text-[#6b7280]">
-                        <div>{transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}</div>
-                        <div className="text-xs">{new Date(transaction.timestamp).toLocaleTimeString()}</div>
-                        {/* Видалено рядок статусу, який показував "Закрытая" або "Активная" */}
+                        <div>
+                          {transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}
+                        </div>
+                        <div className="text-xs">
+                          {new Date(transaction.timestamp).toLocaleTimeString()}
+                        </div>
                       </div>
                       <div className="text-right text-[#6b7280]">
                         <div>{transaction.amount} USDT</div>
@@ -432,10 +599,16 @@ export default function TradingPairPage() {
                         {transaction.status === "completed" &&
                           transaction.preliminaryResult !== "pending" &&
                           transaction.preliminaryResult && (
-                            <div className={`text-xs ${Number(transaction.preliminaryResult) >= 0 ? "text-green-500" : "text-red-500"}`}>
+                            <div
+                              className={`text-xs ${
+                                Number(transaction.preliminaryResult) >= 0
+                                  ? "text-green-500"
+                                  : "text-red-500"
+                              }`}
+                            >
                               {transaction.preliminaryResult} USDT
                             </div>
-                        )}
+                          )}
                       </div>
                     </div>
                   </div>
@@ -444,8 +617,7 @@ export default function TradingPairPage() {
             )}
           </div>
         </div>
-        
-        {/* Додано рендеринг модального вікна з деталями угоди */}
+
         <TradeDetailsModal
           isOpen={!!selectedTrade}
           trade={selectedTrade!}
@@ -494,7 +666,10 @@ export default function TradingPairPage() {
                       />
                       <span className="text-3xl text-gray-400">USDT</span>
                     </div>
-                    <div className="text-sm text-gray-400 mt-2">{getTranslation("available")}: 0 USDT</div>
+                    <div className="text-sm text-gray-400 mt-2">
+                      {getTranslation("available")}: {parseFloat(userBalance).toFixed(2)} USDT
+                      {balanceError && <div className="text-red-500 mt-1">{balanceError}</div>}
+                    </div>
                   </div>
 
                   <div className="flex gap-2 mb-4 overflow-x-auto">
@@ -503,7 +678,9 @@ export default function TradingPairPage() {
                         key={time}
                         onClick={() => setSelectedDuration(time)}
                         className={`px-4 py-2 rounded whitespace-nowrap ${
-                          selectedDuration === time ? "bg-gray-200 text-gray-800" : "bg-gray-100 text-gray-600"
+                          selectedDuration === time
+                            ? "bg-gray-200 text-gray-800"
+                            : "bg-gray-100 text-gray-600"
                         }`}
                       >
                         {time}
@@ -546,6 +723,15 @@ export default function TradingPairPage() {
           message="На данный момент вы не можете открыть сделку"
         />
       </div>
+
+      {showError && (
+        <div className="fixed top-4 right-4 bg-red-500 text-white px-4 py-2 rounded shadow-lg z-50">
+          {balanceError}
+          <button onClick={() => setShowError(false)} className="ml-2 font-bold">
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }
