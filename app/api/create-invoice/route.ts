@@ -135,9 +135,10 @@ export async function POST(req: Request) {
     let invoice;
     if (depositMethod === 'cryptobot') {
       const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
+      // Force using the converted and rounded USDT amount and asset "USDT"
       const invoiceParams = {
-        amount: isFiat ? usdtAmount : numericAmount,
-        asset: isFiat ? 'USDT' : normalizedAsset
+        amount: usdtAmount, // Use the valid, rounded USDT amount
+        asset: 'USDT'
       };
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
