@@ -120,12 +120,16 @@ export async function POST(req: Request) {
       );
     }
 
+    // <-- New code: round amount to two decimals -->
+    const validAmount = parseFloat(numericAmount.toFixed(2));
+    console.log("Valid Amount:", validAmount);
+
     // Нормалізуємо валюту
     const normalizedAsset = asset.toUpperCase();
     console.log("Normalized asset:", normalizedAsset);
 
     // Конвертація в USDT
-    const { usdtAmount, rate } = await convertToUsdt(numericAmount, normalizedAsset);
+    const { usdtAmount, rate } = await convertToUsdt(validAmount, normalizedAsset);
 
     // Створення інвойсу
     let invoice;
