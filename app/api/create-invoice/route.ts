@@ -7,7 +7,6 @@ const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAx5axuKhmWZvQkHNf55SxrCIwb
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7356024080:AAF6qP_fufhM2pB5KzJStJsXEK2Ux4j28wM";
 const client = new CryptoBotAPI(TOKEN);
 
-// Список підтримуваних валют для CryptoBot
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN'];
 const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'BTC', 'ETH', 'USDT', 'TON', 'USDC', 'BNB', 'SOL', 'DOGE', 'ADA', 'TRX',
@@ -15,7 +14,6 @@ const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'OP', 'GRT', 'AAVE', 'NOT'
 ];
 
-// Простий і надійний спосіб відправки повідомлень через Telegram API
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
     console.error("BOT_TOKEN не налаштовано");
@@ -36,9 +34,7 @@ async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard:
     
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
     
@@ -55,7 +51,6 @@ async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard:
   }
 }
 
-// Функція для отримання курсу криптовалюти в USDT
 async function getCryptoPrice(symbol: string): Promise<number> {
   try {
     if (symbol === 'USDT') return 1;
@@ -69,19 +64,17 @@ async function getCryptoPrice(symbol: string): Promise<number> {
   }
 }
 
-// Функція для отримання курсу FIAT до USDT
 async function getFiatToUsdtRate(fiat: string): Promise<number> {
   try {
     const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
     const data = await response.json();
-    return 1 / parseFloat(data.price); // Перевертаємо курс, бо нам потрібен FIAT -> USDT
+    return 1 / parseFloat(data.price);
   } catch (error) {
     console.error(`Error fetching FIAT rate for ${fiat}:`, error);
     throw new Error(`Failed to get FIAT rate for ${fiat}`);
   }
 }
 
-// Функція конвертації в USDT
 async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAmount: number, rate: number }> {
   console.log(`Converting ${amount} ${currency} to USDT`);
   
@@ -103,14 +96,12 @@ async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAm
   }
 }
 
-// Обробник POST-запиту
 export async function POST(req: Request) {
   try {
     console.log("POST /api/create-invoice called");
     const { amount, asset, depositMethod, user_id: payloadUserId } = await req.json();
     console.log("Request body:", { amount, asset, depositMethod, payloadUserId });
 
-    // Перевірка обов'язкових полів
     const numericAmount = parseFloat(amount);
     if (!amount || !asset || !depositMethod || isNaN(numericAmount) || numericAmount <= 0) {
       console.log("Missing or invalid required fields");
@@ -120,22 +111,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // <-- New code: round amount to two decimals -->
-    const validAmount = parseFloat(numericAmount.toFixed(2));
+    const validAmount = Math.round(numericAmount * 100) / 100;
     console.log("Valid Amount:", validAmount);
 
-    // Нормалізуємо валюту
     const normalizedAsset = asset.toUpperCase();
     console.log("Normalized asset:", normalizedAsset);
 
-    // Конвертація в USDT
     const { usdtAmount, rate } = await convertToUsdt(validAmount, normalizedAsset);
 
-    // Створення інвойсу
     let invoice;
     if (depositMethod === 'cryptobot') {
-      // Ensure minimum amount and proper formatting
-      const minAmount = 1; // Minimum 1 USDT
+      const minAmount = 1; // Adjust based on CryptoBot documentation
       if (usdtAmount < minAmount) {
         return NextResponse.json(
           { error: `Minimum amount is ${minAmount} USDT` },
@@ -143,28 +129,34 @@ export async function POST(req: Request) {
         );
       }
 
-      // Format amount as string with exactly 2 decimal places
-      const formattedAmount = Number(usdtAmount).toFixed(2);
-      console.log("Formatted amount for CryptoBot:", formattedAmount);
+      const formattedAmount = Math.round(usdtAmount * 100) / 100; // Keep as number
+      console.log("Invoice params type check:", {
+        amount: formattedAmount,
+        amountType: typeof formattedAmount,
+        rawUsdtAmount: usdtAmount
+      });
 
       const invoiceParams = {
         amount: formattedAmount,
         asset: 'USDT',
-        accepts: ['USDT']  // Explicitly specify accepted currency
+        accepts: ['USDT']
       };
 
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
         invoice = await client.createInvoice(invoiceParams);
         if (!invoice || !invoice.botPayUrl) {
-          throw new Error('Invalid invoice response');
+          throw new Error('Invalid invoice response from CryptoBot');
         }
         console.log("CryptoBot API response:", invoice);
-      } catch (apiError) {
-        console.error("CryptoBot API error:", apiError);
+      } catch (apiError: any) {
+        console.error("CryptoBot API error details:", apiError.response?.data || apiError);
         return NextResponse.json(
-          { error: `Failed to create invoice via CryptoBot: ${(apiError as Error).message}` },
-          { status: 500 }
+          { 
+            error: `Failed to create invoice via CryptoBot: ${apiError.message}`,
+            details: apiError.response?.data || 'No additional details'
+          },
+          { status: 400 } // Changed to 400 since it's a client-side validation issue
         );
       }
     } else {
@@ -175,7 +167,6 @@ export async function POST(req: Request) {
     const invoiceId = parseInt(invoice.invoiceId || invoice.id || Date.now(), 10);
     console.log("Determined invoice ID:", invoiceId);
 
-    // Визначення user_id
     const url = new URL(req.url);
     const utmUserId = url.searchParams.get('user_id');
     const finalUserId = utmUserId || payloadUserId || 'unknown';
@@ -193,7 +184,6 @@ export async function POST(req: Request) {
     const tableName = `deposit_${sanitizedUserId}`;
     console.log("Using table name:", tableName);
 
-    // Створення таблиці (лише id, currency, amount)
     const createTableQuery = `CREATE TABLE IF NOT EXISTS ${tableName} (
       id INTEGER PRIMARY KEY,
       currency TEXT NOT NULL,
@@ -202,13 +192,11 @@ export async function POST(req: Request) {
     console.log("Executing query to create table:", createTableQuery);
     await db.query(createTableQuery);
 
-    // Збереження лише сконвертованої суми в USDT
     const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
       VALUES ($1, $2, $3)`;
     console.log("Executing insert query:", insertQuery, [invoiceId, 'USDT', usdtAmount]);
     await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
 
-    // Таблиця deposits
     const createDepositsTableQuery = `
       CREATE TABLE IF NOT EXISTS deposits (
         id INTEGER PRIMARY KEY,
@@ -219,7 +207,6 @@ export async function POST(req: Request) {
     await db.query(`INSERT INTO deposits (id, status) VALUES ($1, false)`, [invoiceId]);
     console.log("Deposit record inserted into deposits table");
 
-    // Повідомлення користувачу
     if (payloadUserId) {
       try {
         const formattedAmount = new Intl.NumberFormat('ru-RU', {
@@ -244,7 +231,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // Повідомлення працівникам
     let workerNotificationResults = [];
     try {
       const workersQuery = "SELECT user_id FROM workers_info";
@@ -266,7 +252,6 @@ export async function POST(req: Request) {
       console.error("Помилка при отриманні працівників або відправці повідомлень:", workersError);
     }
 
-    // Повернення відповіді
     if (depositMethod === 'cryptobot') {
       return NextResponse.json({
         success: true,
