@@ -68,7 +68,10 @@ async function getFiatToUsdtRate(fiat: string): Promise<number> {
   try {
     const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
     const data = await response.json();
-    return 1 / parseFloat(data.price);
+    if (!data.price) throw new Error('Invalid FIAT price data');
+    const rate = 1 / parseFloat(data.price);
+    console.log(`FIAT to USDT rate for ${fiat}: ${rate}`);
+    return rate;
   } catch (error) {
     console.error(`Error fetching FIAT rate for ${fiat}:`, error);
     throw new Error(`Failed to get FIAT rate for ${fiat}`);
@@ -118,20 +121,21 @@ export async function POST(req: Request) {
     console.log("Normalized asset:", normalizedAsset);
 
     const { usdtAmount, rate } = await convertToUsdt(validAmount, normalizedAsset);
+    console.log(`Converted amount: ${usdtAmount} USDT (rate: ${rate})`);
 
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const minAmount = 10; // Збільшено до 10 USDT як ймовірний мінімальний поріг
+      const minAmount = 150; // Збільшено до 150 USDT як припущення
       if (usdtAmount < minAmount) {
         console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
         return NextResponse.json(
-          { error: `Minimum amount is ${minAmount} USDT` },
+          { error: `Minimum amount is ${minAmount} USDT. Your amount (${usdtAmount} USDT) is too low.` },
           { status: 400 }
         );
       }
 
-      // Передаємо число з округленням до 2 знаків після коми
-      const formattedAmount = Math.round(usdtAmount * 100) / 100;
+      // Передаємо суму як рядок із фіксованою точністю
+      const formattedAmount = usdtAmount.toFixed(2);
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
@@ -139,7 +143,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: formattedAmount, // Залишаємо як число
+        amount: formattedAmount, // Передаємо як рядок
         asset: 'USDT',
         accepts: ['USDT']
       };
