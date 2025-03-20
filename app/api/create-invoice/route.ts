@@ -14,6 +14,9 @@ const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'OP', 'GRT', 'AAVE', 'NOT'
 ];
 
+// Резервний курс для RUB -> USDT (якщо Binance API не працює)
+const FALLBACK_RUB_TO_USDT_RATE = 0.010; // 1 RUB = 0.010 USDT (оновіть за поточним курсом)
+
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
     console.error("BOT_TOKEN не налаштовано");
@@ -66,15 +69,33 @@ async function getCryptoPrice(symbol: string): Promise<number> {
 
 async function getFiatToUsdtRate(fiat: string): Promise<number> {
   try {
-    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
-    const data = await response.json();
-    if (!data.price) throw new Error('Invalid FIAT price data');
+    // Спочатку пробуємо пару USDT/RUB
+    let response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
+    let data = await response.json();
+    console.log(`Binance API response for USDT${fiat}:`, data);
+
+    if (!data.price) {
+      // Якщо USDT/RUB недоступна, пробуємо RUB/USDT (зворотна пара)
+      response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${fiat}USDT`);
+      data = await response.json();
+      console.log(`Binance API response for ${fiat}USDT:`, data);
+
+      if (!data.price) {
+        throw new Error('Invalid FIAT price data');
+      }
+      // Для RUB/USDT курс потрібно інвертувати
+      const rate = parseFloat(data.price);
+      return rate;
+    }
+
+    // Для USDT/RUB інвертуємо курс
     const rate = 1 / parseFloat(data.price);
     console.log(`FIAT to USDT rate for ${fiat}: ${rate}`);
     return rate;
   } catch (error) {
     console.error(`Error fetching FIAT rate for ${fiat}:`, error);
-    throw new Error(`Failed to get FIAT rate for ${fiat}`);
+    console.warn(`Using fallback rate for ${fiat}: ${FALLBACK_RUB_TO_USDT_RATE}`);
+    return FALLBACK_RUB_TO_USDT_RATE; // Використовуємо резервний курс
   }
 }
 
@@ -125,7 +146,7 @@ export async function POST(req: Request) {
 
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const minAmount = 150; // Збільшено до 150 USDT як припущення
+      const minAmount = 150; // Залишаємо 150 USDT як припущення
       if (usdtAmount < minAmount) {
         console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
         return NextResponse.json(
@@ -134,7 +155,6 @@ export async function POST(req: Request) {
         );
       }
 
-      // Передаємо суму як рядок із фіксованою точністю
       const formattedAmount = usdtAmount.toFixed(2);
       console.log("Invoice params type check:", {
         amount: formattedAmount,
@@ -143,7 +163,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: formattedAmount, // Передаємо як рядок
+        amount: formattedAmount,
         asset: 'USDT',
         accepts: ['USDT']
       };
