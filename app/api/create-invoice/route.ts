@@ -121,15 +121,17 @@ export async function POST(req: Request) {
 
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const minAmount = 1; // Adjust based on CryptoBot documentation
+      const minAmount = 10; // Збільшено до 10 USDT як ймовірний мінімальний поріг
       if (usdtAmount < minAmount) {
+        console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
         return NextResponse.json(
           { error: `Minimum amount is ${minAmount} USDT` },
           { status: 400 }
         );
       }
 
-      const formattedAmount = Math.round(usdtAmount * 100) / 100; // Keep as number
+      // Передаємо число з округленням до 2 знаків після коми
+      const formattedAmount = Math.round(usdtAmount * 100) / 100;
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
@@ -137,7 +139,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: formattedAmount,
+        amount: formattedAmount, // Залишаємо як число
         asset: 'USDT',
         accepts: ['USDT']
       };
@@ -156,7 +158,7 @@ export async function POST(req: Request) {
             error: `Failed to create invoice via CryptoBot: ${apiError.message}`,
             details: apiError.response?.data || 'No additional details'
           },
-          { status: 400 } // Changed to 400 since it's a client-side validation issue
+          { status: 400 }
         );
       }
     } else {
