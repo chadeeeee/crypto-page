@@ -146,7 +146,7 @@ export async function POST(req: Request) {
 
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const minAmount = 150; // Залишаємо 150 USDT як припущення
+      const minAmount = 1; // Залишаємо 150 USDT як припущення
       if (usdtAmount < minAmount) {
         console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
         return NextResponse.json(
