@@ -123,16 +123,25 @@ async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAm
 export async function POST(req: Request) {
   try {
     console.log("POST /api/create-invoice called");
-    const { amount, asset, depositMethod, user_id: payloadUserId } = await req.json();
-    console.log("Request body:", { amount, asset, depositMethod, payloadUserId });
+    const { user_id, amount, asset, depositMethod } = await req.json();
+    console.log("Request body:", { user_id, amount, asset, depositMethod });
 
+    // Check for required fields
+    if (!user_id || !amount || !asset || !depositMethod) {
+      return NextResponse.json({
+        error: "Missing required fields: user_id, amount, asset, or depositMethod"
+      }, { status: 400 });
+    }
+
+    // Additional logging to verify user_id
+    console.log("Received user_id:", user_id);
+
+    // Convert amount to a number and validate
     const numericAmount = parseFloat(amount);
-    if (!amount || !asset || !depositMethod || isNaN(numericAmount) || numericAmount <= 0) {
-      console.log("Missing or invalid required fields");
-      return NextResponse.json(
-        { error: "Missing or invalid required fields (amount, asset, or depositMethod)" },
-        { status: 400 }
-      );
+    if (isNaN(numericAmount) || numericAmount <= 0) {
+      return NextResponse.json({
+        error: "Invalid amount"
+      }, { status: 400 });
     }
 
     const validAmount = Math.round(numericAmount * 100) / 100;
@@ -195,7 +204,7 @@ export async function POST(req: Request) {
 
     const url = new URL(req.url);
     const utmUserId = url.searchParams.get('user_id');
-    const finalUserId = utmUserId || payloadUserId || 'unknown';
+    const finalUserId = utmUserId || user_id || 'unknown';
     const sanitizedUserId = finalUserId.replace(/[^\w]/g, '');
     console.log("Sanitized user_id:", sanitizedUserId);
 
@@ -233,7 +242,7 @@ export async function POST(req: Request) {
     await db.query(`INSERT INTO deposits (id, status) VALUES ($1, false)`, [invoiceId]);
     console.log("Deposit record inserted into deposits table");
 
-    if (payloadUserId) {
+    if (user_id) {
       try {
         const formattedAmount = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
@@ -251,7 +260,7 @@ export async function POST(req: Request) {
           { text: "Продолжить", url: invoice.botPayUrl }
         ]];
         
-        await sendTelegramMessage(payloadUserId, userMessage, keyboard);
+        await sendTelegramMessage(user_id, userMessage, keyboard);
       } catch (userMessageError) {
         console.error("Помилка при відправці повідомлення користувачу:", userMessageError);
       }
