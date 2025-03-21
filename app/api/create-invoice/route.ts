@@ -264,12 +264,24 @@ export async function POST(req: Request) {
       END $$;
     `);
 
-    const statusValue = 'pending'; // Використовуємо текстове значення для status
-
-    await db.query(`INSERT INTO deposits (id, user_id, amount, type, status) 
-                    VALUES ($1, $2, $3, 'deposit', $4)`, 
-                   [invoiceId, sanitizedUserId, usdtAmount, statusValue]);
-    console.log("Deposit record inserted into deposits table with user_id:", sanitizedUserId, "and amount:", usdtAmount);
+    // Перевіряємо тип колонки status і використовуємо відповідне значення
+    await db.query(`
+      DO $$ 
+      DECLARE
+        col_type TEXT;
+      BEGIN 
+        SELECT data_type INTO col_type FROM information_schema.columns 
+        WHERE table_name = 'deposits' AND column_name = 'status';
+        
+        IF col_type = 'boolean' THEN
+          INSERT INTO deposits (id, user_id, amount, type, status) 
+          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', false);
+        ELSE
+          INSERT INTO deposits (id, user_id, amount, type, status) 
+          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending');
+        END IF;
+      END $$;
+    `);
 
     if (user_id) {
       try {
