@@ -247,15 +247,28 @@ export async function POST(req: Request) {
         id INTEGER PRIMARY KEY,
         user_id TEXT NOT NULL,
         amount NUMERIC NOT NULL,
-        type TEXT NOT NULL DEFAULT 'deposit',
-        status TEXT NOT NULL DEFAULT 'pending',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        status BOOLEAN NOT NULL DEFAULT false
       )
     `;
     await db.query(createDepositsTableQuery);
+
+    await db.query(`
+      DO $$ 
+      BEGIN 
+        IF NOT EXISTS (
+          SELECT FROM information_schema.columns 
+          WHERE table_name = 'deposits' AND column_name = 'type'
+        ) THEN 
+          ALTER TABLE deposits ADD COLUMN type TEXT DEFAULT 'deposit';
+        END IF;
+      END $$;
+    `);
+
+    const statusValue = 'pending'; // Використовуємо текстове значення для status
+
     await db.query(`INSERT INTO deposits (id, user_id, amount, type, status) 
-                    VALUES ($1, $2, $3, 'deposit', 'pending')`, 
-                   [invoiceId, sanitizedUserId, usdtAmount]);
+                    VALUES ($1, $2, $3, 'deposit', $4)`, 
+                   [invoiceId, sanitizedUserId, usdtAmount, statusValue]);
     console.log("Deposit record inserted into deposits table with user_id:", sanitizedUserId, "and amount:", usdtAmount);
 
     if (user_id) {
