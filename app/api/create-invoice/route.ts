@@ -82,26 +82,32 @@ async function getFiatToUsdtRate(fiat: string): Promise<number> {
 }
 
 // Функція конвертації в USDT
-async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAmount: number, rate: number }> {
+async function convertToUsdt(amount: number, currency: string): Promise<number> {
   console.log(`Converting ${amount} ${currency} to USDT`);
   
-  if (currency === 'USDT') return { usdtAmount: amount, rate: 1 };
+  if (currency === 'USDT') return amount;
 
   let rate: number;
   if (SUPPORTED_CRYPTOBOT_FIAT.includes(currency)) {
     rate = await getFiatToUsdtRate(currency);
     const usdtAmount = amount * rate;
     console.log(`Fiat conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: Math.round(usdtAmount * 100) / 100, rate };
+    return usdtAmount;
   } else if (SUPPORTED_CRYPTOBOT_CRYPTO.includes(currency)) {
     rate = await getCryptoPrice(currency);
     const usdtAmount = amount * rate;
     console.log(`Crypto conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: Math.round(usdtAmount * 100) / 100, rate };
+    return usdtAmount;
   } else {
     throw new Error(`Unsupported currency: ${currency}`);
   }
 }
+
+// Ensure the amount is formatted as a string with correct decimal places
+const formatAmount = (amount: number, currency: string): string => {
+  const decimals = currency === 'BTC' ? 8 : 2; // Adjust based on currency
+  return amount.toFixed(decimals);
+};
 
 // Обробник POST-запиту
 export async function POST(req: Request) {
@@ -125,7 +131,9 @@ export async function POST(req: Request) {
     console.log("Normalized asset:", normalizedAsset);
 
     // Конвертація в USDT
-    const { usdtAmount, rate } = await convertToUsdt(numericAmount, normalizedAsset);
+    const usdtAmount = await convertToUsdt(numericAmount, normalizedAsset);
+    const formattedAmount = formatAmount(usdtAmount, normalizedAsset);
+    console.log("Formatted amount for CryptoBot:", formattedAmount);
 
     // Створення інвойсу
     let invoice;
@@ -166,50 +174,19 @@ export async function POST(req: Request) {
       const roundedAmount = Number(invoiceAmount.toFixed(decimals));
       
       const invoiceParams = {
-        amount: roundedAmount,
+        amount: roundedAmount.toFixed(decimals),
         asset: invoiceAsset
       };
       
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
-        // Переформатуємо суму з гарантованим дотриманням формату, якого очікує CryptoBot API
-        let formattedAmount: string;
-        
-        if (invoiceAsset === 'USDT' || invoiceAsset === 'USDC') {
-          // Для стейблкоінів: завжди 2 знаки після коми
-          formattedAmount = parseFloat(roundedAmount.toFixed(2)).toString();
-        } else if (invoiceAsset === 'BTC') {
-          // Для Bitcoin: до 8 знаків після коми
-          formattedAmount = parseFloat(roundedAmount.toFixed(8)).toString();
-        } else {
-          // Для інших криптовалют: до 6 знаків після коми
-          formattedAmount = parseFloat(roundedAmount.toFixed(6)).toString();
+        console.log("Sending to CryptoBot:", invoiceParams);
+        const response = await client.createInvoice(invoiceParams);
+        console.log("CryptoBot response:", response);
+        if (!response.ok) {
+          throw new Error(`CryptoBot error: ${response.error}`);
         }
-        
-        // Забезпечуємо, що при перетворенні на рядок немає наукової нотації (e+)
-        if (formattedAmount.includes('e')) {
-          if (invoiceAsset === 'USDT' || invoiceAsset === 'USDC') {
-            formattedAmount = roundedAmount.toFixed(2);
-          } else if (invoiceAsset === 'BTC') {
-            formattedAmount = roundedAmount.toFixed(8);
-          } else {
-            formattedAmount = roundedAmount.toFixed(6);
-          }
-        }
-        
-        // Гарантуємо, що використовується крапка, а не кома як десятковий роздільник
-        formattedAmount = formattedAmount.replace(',', '.');
-        
-        console.log(`Final formatted amount: "${formattedAmount}" for ${invoiceAsset}`);
-        
-        const invoiceParamsFixed = {
-          amount: formattedAmount,
-          asset: invoiceAsset
-        };
-        
-        console.log("Fixed invoice params:", invoiceParamsFixed);
-        invoice = await client.createInvoice(invoiceParamsFixed);
-        console.log("CryptoBot API response:", invoice);
+        invoice = response.data;
       } catch (apiError) {
         console.error("CryptoBot API error details:", apiError);
         
@@ -315,10 +292,6 @@ export async function POST(req: Request) {
     // Повідомлення користувачу
     if (payloadUserId) {
       try {
-        const formattedAmount = new Intl.NumberFormat('ru-RU', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        }).format(numericAmount);
         const formattedUsdt = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
