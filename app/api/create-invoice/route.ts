@@ -126,6 +126,16 @@ export async function POST(req: Request) {
     const { user_id, amount, asset, depositMethod } = await req.json();
     console.log("Request body:", { user_id, amount, asset, depositMethod });
 
+    // Log the received user_id to debug
+    console.log("Received user_id:", user_id);
+
+    if (!user_id) {
+      console.error("user_id is missing or null");
+      return NextResponse.json({
+        error: "user_id is required and cannot be null"
+      }, { status: 400 });
+    }
+
     // Check for required fields
     if (!user_id || !amount || !asset || !depositMethod) {
       return NextResponse.json({
