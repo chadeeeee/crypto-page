@@ -131,10 +131,45 @@ export async function POST(req: Request) {
     let invoice;
     if (depositMethod === 'cryptobot') {
       const isFiat = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset);
-      const invoiceParams = {
-        amount: isFiat ? usdtAmount : numericAmount,
-        asset: isFiat ? 'USDT' : normalizedAsset
+      
+      // Перевіряємо мінімальні суми для різних валют
+      const minAmounts: Record<string, number> = {
+        'USDT': 1,
+        'BTC': 0.00001,
+        'ETH': 0.0001,
+        'TON': 0.1,
+        // Додайте інші валюти за потреби
       };
+      
+      let invoiceAmount: number;
+      let invoiceAsset: string;
+      
+      if (isFiat) {
+        invoiceAmount = usdtAmount;
+        invoiceAsset = 'USDT';
+      } else {
+        invoiceAmount = numericAmount;
+        invoiceAsset = normalizedAsset;
+      }
+      
+      // Перевірка мінімальної суми
+      const minAmount = minAmounts[invoiceAsset] || 1;
+      if (invoiceAmount < minAmount) {
+        return NextResponse.json(
+          { error: `Amount too small. Minimum for ${invoiceAsset} is ${minAmount}` },
+          { status: 400 }
+        );
+      }
+      
+      // Округлення до відповідної кількості десяткових знаків
+      const decimals = invoiceAsset === 'USDT' || invoiceAsset === 'USDC' ? 2 : 8;
+      const roundedAmount = Number(invoiceAmount.toFixed(decimals));
+      
+      const invoiceParams = {
+        amount: roundedAmount,
+        asset: invoiceAsset
+      };
+      
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
         invoice = await client.createInvoice(invoiceParams);
