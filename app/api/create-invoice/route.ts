@@ -172,25 +172,40 @@ export async function POST(req: Request) {
       
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
-        // Явно перетворюємо числові параметри на рядки для уникнення проблем форматування
+        // Переформатуємо суму з гарантованим дотриманням формату, якого очікує CryptoBot API
+        let formattedAmount: string;
+        
+        if (invoiceAsset === 'USDT' || invoiceAsset === 'USDC') {
+          // Для стейблкоінів: завжди 2 знаки після коми
+          formattedAmount = parseFloat(roundedAmount.toFixed(2)).toString();
+        } else if (invoiceAsset === 'BTC') {
+          // Для Bitcoin: до 8 знаків після коми
+          formattedAmount = parseFloat(roundedAmount.toFixed(8)).toString();
+        } else {
+          // Для інших криптовалют: до 6 знаків після коми
+          formattedAmount = parseFloat(roundedAmount.toFixed(6)).toString();
+        }
+        
+        // Забезпечуємо, що при перетворенні на рядок немає наукової нотації (e+)
+        if (formattedAmount.includes('e')) {
+          if (invoiceAsset === 'USDT' || invoiceAsset === 'USDC') {
+            formattedAmount = roundedAmount.toFixed(2);
+          } else if (invoiceAsset === 'BTC') {
+            formattedAmount = roundedAmount.toFixed(8);
+          } else {
+            formattedAmount = roundedAmount.toFixed(6);
+          }
+        }
+        
+        // Гарантуємо, що використовується крапка, а не кома як десятковий роздільник
+        formattedAmount = formattedAmount.replace(',', '.');
+        
+        console.log(`Final formatted amount: "${formattedAmount}" for ${invoiceAsset}`);
+        
         const invoiceParamsFixed = {
-          amount: String(roundedAmount),  // Явно перетворюємо на рядок
+          amount: formattedAmount,
           asset: invoiceAsset
         };
-        
-        // Додаємо додаткові перевірки для USDT
-        if (invoiceAsset === 'USDT') {
-          // Перевіряємо, що сума USDT не більша за максимальний ліміт
-          if (roundedAmount > 1000) {
-            return NextResponse.json(
-              { error: `Amount too large. Maximum for USDT is 1000` },
-              { status: 400 }
-            );
-          }
-          
-          // Для USDT точно забезпечуємо 2 десяткових знаки без наукової нотації
-          invoiceParamsFixed.amount = roundedAmount.toFixed(2);
-        }
         
         console.log("Fixed invoice params:", invoiceParamsFixed);
         invoice = await client.createInvoice(invoiceParamsFixed);
