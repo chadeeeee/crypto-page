@@ -5,7 +5,7 @@ export async function POST(request: Request) {
     try {
         const { user_id, amount, type } = await request.json();
 
-        console.log("========= BALANCE UPDATE =========");
+        console.log("========= BALANCE UPDATE router update balance=========");
         console.log("User ID:", user_id);
         console.log("Update amount:", amount);
         console.log("Operation type:", type);

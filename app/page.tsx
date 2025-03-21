@@ -13,6 +13,7 @@ import { WithdrawModal } from "@/components/withdraw-modal";
 import { WarningDialog } from "@/components/warning-dialog";
 import type { CryptoId } from "@/app/types/app";
 import type React from "react";
+import { TradeDetailsModal } from "@/components/trade-details-modal";
 
 interface TelegramWebApp {
   ready: () => void;
@@ -183,6 +184,28 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   });
 
   const [totalBalance, setTotalBalance] = useState("0.00");
+
+  // Add these new state variables
+  const [isTradeDetailsModalOpen, setIsTradeDetailsModalOpen] = useState(false);
+  const [selectedTrade, setSelectedTrade] = useState<{
+    id: string;
+    type: "buy" | "sell";
+    amount: string;
+    timestamp: number;
+    expiryTime: number;
+    openPrice: number;
+    preliminaryResult?: "win" | "loss" | "pending";
+    status: "active" | "completed";
+    currentPrice?: number;
+  }>({
+    id: "",
+    type: "buy",
+    amount: "0",
+    timestamp: Date.now(),
+    expiryTime: Date.now() + 60 * 1000, // 1 minute expiry by default
+    openPrice: 0,
+    status: "active"
+  });
 
   // Remove interval and make a single fetch
   useEffect(() => {
@@ -524,6 +547,43 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     fetchBalance();
   }, [userId]); // Re-fetch when userId changes
 
+  // Функція для оновлення балансу
+  const fetchBalance = async () => {
+    try {
+      const userId = localStorage.getItem('user_id');
+      if (!userId) return;
+      
+      const response = await fetch(`/api/balance?user_id=${userId}`);
+      if (!response.ok) throw new Error('Failed to fetch balance');
+      
+      const data = await response.json();
+      
+      if (data.balance !== undefined) {
+        // Оновлюємо стан балансу
+        setTotalBalance(data.balance);
+        
+        // Оновлюємо відображення в DOM
+        const balanceElements = document.querySelectorAll('.user-balance-display');
+        balanceElements.forEach(el => {
+          el.textContent = `${parseFloat(data.balance).toFixed(2)} USDT`;
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching balance:', error);
+    }
+  };
+
+  // Додаємо функцію для виклику оновлення балансу
+  const handleBalanceUpdate = () => {
+    fetchBalance();
+  };
+
+  // Function to open trade details modal with a specific trade
+  const handleOpenTradeDetails = (trade: typeof selectedTrade) => {
+    setSelectedTrade(trade);
+    setIsTradeDetailsModalOpen(true);
+  };
+
   if (isBanned()) {
     return <div></div>;
   }
@@ -736,6 +796,13 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           }}
           title={warningDialog.title}
           message={warningDialog.message}
+        />
+
+        <TradeDetailsModal 
+          isOpen={isTradeDetailsModalOpen}
+          onClose={() => setIsTradeDetailsModalOpen(false)}
+          trade={selectedTrade}
+          onBalanceUpdate={handleBalanceUpdate}
         />
       </div>
     </main>

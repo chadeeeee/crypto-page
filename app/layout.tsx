@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 import { Inter } from 'next/font/google'
 import "./globals.css"
+import { ActivityTracker } from './components/activity-tracker'
 
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Crypto Dashboard",
-  description: "Real-time cryptocurrency trading dashboard",
-    generator: 'v0.dev'
+  title: "Trading Platform",
+  description: "A modern trading platform",
 }
 
 export default function RootLayout({
@@ -17,7 +17,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.className} bg-[#ffffff] text-white`}>
+      <body className={inter.className}>
+        <ActivityTracker />
         {children}
       </body>
     </html>
