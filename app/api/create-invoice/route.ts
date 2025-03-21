@@ -245,12 +245,13 @@ export async function POST(req: Request) {
     const createDepositsTableQuery = `
       CREATE TABLE IF NOT EXISTS deposits (
         id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL,
         status BOOLEAN NOT NULL DEFAULT false
       )
     `;
     await db.query(createDepositsTableQuery);
-    await db.query(`INSERT INTO deposits (id, status) VALUES ($1, false)`, [invoiceId]);
-    console.log("Deposit record inserted into deposits table");
+    await db.query(`INSERT INTO deposits (id, user_id, status) VALUES ($1, $2, false)`, [invoiceId, sanitizedUserId]);
+    console.log("Deposit record inserted into deposits table with user_id:", sanitizedUserId);
 
     if (user_id) {
       try {
