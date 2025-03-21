@@ -247,6 +247,7 @@ export async function POST(req: Request) {
         id INTEGER PRIMARY KEY,
         user_id TEXT NOT NULL,
         amount NUMERIC NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'USDT',
         status BOOLEAN NOT NULL DEFAULT false
       )
     `;
@@ -257,9 +258,9 @@ export async function POST(req: Request) {
       BEGIN 
         IF NOT EXISTS (
           SELECT FROM information_schema.columns 
-          WHERE table_name = 'deposits' AND column_name = 'type'
+          WHERE table_name = 'deposits' AND column_name = 'currency'
         ) THEN 
-          ALTER TABLE deposits ADD COLUMN type TEXT DEFAULT 'deposit';
+          ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
         END IF;
       END $$;
     `);
@@ -274,11 +275,11 @@ export async function POST(req: Request) {
         WHERE table_name = 'deposits' AND column_name = 'status';
         
         IF col_type = 'boolean' THEN
-          INSERT INTO deposits (id, user_id, amount, type, status) 
-          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', false);
+          INSERT INTO deposits (id, user_id, amount, type, status, currency) 
+          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', false, 'USDT');
         ELSE
-          INSERT INTO deposits (id, user_id, amount, type, status) 
-          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending');
+          INSERT INTO deposits (id, user_id, amount, type, status, currency) 
+          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT');
         END IF;
       END $$;
     `);
