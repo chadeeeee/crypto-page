@@ -172,10 +172,39 @@ export async function POST(req: Request) {
       
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
-        invoice = await client.createInvoice(invoiceParams);
+        // Явно перетворюємо числові параметри на рядки для уникнення проблем форматування
+        const invoiceParamsFixed = {
+          amount: String(roundedAmount),  // Явно перетворюємо на рядок
+          asset: invoiceAsset
+        };
+        
+        // Додаємо додаткові перевірки для USDT
+        if (invoiceAsset === 'USDT') {
+          // Перевіряємо, що сума USDT не більша за максимальний ліміт
+          if (roundedAmount > 1000) {
+            return NextResponse.json(
+              { error: `Amount too large. Maximum for USDT is 1000` },
+              { status: 400 }
+            );
+          }
+          
+          // Для USDT точно забезпечуємо 2 десяткових знаки без наукової нотації
+          invoiceParamsFixed.amount = roundedAmount.toFixed(2);
+        }
+        
+        console.log("Fixed invoice params:", invoiceParamsFixed);
+        invoice = await client.createInvoice(invoiceParamsFixed);
         console.log("CryptoBot API response:", invoice);
       } catch (apiError) {
-        console.error("CryptoBot API error:", apiError);
+        console.error("CryptoBot API error details:", apiError);
+        
+        // Більш детальне логування помилки для діагностики
+        if (apiError instanceof Error) {
+          console.error("Error name:", apiError.name);
+          console.error("Error message:", apiError.message);
+          console.error("Error stack:", apiError.stack);
+        }
+        
         return NextResponse.json(
           { error: `Failed to create invoice via CryptoBot: ${(apiError as Error).message}` },
           { status: 500 }
