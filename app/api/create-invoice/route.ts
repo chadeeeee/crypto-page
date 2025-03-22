@@ -108,13 +108,13 @@ async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAm
   if (SUPPORTED_CRYPTOBOT_FIAT.includes(currency)) {
     rate = await getFiatToUsdtRate(currency);
     const usdtAmount = amount * rate;
-    console.log(`Fiat conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: usdtAmount, rate };
+    console.log(`Fiat conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT (exact)`);
+    return { usdtAmount, rate };
   } else if (SUPPORTED_CRYPTOBOT_CRYPTO.includes(currency)) {
     rate = await getCryptoPrice(currency);
     const usdtAmount = amount * rate;
-    console.log(`Crypto conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: usdtAmount, rate };
+    console.log(`Crypto conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT (exact)`);
+    return { usdtAmount, rate };
   } else {
     throw new Error(`Unsupported currency: ${currency}`);
   }
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const formattedAmount = usdtAmount.toFixed(2);
+      const formattedAmount = usdtAmount.toString();
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
@@ -182,7 +182,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: formattedAmount,
+        amount: usdtAmount,
         asset: 'USDT',
         accepts: ['USDT']
       };
@@ -304,7 +304,7 @@ export async function POST(req: Request) {
       `);
 
       // Додати запис у таблицю deposits
-      console.log("Inserting deposit record with amount:", usdtAmount);
+      console.log("Inserting deposit record with exact amount:", usdtAmount);
       await db.query(`
         INSERT INTO deposits (user_id, amount, type, status, currency) 
         VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT')
@@ -324,11 +324,11 @@ export async function POST(req: Request) {
       try {
         const formattedAmount = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
-          maximumFractionDigits: 2
+          maximumFractionDigits: 8
         }).format(numericAmount);
         const formattedUsdt = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
-          maximumFractionDigits: 2
+          maximumFractionDigits: 8
         }).format(usdtAmount);
         
         const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
