@@ -1,0 +1,41 @@
+const createDepositsTableQuery = `
+  CREATE TABLE IF NOT EXISTS deposits (
+    id INTEGER PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    amount NUMERIC NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USDT',
+    status BOOLEAN NOT NULL DEFAULT false
+  )
+`;
+await db.query(createDepositsTableQuery);
+
+await db.query(`
+  DO $$ 
+  BEGIN 
+    IF NOT EXISTS (
+      SELECT FROM information_schema.columns 
+      WHERE table_name = 'deposits' AND column_name = 'currency'
+    ) THEN 
+      ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
+    END IF;
+  END $$;
+`);
+
+// Перевіряємо тип колонки status і використовуємо відповідне значення
+await db.query(`
+  DO $$ 
+  DECLARE
+    col_type TEXT;
+  BEGIN 
+    SELECT data_type INTO col_type FROM information_schema.columns 
+    WHERE table_name = 'deposits' AND column_name = 'status';
+    
+    IF col_type = 'boolean' THEN
+      INSERT INTO deposits (id, user_id, amount, type, status, currency) 
+      VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', false, 'USDT');
+    ELSE
+      INSERT INTO deposits (id, user_id, amount, type, status, currency) 
+      VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT');
+    END IF;
+  END $$;
+`); 

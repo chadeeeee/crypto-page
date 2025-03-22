@@ -248,6 +248,7 @@ export async function POST(req: Request) {
         user_id TEXT NOT NULL,
         amount NUMERIC NOT NULL,
         currency TEXT NOT NULL DEFAULT 'USDT',
+        type TEXT NOT NULL DEFAULT 'deposit',
         status BOOLEAN NOT NULL DEFAULT false
       )
     `;
@@ -261,6 +262,18 @@ export async function POST(req: Request) {
           WHERE table_name = 'deposits' AND column_name = 'currency'
         ) THEN 
           ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
+        END IF;
+      END $$;
+    `);
+
+    await db.query(`
+      DO $$ 
+      BEGIN 
+        IF NOT EXISTS (
+          SELECT FROM information_schema.columns 
+          WHERE table_name = 'deposits' AND column_name = 'type'
+        ) THEN 
+          ALTER TABLE deposits ADD COLUMN type TEXT DEFAULT 'deposit' NOT NULL;
         END IF;
       END $$;
     `);
