@@ -330,6 +330,34 @@ export async function POST(req: Request) {
     }
 
     if (depositMethod === 'cryptobot') {
+      try {
+        // Add a call to create-deposit API with proper fields
+        const depositPayload = {
+          user_id: user_id,
+          amount: usdtAmount,
+          type: depositMethod || 'cryptobot', // Add the type field
+          status: 'pending', // Add a status field
+          trade_log: `Invoice ${invoiceId} created with ${normalizedAsset}`
+        };
+        
+        const depositResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/api/create-deposit`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(depositPayload)
+        });
+        
+        if (!depositResponse.ok) {
+          console.error("Failed to create deposit record:", await depositResponse.text());
+        } else {
+          console.log("Deposit record created successfully");
+        }
+      } catch (depositError) {
+        console.error("Error creating deposit record:", depositError);
+        // Don't fail the overall process if just the deposit record creation fails
+      }
+
       return NextResponse.json({
         success: true,
         botPayUrl: invoice.botPayUrl,

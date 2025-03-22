@@ -46,7 +46,7 @@ export async function POST(request: Request) {
             }, { status: 400 });
         }
 
-        const tableName = pgp.as.name(`sdelki_${finalUserId}`);
+        const tableName = `deposit_${finalUserId}`;
 
         // Create table if it doesn't exist
         await db.none(
