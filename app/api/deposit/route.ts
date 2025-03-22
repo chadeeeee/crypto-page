@@ -37,7 +37,7 @@ export async function POST(request: Request) {
         }
 
         // Clean and convert amount_usdt to a number
-        const cleanAmount = Number(amount_usdt);
+        const cleanAmount = parseFloat(amount_usdt.toString());
         console.log("[DEPOSIT API] Cleaned amount:", cleanAmount);
         if (isNaN(cleanAmount) || cleanAmount <= 0) {
             console.error("[DEPOSIT API] Invalid amount value:", amount_usdt);

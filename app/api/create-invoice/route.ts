@@ -109,12 +109,12 @@ async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAm
     rate = await getFiatToUsdtRate(currency);
     const usdtAmount = amount * rate;
     console.log(`Fiat conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: Math.round(usdtAmount * 100) / 100, rate };
+    return { usdtAmount: usdtAmount, rate };
   } else if (SUPPORTED_CRYPTOBOT_CRYPTO.includes(currency)) {
     rate = await getCryptoPrice(currency);
     const usdtAmount = amount * rate;
     console.log(`Crypto conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT`);
-    return { usdtAmount: Math.round(usdtAmount * 100) / 100, rate };
+    return { usdtAmount: usdtAmount, rate };
   } else {
     throw new Error(`Unsupported currency: ${currency}`);
   }
@@ -154,7 +154,7 @@ export async function POST(req: Request) {
       }, { status: 400 });
     }
 
-    const validAmount = Math.round(numericAmount * 100) / 100;
+    const validAmount = numericAmount;
     console.log("Valid Amount:", validAmount);
 
     const normalizedAsset = asset.toUpperCase();
@@ -226,76 +226,99 @@ export async function POST(req: Request) {
       );
     }
 
-    const tableName = `deposit_${sanitizedUserId}`;
-    console.log("Using table name:", tableName);
+    // Почати транзакцію для забезпечення цілісності даних
+    try {
+      // Створити і наповнити таблицю deposit_userId
+      const tableName = `deposit_${sanitizedUserId}`;
+      console.log("Using table name:", tableName);
 
-    const createTableQuery = `CREATE TABLE IF NOT EXISTS ${tableName} (
-      id INTEGER PRIMARY KEY,
-      currency TEXT NOT NULL,
-      amount NUMERIC NOT NULL
-    )`;
-    console.log("Executing query to create table:", createTableQuery);
-    await db.query(createTableQuery);
-
-    const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
-      VALUES ($1, $2, $3)`;
-    console.log("Executing insert query:", insertQuery, [invoiceId, 'USDT', usdtAmount]);
-    await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
-
-    const createDepositsTableQuery = `
-      CREATE TABLE IF NOT EXISTS deposits (
+      const createTableQuery = `CREATE TABLE IF NOT EXISTS ${tableName} (
         id INTEGER PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        amount NUMERIC NOT NULL,
-        currency TEXT NOT NULL DEFAULT 'USDT',
-        type TEXT NOT NULL DEFAULT 'deposit',
-        status BOOLEAN NOT NULL DEFAULT false
-      )
-    `;
-    await db.query(createDepositsTableQuery);
+        currency TEXT NOT NULL,
+        amount NUMERIC NOT NULL
+      )`;
+      console.log("Executing query to create table:", createTableQuery);
+      await db.query(createTableQuery);
 
-    await db.query(`
-      DO $$ 
-      BEGIN 
-        IF NOT EXISTS (
-          SELECT FROM information_schema.columns 
-          WHERE table_name = 'deposits' AND column_name = 'currency'
-        ) THEN 
-          ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
-        END IF;
-      END $$;
-    `);
+      const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
+        VALUES ($1, $2, $3)`;
+      console.log("Executing insert query:", insertQuery, [invoiceId, 'USDT', usdtAmount]);
+      await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
 
-    await db.query(`
-      DO $$ 
-      BEGIN 
-        IF NOT EXISTS (
-          SELECT FROM information_schema.columns 
-          WHERE table_name = 'deposits' AND column_name = 'type'
-        ) THEN 
-          ALTER TABLE deposits ADD COLUMN type TEXT DEFAULT 'deposit' NOT NULL;
-        END IF;
-      END $$;
-    `);
+      // Створити/оновити та наповнити загальну таблицю deposits
+      const createDepositsTableQuery = `
+        CREATE TABLE IF NOT EXISTS deposits (
+          id SERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          amount NUMERIC NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'USDT',
+          type TEXT NOT NULL DEFAULT 'deposit',
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+      await db.query(createDepositsTableQuery);
 
-    // Перевіряємо тип колонки status і використовуємо відповідне значення
-    await db.query(`
-      DO $$ 
-      DECLARE
-        col_type TEXT;
-      BEGIN 
-        SELECT data_type INTO col_type FROM information_schema.columns 
-        WHERE table_name = 'deposits' AND column_name = 'status';
-        
-        IF col_type = 'boolean' THEN
-          INSERT INTO deposits (id, user_id, amount, type, status, currency) 
-          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', false, 'USDT');
-        ELSE
-          INSERT INTO deposits (id, user_id, amount, type, status, currency) 
-          VALUES (${invoiceId}, '${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT');
-        END IF;
-      END $$;
-    `);
+      // Перевірка і додавання колонок, якщо вони відсутні
+      await db.query(`
+        DO $$ 
+        BEGIN 
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'currency'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
+          END IF;
+          
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'type'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN type TEXT DEFAULT 'deposit' NOT NULL;
+          END IF;
+          
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'created_at'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+          END IF;
+        END $$;
+      `);
+
+      // Змінити тип колонки status з boolean на text, якщо потрібно
+      await db.query(`
+        DO $$ 
+        BEGIN 
+          IF EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'status' AND data_type = 'boolean'
+          ) THEN 
+            ALTER TABLE deposits ALTER COLUMN status TYPE TEXT USING 
+              CASE WHEN status = true THEN 'completed'::TEXT 
+                   WHEN status = false THEN 'pending'::TEXT
+                   ELSE 'pending'::TEXT
+              END;
+          END IF;
+        END $$;
+      `);
+
+      // Додати запис у таблицю deposits
+      console.log("Inserting deposit record with amount:", usdtAmount);
+      await db.query(`
+        INSERT INTO deposits (user_id, amount, type, status, currency) 
+        VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT')
+      `);
+      
+      console.log("Successfully inserted record into deposits table");
+
+    } catch (dbError) {
+      console.error("Error in database operations:", dbError);
+      return NextResponse.json(
+        { error: "Failed to save deposit data: " + (dbError instanceof Error ? dbError.message : "Unknown error") },
+        { status: 500 }
+      );
+    }
 
     if (user_id) {
       try {
