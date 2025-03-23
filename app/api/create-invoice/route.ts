@@ -18,6 +18,34 @@ const SUPPORTED_CRYPTOBOT_CRYPTO = [
 const FALLBACK_RUB_TO_USDT_RATE = 0.010; // 1 RUB = 0.010 USDT
 const FALLBACK_USD_TO_USDT_RATE = 1; // 1 USD ≈ 1 USDT (оновіть за поточним курсом)
 
+// Додаємо резервні ціни для популярних криптовалют
+const FALLBACK_CRYPTO_PRICES = {
+  'BTC': 62000,
+  'ETH': 3000,
+  'USDT': 1,
+  'TON': 5.5,
+  'USDC': 1,
+  'BNB': 550,
+  'SOL': 150,
+  'DOGE': 0.14,
+  'ADA': 0.45,
+  'TRX': 0.12,
+  'DOT': 6.6,
+  'LINK': 15.8,
+  'LTC': 82,
+  'UNI': 10,
+  'ETC': 24,
+  'APT': 8.5,
+  'FIL': 5.5,
+  'RENDER': 7.75,
+  'ATOM': 9.1,
+  'SUI': 1.43,
+  'OP': 2.8,
+  'GRT': 0.25,
+  'AAVE': 93,
+  'NOT': 1
+};
+
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
     console.error("BOT_TOKEN не налаштовано");
@@ -58,12 +86,35 @@ async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard:
 async function getCryptoPrice(symbol: string): Promise<number> {
   try {
     if (symbol === 'USDT') return 1;
-    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}USDT`);
-    const data = await response.json();
-    if (!data.price) throw new Error('Invalid price data');
-    return parseFloat(data.price);
+    
+    // Спробуймо отримати ціну з API Binance
+    try {
+      const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}USDT`);
+      const data = await response.json();
+      
+      // Перевіряємо, чи є властивість price і чи вона є числом
+      if (data && data.price && !isNaN(parseFloat(data.price))) {
+        console.log(`Отримано ціну ${symbol} з Binance API: ${data.price}`);
+        return parseFloat(data.price);
+      }
+      
+      console.warn(`Binance API повернув неправильні дані для ${symbol}: `, data);
+      // Переходимо до резервної ціни, якщо відповідь неправильна
+    } catch (apiError) {
+      console.error(`Помилка при запиті до Binance API для ${symbol}:`, apiError);
+      // Переходимо до резервної ціни при будь-якій помилці API
+    }
+    
+    // Використовуємо резервну ціну, якщо API виклик не вдався
+    if (FALLBACK_CRYPTO_PRICES[symbol]) {
+      console.warn(`Використовую резервну ціну для ${symbol}: ${FALLBACK_CRYPTO_PRICES[symbol]}`);
+      return FALLBACK_CRYPTO_PRICES[symbol];
+    }
+    
+    // Якщо немає резервної ціни для цієї криптовалюти
+    throw new Error(`Не вдалося отримати ціну для ${symbol} і немає резервної ціни`);
   } catch (error) {
-    console.error(`Error fetching price for ${symbol}:`, error);
+    console.error(`Помилка отримання ціни для ${symbol}:`, error);
     throw new Error(`Failed to get price for ${symbol}`);
   }
 }
