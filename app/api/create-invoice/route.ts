@@ -337,7 +337,7 @@ export async function POST(req: Request) {
           maximumFractionDigits: 2
         }).format(actualAmount);
         
-        const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+        const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения ROUTE TS`;
         
         const keyboard = [[
           { text: "🔍 Проверить", callback_data: "cancel" },
