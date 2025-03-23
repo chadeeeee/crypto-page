@@ -321,13 +321,17 @@ export async function POST(req: Request) {
           maximumFractionDigits: 2
         }).format(numericAmount);
         
+        // Використовуємо значення з інвойсу CryptoBot
         const actualAmount = invoice.amount || usdtAmount;
-        console.log("Actual amount for message:", actualAmount);
-        const formattedUsdt = actualAmount.toString();
-        console.log("Formatted USDT for message:", formattedUsdt);
         
-        const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения ROUTE TS`;
-        console.log("User message:", userMessage);
+        // Правильно форматуємо суму для повідомлення
+        const formattedUsdt = new Intl.NumberFormat('ru-RU', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }).format(actualAmount);
+        
+        // Прибираємо "ROUTE TS" з тексту повідомлення
+        const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         
         const keyboard = [[
           { text: "🔍 Проверить", callback_data: "cancel" },
