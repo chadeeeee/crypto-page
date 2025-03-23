@@ -153,7 +153,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
               <div className="flex items-center gap-3">
                 <div
                   className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    from.icon ? 'bg-white-500' : 'bg-emerald-500'
+                    from.icon ? 'bg-white' : 'bg'
                   }`}
                 >
                   {from.icon && (from.icon.startsWith('/') || from.icon.startsWith('http')) ? (
@@ -165,7 +165,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
                       className="object-contain"
                     />
                   ) : (
-                    <span className="font-semibold text-xl text-black">{from.symbol || '₽'}</span>
+                    <span className="font-semibold text-xl text-black bg-white">{from.symbol || '₽'}</span>
                   )}
                 </div>
                 <div>
@@ -195,7 +195,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
               <div className="flex items-center gap-3">
                 <div
                   className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    to.icon ? 'bg-white' : 'bg-emerald-500'
+                    to.icon ? 'bg-white' : 'bg-white'
                   }`}
                 >
                   {to.icon && (to.icon.startsWith('/') || to.icon.startsWith('http')) ? (
@@ -207,7 +207,7 @@ export function ExchangeModal({ isOpen, onClose, fromCurrency, toCurrency, userI
                       className="object-contain"
                     />
                   ) : (
-                    <span className="font-semibold text-xl text-black">{to.symbol || 'BTC'}</span>
+                    <span className="font-semibold text-xl text-black bg-white">{to.symbol || '₿'}</span>
                   )}
                 </div>
                 <div>

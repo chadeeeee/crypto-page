@@ -589,8 +589,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }
 
   return (
-    <main className="pb-20">
-      <div className="pt-1">
+    <main className="pb-20 bg-white">
+      <div className="pt-1 bg-white">
         <div className="fixed top-4 right-4 z-10">
           <LanguageSwitcher
             language={language}
@@ -700,7 +700,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
                   <div key={currency.id} className="flex items-center justify-between p-3 rounded bg-ededed">
                     <div className="flex items-center gap-3">
                       <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${currency.bgColor}`}
+                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm text-white ${currency.bgColor}`}
                       >
                         {currency.icon}
                       </div>
