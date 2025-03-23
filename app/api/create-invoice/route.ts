@@ -316,22 +316,30 @@ export async function POST(req: Request) {
 
     if (user_id) {
       try {
-        const formattedAmount = new Intl.NumberFormat('ru-RU', {
+        // Форматуємо початкову суму
+        const formattedOriginal = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
         }).format(numericAmount);
         
-        // Використовуємо значення з інвойсу CryptoBot
+        // Отримуємо суму з CryptoBot
         const actualAmount = invoice.amount || usdtAmount;
         
-        // Правильно форматуємо суму для повідомлення
-        const formattedUsdt = new Intl.NumberFormat('ru-RU', {
+        // Форматуємо фактичну суму
+        const formattedActual = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
         }).format(actualAmount);
         
-        // Прибираємо "ROUTE TS" з тексту повідомлення
-        const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+        // Перевіряємо, чи суми відрізняються
+        let userMessage;
+        if (Math.abs(numericAmount - actualAmount) > 0.01 && normalizedAsset === 'USDT') {
+          // Якщо суми відрізняються, показуємо обидві
+          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} USDT</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
+        } else {
+          // Якщо суми однакові або це була конвертація з іншої валюти
+          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+        }
         
         const keyboard = [[
           { text: "🔍 Проверить", callback_data: "cancel" },
