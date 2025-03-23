@@ -332,10 +332,8 @@ export async function POST(req: Request) {
         // Використовуємо суму з відповіді CryptoBot для повідомлення
         const actualAmount = invoice.amount || usdtAmount;
         
-        const formattedUsdt = new Intl.NumberFormat('ru-RU', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        }).format(actualAmount);
+        // Не форматуємо, просто беремо точне значення
+        const formattedUsdt = actualAmount.toString();
         
         const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения ROUTE TS`;
         
