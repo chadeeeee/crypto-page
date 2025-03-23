@@ -331,19 +331,23 @@ export async function POST(req: Request) {
           maximumFractionDigits: 2
         }).format(actualAmount);
         
-        // Перевіряємо, чи суми відрізняються
+        // Перевіряємо, чи суми відрізняються - спрощена надійна умова
         let userMessage;
-        if (invoice.amount !== usdtAmount) {
+        // Перевіряємо чи сума відрізняється з погрішністю в 1 USDT (для уникнення проблем з точністю чисел з плаваючою точкою)
+        if (Math.abs(numericAmount - actualAmount) >= 1) {
+          // Якщо суми відрізняються, показуємо обидві
           userMessage = `Вы запросили пополнение на <code>${formattedOriginal} USDT</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
         } else {
+          // Якщо суми однакові або це була конвертація з іншої валюти
           userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
         
+        // Додаємо логування для перевірки, що умова працює правильно
         console.log({
           numericAmount,
-          actualAmount: invoice.amount,
+          actualAmount,
           difference: Math.abs(numericAmount - actualAmount),
-          condition: Math.abs(numericAmount - actualAmount) > 0.01,
+          showingBothAmounts: Math.abs(numericAmount - actualAmount) >= 1,
           message: userMessage
         });
         
