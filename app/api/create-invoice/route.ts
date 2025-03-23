@@ -328,10 +328,14 @@ export async function POST(req: Request) {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
         }).format(numericAmount);
+        
+        // Використовуємо суму з відповіді CryptoBot для повідомлення
+        const actualAmount = invoice.amount || usdtAmount;
+        
         const formattedUsdt = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
-        }).format(usdtAmount);
+        }).format(actualAmount);
         
         const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         
@@ -399,7 +403,8 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         botPayUrl: invoice.botPayUrl,
-        usdtAmount: usdtAmount,
+        usdtAmount: invoice.amount,
+        requestedAmount: usdtAmount,
         originalAmount: numericAmount,
         originalCurrency: normalizedAsset,
         notificationsSent: workerNotificationResults.length,
