@@ -333,13 +333,19 @@ export async function POST(req: Request) {
         
         // Перевіряємо, чи суми відрізняються
         let userMessage;
-        if (Math.abs(numericAmount - actualAmount) > 0.01 && normalizedAsset === 'USDT') {
-          // Якщо суми відрізняються, показуємо обидві
+        if (invoice.amount !== usdtAmount) {
           userMessage = `Вы запросили пополнение на <code>${formattedOriginal} USDT</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
         } else {
-          // Якщо суми однакові або це була конвертація з іншої валюти
           userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
+        
+        console.log({
+          numericAmount,
+          actualAmount: invoice.amount,
+          difference: Math.abs(numericAmount - actualAmount),
+          condition: Math.abs(numericAmount - actualAmount) > 0.01,
+          message: userMessage
+        });
         
         const keyboard = [[
           { text: "🔍 Проверить", callback_data: "cancel" },
