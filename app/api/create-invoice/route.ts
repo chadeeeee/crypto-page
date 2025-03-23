@@ -87,22 +87,20 @@ async function getCryptoPrice(symbol: string): Promise<number> {
   try {
     if (symbol === 'USDT') return 1;
     
-    // Спробуймо отримати ціну з API Binance
     try {
       const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}USDT`);
       const data = await response.json();
       
-      // Перевіряємо, чи є властивість price і чи вона є числом
       if (data && data.price && !isNaN(parseFloat(data.price))) {
         console.log(`Отримано ціну ${symbol} з Binance API: ${data.price}`);
         return parseFloat(data.price);
       }
       
       console.warn(`Binance API повернув неправильні дані для ${symbol}: `, data);
-      // Переходимо до резервної ціни, якщо відповідь неправильна
+      // Переходимо до резервної ціни
     } catch (apiError) {
       console.error(`Помилка при запиті до Binance API для ${symbol}:`, apiError);
-      // Переходимо до резервної ціни при будь-якій помилці API
+      // Переходимо до резервної ціни
     }
     
     // Використовуємо резервну ціну, якщо API виклик не вдався
@@ -111,7 +109,6 @@ async function getCryptoPrice(symbol: string): Promise<number> {
       return FALLBACK_CRYPTO_PRICES[symbol];
     }
     
-    // Якщо немає резервної ціни для цієї криптовалюти
     throw new Error(`Не вдалося отримати ціну для ${symbol} і немає резервної ціни`);
   } catch (error) {
     console.error(`Помилка отримання ціни для ${symbol}:`, error);
