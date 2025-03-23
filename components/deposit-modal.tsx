@@ -306,12 +306,10 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         throw new Error(translations.invalidAmount?.[language] || 'Invalid amount');
       }
 
-      const roundedAmount = Math.floor(numericAmount / 50) * 50;
-
       const payload = {
         depositMethod,
         asset: selectedCurrency.id,
-        amount: roundedAmount,
+        amount: numericAmount,
         user_id: userId
       };
 
@@ -458,6 +456,8 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
     if (depositMethod === 'external' && selectedCurrency) {
       const qrImageName = `${selectedCurrency.id.toLowerCase()}.jpg`
       const address = walletAddresses[selectedCurrency.id.toLowerCase()]
+      const formattedUsdt = convertedAmount.replace(',', '.')
+      const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
       return (
         <div className="flex flex-col items-center justify-center h-full p-4">
           <h3 className="text-xl font-medium text-center mb-4 text-black">
