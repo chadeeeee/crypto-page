@@ -190,6 +190,8 @@ export async function POST(req: Request) {
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
         invoice = await client.createInvoice(invoiceParams);
+        console.log("CryptoBot повна відповідь:", JSON.stringify(invoice, null, 2));
+        console.log("Запитана сума:", usdtAmount, "Сума в інвойсі:", invoice.amount);
         if (!invoice || !invoice.botPayUrl) {
           throw new Error('Invalid invoice response from CryptoBot');
         }

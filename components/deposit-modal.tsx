@@ -306,10 +306,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         throw new Error(translations.invalidAmount?.[language] || 'Invalid amount');
       }
 
+      const roundedAmount = Math.floor(numericAmount / 50) * 50;
+
       const payload = {
         depositMethod,
         asset: selectedCurrency.id,
-        amount: numericAmount,
+        amount: roundedAmount,
         user_id: userId
       };
 
