@@ -336,7 +336,7 @@ export async function POST(req: Request) {
         // Перевіряємо чи сума відрізняється з погрішністю в 1 USDT (для уникнення проблем з точністю чисел з плаваючою точкою)
         if (Math.abs(numericAmount - actualAmount) >= 1) {
           // Якщо суми відрізняються, показуємо обидві
-          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} USDT</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} RUB</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
         } else {
           // Якщо суми однакові або це була конвертація з іншої валюти
           userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;

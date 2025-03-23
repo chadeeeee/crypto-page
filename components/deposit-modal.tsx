@@ -459,7 +459,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       const formattedUsdt = convertedAmount.replace(',', '.')
       const displayAmount = parseFloat(amount);
       const estimatedFinalAmount = Math.floor(parseFloat(amount) / 10) * 10; // Округлення до найближчих 10
-      const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+      const userMessage = `Вы пополняете <code>${formattedUsdt} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
       return (
         <div className="flex flex-col items-center justify-center h-full p-4">
           <h3 className="text-xl font-medium text-center mb-4 text-black">
