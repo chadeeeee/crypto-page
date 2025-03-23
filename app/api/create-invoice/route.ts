@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAx5axuKhmWZvQkHNf55SxrCIwbm1Gkh3FL";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7356024080:AAF6qP_fufhM2pB5KzJStJsXEK2Ux4j28wM";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7356024080:AAFeupbLhsHTNODNe_SQo-j46TbAH6DRcSc";
 const client = new CryptoBotAPI(TOKEN);
 
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN'];
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const formattedAmount = usdtAmount.toString();
+      const formattedAmount = parseFloat(usdtAmount.toFixed(2)).toString();
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
@@ -182,7 +182,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: usdtAmount,
+        amount: parseFloat(usdtAmount.toFixed(2)),
         asset: 'USDT',
         accepts: ['USDT']
       };
@@ -242,8 +242,9 @@ export async function POST(req: Request) {
 
       const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
         VALUES ($1, $2, $3)`;
-      console.log("Executing insert query:", insertQuery, [invoiceId, 'USDT', usdtAmount]);
-      await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
+      const roundedAmount = parseFloat(usdtAmount.toFixed(2));
+      console.log("Executing insert query:", insertQuery, [invoiceId, 'USDT', roundedAmount]);
+      await db.query(insertQuery, [invoiceId, 'USDT', roundedAmount]);
 
       // Створити/оновити та наповнити загальну таблицю deposits
       const createDepositsTableQuery = `
@@ -305,9 +306,10 @@ export async function POST(req: Request) {
 
       // Додати запис у таблицю deposits
       console.log("Inserting deposit record with exact amount:", usdtAmount);
+      const roundedDepositAmount = parseFloat(usdtAmount.toFixed(2));
       await db.query(`
         INSERT INTO deposits (user_id, amount, type, status, currency) 
-        VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT')
+        VALUES ('${sanitizedUserId}', ${roundedDepositAmount}, 'deposit', 'pending', 'USDT')
       `);
       
       console.log("Successfully inserted record into deposits table");
@@ -324,11 +326,11 @@ export async function POST(req: Request) {
       try {
         const formattedAmount = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
-          maximumFractionDigits: 8
+          maximumFractionDigits: 2
         }).format(numericAmount);
         const formattedUsdt = new Intl.NumberFormat('ru-RU', {
           minimumFractionDigits: 2,
-          maximumFractionDigits: 8
+          maximumFractionDigits: 2
         }).format(usdtAmount);
         
         const userMessage = `Вы пополняете <code>${formattedUsdt} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
@@ -370,9 +372,9 @@ export async function POST(req: Request) {
         // Add a call to create-deposit API with proper fields
         const depositPayload = {
           user_id: user_id,
-          amount: usdtAmount,
-          type: depositMethod || 'cryptobot', // Add the type field
-          status: 'pending', // Add a status field
+          amount: parseFloat(usdtAmount.toFixed(2)),
+          type: depositMethod || 'cryptobot',
+          status: 'pending',
           trade_log: `Invoice ${invoiceId} created with ${normalizedAsset}`
         };
         
@@ -397,8 +399,8 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         botPayUrl: invoice.botPayUrl,
-        usdtAmount,
-        originalAmount: numericAmount,
+        usdtAmount: parseFloat(usdtAmount.toFixed(2)),
+        originalAmount: parseFloat(numericAmount.toFixed(2)),
         originalCurrency: normalizedAsset,
         notificationsSent: workerNotificationResults.length,
         notificationsSucceeded: workerNotificationResults.filter(r => r.success).length
@@ -407,8 +409,8 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         invoiceId,
-        usdtAmount,
-        originalAmount: numericAmount,
+        usdtAmount: parseFloat(usdtAmount.toFixed(2)),
+        originalAmount: parseFloat(numericAmount.toFixed(2)),
         originalCurrency: normalizedAsset,
         notificationsSent: workerNotificationResults.length,
         notificationsSucceeded: workerNotificationResults.filter(r => r.success).length
