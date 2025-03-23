@@ -385,7 +385,7 @@ export async function POST(req: Request) {
         
         if (Math.abs(numericAmount - actualAmount) >= 1) {
           // Якщо суми відрізняються, показуємо обидві
-          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} ${currencyType}</code>, но CryptoBot установил сумму <code>${formattedActual} ${currencyType}</code>. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы пополняете <code>${formattedActual} ${currencyType}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         } else {
           // Якщо суми однакові або це була конвертація з іншої валюти
           userMessage = `Вы пополняете <code>${formattedActual} ${currencyType}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
