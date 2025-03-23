@@ -360,7 +360,7 @@ export async function POST(req: Request) {
         // Формуємо повідомлення
         let userMessage;
         if (Math.abs(numericAmount - actualAmount) >= 1) {
-          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} RUB</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         } else {
           userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
