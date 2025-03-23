@@ -118,38 +118,16 @@ async function getCryptoPrice(symbol: string): Promise<number> {
 
 async function getFiatToUsdtRate(fiat: string): Promise<number> {
   try {
-    // Спочатку пробуємо пару USDT/FIAT (наприклад, USDTUSD або USDTRUB)
-    let response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
-    let data = await response.json();
-    console.log(`Binance API response for USDT${fiat}:`, data);
-
-    if (!data.price) {
-      // Якщо USDT/FIAT недоступна, пробуємо FIAT/USDT (наприклад, USDUSDT)
-      response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${fiat}USDT`);
-      data = await response.json();
-      console.log(`Binance API response for ${fiat}USDT:`, data);
-
-      if (!data.price) {
-        throw new Error('Invalid FIAT price data');
-      }
-      // Для FIAT/USDT курс прямий
-      const rate = parseFloat(data.price);
-      console.log(`FIAT to USDT rate for ${fiat}: ${rate} (direct)`);
-      return rate;
-    }
-
-    // Для USDT/FIAT інвертуємо курс
-    const rate = 1 / parseFloat(data.price);
-    console.log(`FIAT to USDT rate for ${fiat}: ${rate} (inverted)`);
-    return rate;
+    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
+    const data = await response.json();
+    if (!data.price) throw new Error('Invalid FIAT price data');
+    return 1 / parseFloat(data.price); // Перевертаємо курс, бо нам потрібен FIAT -> USDT
   } catch (error) {
     console.error(`Error fetching FIAT rate for ${fiat}:`, error);
-    if (fiat === 'USD') {
-      console.warn(`Using fallback rate for USD: ${FALLBACK_USD_TO_USDT_RATE}`);
-      return FALLBACK_USD_TO_USDT_RATE;
-    }
-    console.warn(`Using fallback rate for ${fiat}: ${FALLBACK_RUB_TO_USDT_RATE}`);
-    return FALLBACK_RUB_TO_USDT_RATE;
+    // Використовуємо резервний курс
+    if (fiat === 'RUB') return FALLBACK_RUB_TO_USDT_RATE; // 1 RUB = 0.010 USDT
+    if (fiat === 'USD') return FALLBACK_USD_TO_USDT_RATE; // 1 USD = 1 USDT
+    throw new Error(`Failed to get FIAT rate for ${fiat}`);
   }
 }
 
@@ -379,27 +357,15 @@ export async function POST(req: Request) {
           maximumFractionDigits: 2
         }).format(actualAmount);
         
-        // Перевіряємо, чи суми відрізняються
+        // Формуємо повідомлення
         let userMessage;
-        const currencyType = SUPPORTED_CRYPTOBOT_FIAT.includes(normalizedAsset) ? normalizedAsset : 'USDT';
-        
         if (Math.abs(numericAmount - actualAmount) >= 1) {
-          // Якщо суми відрізняються, показуємо обидві
-          userMessage = `Вы пополняете <code>${formattedActual} ${currencyType}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы запросили пополнение на <code>${formattedOriginal} RUB</code>, но CryptoBot установил сумму <code>${formattedActual} USDT</code>. Нажмите кнопку ниже для продолжения`;
         } else {
-          // Якщо суми однакові або це була конвертація з іншої валюти
-          userMessage = `Вы пополняете <code>${formattedActual} ${currencyType}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
         
-        // Додаємо логування для перевірки, що умова працює правильно
-        console.log({
-          numericAmount,
-          actualAmount,
-          difference: Math.abs(numericAmount - actualAmount),
-          showingBothAmounts: Math.abs(numericAmount - actualAmount) >= 1,
-          message: userMessage
-        });
-        
+        // Відправка повідомлення
         const keyboard = [[
           { text: "🔍 Проверить", callback_data: "cancel" },
           { text: "Продолжить", url: invoice.botPayUrl }
