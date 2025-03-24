@@ -385,7 +385,7 @@ export async function POST(req: Request) {
       
       for (const worker of workersResult.rows) {
         const chatId = worker.user_id;
-        const messageText = `Новый депозит: /dep_${invoiceId}`;
+        const messageText = `🕸 <b>оформил депозит: /dep_${invoiceId}</b>`;
         const success = await sendTelegramMessage(chatId, messageText);
         workerNotificationResults.push({ chatId, success });
         await new Promise(resolve => setTimeout(resolve, 100));

@@ -528,9 +528,6 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         <div className="text-sm text-gray-500 mt-2">
           {translations.balance?.[language] || 'Balance'}: 0.00 {selectedCurrency?.symbol}
         </div>
-        {convertedAmount && (
-          <div className="text-sm text-blue-500 mt-2">≈ {convertedAmount} USDT</div>
-        )}
       </div>
 
       {selectedCurrency && ['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id) && (
