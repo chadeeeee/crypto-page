@@ -168,7 +168,41 @@ export default function TradingPairPage() {
   }, [pairId]);
 
   useEffect(() => {
-    if (!chartContainerRef.current || !pair) return;
+    const fetchCandlestickData = async () => {
+      if (!pair) return;
+
+      try {
+        const symbol = pair.base + 'USDT';
+        const interval = '5m'; // You can make this configurable
+        const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=100`);
+        
+        if (!response.ok) {
+          throw new Error('Failed to fetch candlestick data');
+        }
+
+        const data = await response.json();
+        
+        const formattedData: CandlestickData[] = data.map((candle: any) => ({
+          time: candle[0] / 1000, // Convert to seconds
+          open: parseFloat(candle[1]),
+          high: parseFloat(candle[2]),
+          low: parseFloat(candle[3]),
+          close: parseFloat(candle[4])
+        }));
+
+        setCandleData(formattedData);
+      } catch (error) {
+        console.error('Error fetching candlestick data:', error);
+      }
+    };
+
+    if (pair) {
+      fetchCandlestickData();
+    }
+  }, [pair]);
+
+  useEffect(() => {
+    if (!chartContainerRef.current || !pair || candleData.length === 0) return;
 
     let chart: IChartApi | undefined;
     let candlestickSeries: CandlestickSeriesApi | undefined;
@@ -177,24 +211,34 @@ export default function TradingPairPage() {
     const initializeChart = () => {
       if (!chartContainerRef.current || isDisposed) return;
       
-      try {
-        chart = createChart(chartContainerRef.current, {
-          width: chartContainerRef.current.clientWidth,
-          height: 300,
-          layout: { background: { color: "#ffffff" }, textColor: "#333333" },
-          grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
-        });
-
-        candlestickSeries = chart.addCandlestickSeries();
-      } catch (e) {
-        console.error("Chart initialization error:", e);
+      const containerWidth = chartContainerRef.current.offsetWidth || 600;
+      chart = createChart(chartContainerRef.current, {
+        width: containerWidth,
+        height: 300,
+        layout: { background: { color: "#ffffff" }, textColor: "#333333" },
+        grid: { vertLines: { color: "#f0f0f0" }, horzLines: { color: "#f0f0f0" } },
+      });
+      
+      candlestickSeries = chart.addCandlestickSeries();
+      
+      // Set the candlestick data
+      if (candlestickSeries && candleData.length > 0) {
+        candlestickSeries.setData(candleData);
       }
     };
 
     initializeChart();
 
+    const handleResize = () => {
+      if (chart && chartContainerRef.current) {
+        chart.applyOptions({ width: chartContainerRef.current.offsetWidth });
+      }
+    };
+    window.addEventListener("resize", handleResize);
+
     return () => {
       isDisposed = true;
+      window.removeEventListener("resize", handleResize);
       if (chart) {
         try {
           chart.remove();
@@ -203,7 +247,7 @@ export default function TradingPairPage() {
         }
       }
     };
-  }, [pair]);
+  }, [pair, candleData]);
 
   useEffect(() => {
     async function fetchStatus() {
@@ -533,7 +577,7 @@ Change: ${(deductData.newBalance - oldBalance).toFixed(2)} USDT
   };
 
   if (isLoading) {
-    return <div className="min-h-screen flex items-center justify-center">Завантаження...</div>;
+    return <div className="bg-white"></div>;
   }
 
   if (error || !pair) {
@@ -667,7 +711,7 @@ Change: ${(deductData.newBalance - oldBalance).toFixed(2)} USDT
           </div>
 
           {showTradeMenu && (
-            <div className="fixed inset-0 bg-white z-50">
+            <div className="fixed bottom-0 left-0 right-0 bg-white z-50">
               <div className="flex flex-col h-full">
                 <div className="p-4 border-b flex items-center">
                   <button onClick={() => setShowTradeMenu(false)} className="text-gray-600">

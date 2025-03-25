@@ -276,7 +276,7 @@ export async function loadUserBalance(setBalance: (balance: number) => void) {
 }
 
 // Додаємо функцію для розрахунку результату угоди
-function calculateTradeResult(tradeAmount: number, tradeType: 'buy' | 'sell'): {
+export function calculateTradeResult(tradeAmount: number, tradeType: 'buy' | 'sell'): {
   profit: number;
   totalAmount: number;
   isWin: boolean;
@@ -350,4 +350,4 @@ Change: ${(result.newBalance - result.previousBalance).toFixed(2)} USDT
   } catch (error) {
     console.error('Error processing trade:', error);
   }
-} 
+}
