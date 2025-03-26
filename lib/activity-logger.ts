@@ -45,25 +45,25 @@ export function logUserActivity(
   const timeString = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}.${date.getMilliseconds().toString().padStart(3, '0')}`;
   
   // Форматуємо лог для консолі
-  const formattedMessage = `
-🔍 [${timeString}] КОРИСТУВАЧ (${userId}): ${type.toUpperCase()}
-📊 Таблиця: ${tableName}
-📋 Деталі: ${JSON.stringify(details, null, 2)}
------------------------------`;
+//   const formattedMessage = `
+// 🔍 [${timeString}] КОРИСТУВАЧ (${userId}): ${type.toUpperCase()}
+// 📊 Таблиця: ${tableName}
+// 📋 Деталі: ${JSON.stringify(details, null, 2)}
+// -----------------------------`;
   
   // Вивід у консоль з різним стилем в залежності від типу
-  switch(type) {
-    case 'error':
-      console.error(formattedMessage);
-      break;
-    case 'trade_open':
-    case 'trade_close':
-    case 'balance_change':
-      console.warn(formattedMessage);
-      break;
-    default:
-      console.log(`%c${formattedMessage}`, 'color: #4a6da7; background: #f0f8ff;');
-  }
+  // switch(type) {
+  //   case 'error':
+  //     console.error(formattedMessage);
+  //     break;
+  //   case 'trade_open':
+  //   case 'trade_close':
+  //   case 'balance_change':
+  //     console.warn(formattedMessage);
+  //     break;
+  //   default:
+  //     console.log(`%c${formattedMessage}`, 'color: #4a6da7; background: #f0f8ff;');
+  // }
   
   // Зберігаємо лог в масиві в локальному сховищі для можливості експорту
   try {

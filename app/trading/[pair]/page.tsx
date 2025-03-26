@@ -9,7 +9,7 @@ import { translations } from "@/utils/translations";
 import type { Translations, Language } from "@/app/types/app";
 import { WarningDialog } from "@/components/warning-dialog";
 import { TradeDetailsModal } from '@/components/trade-details-modal';
-import { calculateTradeResult } from "@/lib/trade-details-handler";
+import { calculateTradeResult, logSdelkaModeInfo } from "@/lib/trade-details-handler";
 
 interface Transaction {
   id: string;
@@ -51,6 +51,14 @@ export default function TradingPairPage() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  // Add useEffect to log sdelka_mode database info
+  useEffect(() => {
+    if (isClient && userId) {
+      // Log the sdelka_mode database information
+      logSdelkaModeInfo();
+    }
+  }, [isClient, userId]);
 
   // Update userId initialization
   useEffect(() => {
@@ -148,11 +156,21 @@ export default function TradingPairPage() {
         const data = await response.json();
         const binancePair = data.find((p: any) => p.symbol === pairId.split("/")[0] + "USDT");
         if (!binancePair) throw new Error(`Pair ${pairId} not found`);
+        
+        // Extract price and ensure it's valid
+        const rawPrice = binancePair.lastPrice;
+        const parsedPrice = Number.parseFloat(rawPrice);
+        const validPrice = !isNaN(parsedPrice) && parsedPrice > 0 && parsedPrice < 100000 
+          ? parsedPrice 
+          : 3000; // Default fallback price
+        
+        console.log(`Price validation for ${pairId}: Raw=${rawPrice}, Parsed=${parsedPrice}, Valid=${validPrice}`);
+        
         setPair({
           id: pairId,
           name: pairId.split("/")[0],
           base: pairId.split("/")[0],
-          price: Number.parseFloat(binancePair.lastPrice),
+          price: validPrice, // Use validated price
           change: Number.parseFloat(binancePair.priceChangePercent),
           icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
           bgColor: "bg-white",
@@ -281,17 +299,30 @@ export default function TradingPairPage() {
   }, [tableName]);
 
   useEffect(() => {
-    let timeoutId: NodeJS.Timeout;
+    let intervalId: NodeJS.Timeout;
+    
     const updateExpiredTrades = async () => {
       if (!userId) {
         console.log("No userId, skipping trade update");
         return;
       }
 
+      console.log("🔍 Checking for expired trades...");
+      const expiredTrades = transactions.filter(
+        t => t.expiryTime <= Date.now() && t.status === "active" && !t.balanceUpdated
+      );
+      
+      if (expiredTrades.length === 0) {
+        console.log("No expired trades to process");
+        return;
+      }
+
+      console.log(`Found ${expiredTrades.length} expired trades to process`);
+
       try {
         // Get user data and settings
         const userTableName = `user_${userId}`;
-        console.log('🔍 Checking trades for user:', userId);
+        console.log('🔍 Processing trades for user:', userId);
         
         // Fetch user data with sdelka_mode
         const userResponse = await fetch(`/api/user/${userId}`);
@@ -307,69 +338,66 @@ export default function TradingPairPage() {
         const winPercent = settings.win_percent || 0.8;
         console.log('📊 Win percent:', winPercent);
 
-        // Process each active trade
-        for (const trade of transactions) {
-          if (trade.expiryTime <= Date.now() && trade.status === "active" && !trade.balanceUpdated) {
-            console.log('⚡ Processing trade:', trade.id);
-            const tradeAmount = Number(trade.amount);
-            let resultAmount = 0;
-            let isWin = false;
+        // Process each expired trade
+        for (const trade of expiredTrades) {
+          console.log('⚡ Processing trade:', trade.id);
+          const tradeAmount = Number(trade.amount);
+          let resultAmount = 0;
+          let profit = 0;
+          let isWin = false;
 
-            if (sdelkaMode === "win") {
-              const profit = tradeAmount * winPercent;
-              resultAmount = tradeAmount + profit;
-              isWin = true;
-              console.log(`WIN MODE: Amount = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
-            } else if (sdelkaMode === "lose") {
-              resultAmount = 0;
-              isWin = false;
-              console.log(`LOSE MODE: No amount added, user loses bet of ${tradeAmount}`);
-            } else {
-              isWin = Math.random() > 0.5;
-              if (isWin) {
-                const profit = tradeAmount * winPercent;
-                resultAmount = tradeAmount + profit;
-                console.log(`OFF MODE (WIN): Amount = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
-              } else {
-                resultAmount = 0;
-                console.log(`OFF MODE (LOSS): No amount added`);
-              }
-            }
+          // Calculate the result based on the sdelka_mode
+          if (sdelkaMode === "true" || sdelkaMode === "win") {
+            // Win scenario: user gets back their trade amount plus profit
+            profit = tradeAmount * winPercent;
+            resultAmount = tradeAmount + profit; // Total amount to add to balance
+            isWin = true;
+            console.log(`✅ WIN MODE: Bet = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
+          } else {
+            // Loss scenario: user gets nothing back
+            profit = -tradeAmount;
+            resultAmount = 0; // Nothing to add to balance
+            isWin = false;
+            console.log(`❌ LOSS MODE: User loses bet of ${tradeAmount}`);
+          }
 
-            // Update balance in database
-            console.log('💰 Updating balance...');
+          // Update balance in database - CRITICAL PART
+          console.log('💰 CRITICAL: Updating balance for expired trade...');
+          try {
+            // Force a fresh request with no caching
             const updateResponse = await fetch("/api/balance", {
               method: "POST",
               headers: { 
                 "Content-Type": "application/json",
-                "Cache-Control": "no-cache"
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
               },
               body: JSON.stringify({
                 user_id: userId,
-                amount: resultAmount,
-                operation: "trade_close",
-                mode: sdelkaMode
+                amount: resultAmount, // This will add the total amount to balance
+                operation: "trade_close_expired"
               })
             });
 
             if (!updateResponse.ok) {
-              throw new Error('Failed to update balance');
+              throw new Error(`Failed to update balance: ${updateResponse.status} ${updateResponse.statusText}`);
             }
 
             const updatedBalance = await updateResponse.json();
-            console.log('💵 Balance updated:', updatedBalance);
+            console.log('💵 Balance update SUCCESSFUL:', updatedBalance);
             console.log(`Trade closed at ${new Date().toLocaleString()}: Added ${resultAmount} USDT to DB Table: ${userTableName}, Column: balance`);
-
-            // Additional logging for fund replenishment:
-            console.log("Balance replenishment details:", updatedBalance);
-            console.log(`Trade closed at ${new Date().toLocaleString()}: Added ${resultAmount} USDT to DB Table: user_${userId}, Column: balance`);
+            
+            // Verify the balance was updated correctly
+            console.log(`Previous balance: ${updatedBalance.previousBalance}, New balance: ${updatedBalance.newBalance}`);
+            console.log(`Expected change: ${resultAmount}, Actual change: ${updatedBalance.newBalance - updatedBalance.previousBalance}`);
 
             // Update transaction in UI
             const updatedTrade: Transaction = {
               ...trade,
               status: "completed",
               preliminaryResult: isWin ? "win" : "loss",
-              profitLoss: isWin ? resultAmount - tradeAmount : -tradeAmount,
+              profitLoss: profit,
               balanceUpdated: true
             };
 
@@ -382,12 +410,38 @@ export default function TradingPairPage() {
 ------------------
 User ID: ${userId}
 Mode: ${sdelkaMode}
+Trade ID: ${trade.id}
 Initial amount: ${tradeAmount} USDT
-Final result: ${isWin ? '+' : '-'}${isWin ? resultAmount - tradeAmount : tradeAmount} USDT
-New balance: ${updatedBalance.balance} USDT
+Final result: ${isWin ? '+' : ''}${profit.toFixed(2)} USDT
+New balance: ${updatedBalance.newBalance} USDT
 ------------------`);
 
-            await refreshBalance();
+            // Update UI with fresh balance
+            setUserBalance(updatedBalance.newBalance.toString());
+            
+            // Record the expired trade in the database sdelki column
+            try {
+              await fetch("/api/record-trade", {
+                method: "POST",
+                headers: { 
+                  "Content-Type": "application/json",
+                  "Cache-Control": "no-cache"
+                },
+                body: JSON.stringify({
+                  userId,
+                  cryptoName: pair?.name || "BTC",
+                  amount: tradeAmount,
+                  tradeType: trade.type,
+                  profit: profit
+                }),
+              });
+              console.log("Expired trade recorded in database");
+            } catch (recordError) {
+              console.error("Error recording expired trade:", recordError);
+              // Non-blocking - continue even if record fails
+            }
+          } catch (error) {
+            console.error("CRITICAL ERROR - Failed to update balance:", error);
           }
         }
       } catch (err) {
@@ -395,14 +449,17 @@ New balance: ${updatedBalance.balance} USDT
       }
     };
 
-    if (userId && transactions.some(t => t.status === "active" && !t.balanceUpdated)) {
-      timeoutId = setTimeout(updateExpiredTrades, 5000);
+    // Check for expired trades every 2 seconds instead of 5
+    if (userId) {
+      intervalId = setInterval(updateExpiredTrades, 2000);
+      // Also run once immediately
+      updateExpiredTrades();
     }
 
     return () => {
-      if (timeoutId) clearTimeout(timeoutId);
+      if (intervalId) clearInterval(intervalId);
     };
-  }, [userId, transactions]);
+  }, [userId, transactions, pair?.name]);
 
   const tradesToDisplay = showActiveOnly
     ? transactions.filter((trade) => trade.status === "active")
@@ -476,25 +533,24 @@ New balance: ${updatedBalance.balance} USDT
       setBalanceError("Ошибка: не найден ID пользователя");
       return;
     }
-
+  
     const tradeAmount = Number(parseFloat(amount));
     
     try {
       // Save user's balance before trade
       const oldBalance = Number(userBalance);
       
-      // Додаємо лог відкриття угоди в браузерній консолі
       console.warn(`
-========= TRADE OPENING - CLIENT SIDE =========
-User ID: ${userId}
-Trade Amount: ${tradeAmount} USDT
-Trade Type: ${tradeType}
-Balance Before: ${oldBalance} USDT
-Timestamp: ${new Date().toISOString()}
-==============================
+  ========= TRADE OPENING - CLIENT SIDE =========
+  User ID: ${userId}
+  Trade Amount: ${tradeAmount} USDT
+  Trade Type: ${tradeType}
+  Balance Before: ${oldBalance} USDT
+  Timestamp: ${new Date().toISOString()}
+  ==============================
       `);
       
-      // Оновлюємо баланс через API
+      // Update balance via API
       const deductResponse = await fetch("/api/balance", {
         method: "POST",
         headers: { 
@@ -507,16 +563,25 @@ Timestamp: ${new Date().toISOString()}
           operation: "trade_open"
         }),
       });
-
+  
       if (!deductResponse.ok) {
         throw new Error("Failed to update balance");
       }
-
+  
       const deductData = await deductResponse.json();
-      
-      // Створюємо нову транзакцію
+  
+      // Safely handle newBalance
+      const newBalance = deductData.newBalance !== undefined && deductData.newBalance !== null
+        ? Number(deductData.newBalance).toString()
+        : "0";
+  
+      // Create new transaction
       const now = Date.now();
       const newTransactionId = Math.random().toString(36).substr(2, 9);
+      
+      // Log the intended values
+      console.log("Creating trade with amount:", tradeAmount);
+      
       const newTransaction = {
         id: newTransactionId,
         type: tradeType,
@@ -524,38 +589,105 @@ Timestamp: ${new Date().toISOString()}
         timestamp: now,
         expiryTime: now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP],
         status: "active",
-        openPrice: tradeAmount,
+        openPrice: tradeAmount, // Use the trade amount as the opening price
         preliminaryResult: "pending",
         balanceUpdated: false,
         balanceBefore: oldBalance,
-        balanceAfter: deductData.newBalance
+        balanceAfter: Number(newBalance)
       };
-
-      // Обчислюємо результат угоди
-      const { profit, totalAmount, isWin } = calculateTradeResult(tradeAmount, tradeType);
-
-      // Логуємо відкриття угоди з результатом
+  
+      // Calculate trade result with validation
+      const tradeResult = await calculateTradeResult(tradeAmount, tradeType, newTransaction.openPrice);
+      console.log("calculateTradeResult output:", tradeResult); // Debug output
+  
+      // Access the result directly since we awaited the Promise
+      const { 
+        profit = 0, 
+        totalAmount = 0, 
+        isWin = false 
+      } = tradeResult || {};
+      
       console.warn(`
-========= TRADE OPENED SUCCESSFULLY - CLIENT SIDE =========
-Trade ID: ${newTransactionId}
-User ID: ${userId}
-Trade Amount: ${tradeAmount} USDT
-Expected Result: ${isWin ? "WIN" : "LOSS"}
-Profit: ${profit.toFixed(2)} USDT
-Total Amount: ${totalAmount.toFixed(2)} USDT
-Balance Before: ${oldBalance} USDT
-Balance After: ${deductData.newBalance} USDT
-Change: ${(deductData.newBalance - oldBalance).toFixed(2)} USDT
-==============================
+  ========= TRADE OPENED SUCCESSFULLY - CLIENT SIDE =========
+  Trade ID: ${newTransactionId}
+  User ID: ${userId}
+  Trade Amount: ${tradeAmount} USDT
+  Expected Result: ${isWin ? "WIN" : "LOSS"}
+  Profit: ${(profit || 0).toFixed(2)} USDT
+  Total Amount: ${(totalAmount || 0).toFixed(2)} USDT
+  Balance Before: ${oldBalance} USDT
+  Balance After: ${newBalance} USDT
+  Change: ${(Number(newBalance) - oldBalance).toFixed(2)} USDT
+  ==============================
       `);
-
-      setTransactions(prev => [...prev, newTransaction]);
-      setUserBalance(deductData.newBalance.toString());
+      
+      // IMMEDIATELY add the Total Amount to the balance after seeing the success log
+      console.log(`💰 CRITICAL: Immediately adding Total Amount (${totalAmount}) to user's balance`);
+      try {
+        const addTotalResponse = await fetch("/api/balance", {
+          method: "POST",
+          headers: { 
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          },
+          body: JSON.stringify({
+            user_id: userId,
+            amount: totalAmount, // Add the total amount back to balance immediately
+            operation: "trade_instant_profit"
+          }),
+        });
+        
+        if (!addTotalResponse.ok) {
+          throw new Error(`Failed to add Total Amount to balance: ${addTotalResponse.status}`);
+        }
+        
+        const totalData = await addTotalResponse.json();
+        console.log(`✅ Total Amount ${totalAmount} added to balance. New balance: ${totalData.newBalance}`);
+        
+        // Update local balance with the new value after adding the Total Amount
+        setUserBalance(totalData.newBalance.toString());
+      } catch (totalError) {
+        console.error(`❌ ERROR adding Total Amount to balance:`, totalError);
+      }
+      
+      // Create a transaction in "active" status that will wait for expiry
+      const standardTransaction: Transaction = {
+        ...newTransaction,
+        status: "active" as "active" | "completed",
+        preliminaryResult: "pending",
+      };
+      
+      // Add the trade to the UI
+      setTransactions(prev => [...prev, standardTransaction]);
+      setUserBalance(newBalance);
       setAmount("");
       setShowError(false);
       setBalanceError("");
       setShowTradeMenu(false);
-
+      
+      // Record the trade in the sdelki column (just for record-keeping)
+      try {
+        await fetch("/api/record-trade", {
+          method: "POST",
+          headers: { 
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache"
+          },
+          body: JSON.stringify({
+            userId,
+            cryptoName: pair.name,
+            amount: tradeAmount,
+            tradeType: tradeType,
+            profit: 0 // No profit yet, will be updated when trade closes
+          }),
+        });
+        console.log("Trade recorded in database");
+      } catch (recordError) {
+        console.error("Error recording trade:", recordError);
+        // Non-blocking - continue even if record fails
+      }
     } catch (error) {
       console.error("Trade error:", error);
       setShowError(true);
@@ -604,7 +736,7 @@ Change: ${(deductData.newBalance - oldBalance).toFixed(2)} USDT
 
         <div className="flex-1 p-4 overflow-hidden">
           <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
-            <div className="flex gap-4 mb-4">
+            {/* <div className="flex gap-4 mb-4">
               <button
                 onClick={() => setShowActiveOnly(false)}
                 className={`flex-1 py-2 rounded ${
@@ -621,10 +753,10 @@ Change: ${(deductData.newBalance - oldBalance).toFixed(2)} USDT
               >
                 Активные
               </button>
-            </div>
+            </div> */} {/*ТУТА КНОПКИ АКТИВНЫЕ И ВСЕ СДЕЛКІ*/}
             {tradesToDisplay.length === 0 ? (
               <div className="text-center text-[#6b7280]">
-                <div class="mb-2">
+                <div className="mb-2">
                   <svg
                     className="w-12 h-12 mx-auto text-gray-400"
                     fill="none"
