@@ -334,6 +334,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
   const [totalAmount, setTotalAmount] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [openPrice, setOpenPrice] = useState<number>(0);
+  const [closePrice, setClosePrice] = useState<number>(0);
   const [isWin, setIsWin] = useState<boolean>(false);
   const [userId, setUserId] = useState<string>("");
   const [debugUserSettings, setDebugUserSettings] = useState<Record<string, any>>({});
@@ -414,6 +415,13 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         setProfit(result.profit);
         setTotalAmount(result.totalAmount);
         setOpenPrice(result.openPrice);
+        
+        // Set closing price - for the UI we'll simulate a small change based on profit direction
+        const priceDiff = result.isWin ? 
+          Math.abs(result.openPrice * 0.0015) : // 0.15% increase for wins
+          -Math.abs(result.openPrice * 0.0015); // 0.15% decrease for losses
+        setClosePrice(result.openPrice + priceDiff);
+        
         setIsWin(result.isWin);
         
         console.log("Trade details calculated:", {
@@ -421,6 +429,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
           profit: result.profit,
           totalAmount: result.totalAmount,
           openPrice: result.openPrice,
+          closePrice: result.openPrice + priceDiff,
           isWin: result.isWin
         });
       } catch (err) {
@@ -499,80 +508,89 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
     }
   };
 
+  // Format date to match the screenshot format
+  const formatDateMatch = (timestamp: number): string => {
+    const date = new Date(timestamp);
+    const hours = date.getHours().toString().padStart(2, '0');
+    const minutes = date.getMinutes().toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    
+    return `${hours}:${minutes}:${day} ${day}.${month}`;
+  };
+
   return (
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl w-full max-w-md">
-        <div className="flex justify-between items-center p-4 border-b">
+      <div className="bg-[#1E1F25] text-white rounded-xl w-full max-w-md">
+        <div className="flex justify-between items-center p-4 border-b border-gray-800">
           <div className="font-medium">Детали сделки</div>
-          <button onClick={onClose} className="text-gray-500">
+          <button onClick={onClose} className="text-gray-400">
             <X className="h-5 w-5" />
           </button>
         </div>
         
-        <div className="p-4 space-y-4">
-          <div>
-            <div className="text-sm text-gray-500">Тип операции</div>
-            <div>{trade.type === "buy" ? "Вверх" : "Вниз"}</div>
-          </div>
-          
-          <div>
-            <div className="text-sm text-gray-500">Сумма</div>
-            <div>{parseFloat(trade.amount).toFixed(2)} USDT</div>
-          </div>
-          
-          <div>
-            <div className="text-sm text-gray-500">Цена открытия</div>
-            <div>
-              {openPrice > 100000 
-                ? "Значение скорректировано на 3000" 
-                : formatPrice(openPrice)}
+        <div className="p-4 space-y-3">
+          {/* Result first as in screenshot */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className={`text-xl font-bold ${profit && profit >= 0 ? "text-green-500" : "text-red-500"}`}>
+              {isLoading ? "..." : profit !== null && profit >= 0 ? 
+                "+" + (parseFloat(trade.amount) + profit).toFixed(2) + " USDT" : 
+                profit?.toFixed(2) + " USDT"}
             </div>
+            <div className="text-sm text-gray-400">Результат</div>
           </div>
           
-          <div>
-            <div className="text-sm text-gray-500">Экспирация</div>
-            <div>{formatTime(trade.expiryTime)}</div>
-          </div>
-          
-          <div>
-            <div className="text-sm text-gray-500">
-              Результат
-              <span className="text-xs ml-1 text-gray-400">
-                {sdelkaModeSource === "loading" ? "(загрузка из БД...)" : 
-                 sdelkaModeSource === "error" ? "(ошибка БД)" : 
-                 `(из таблицы ${sdelkaModeSource})`}
-              </span>
+          {/* Status */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {trade.status === "completed" || isExpirationReached ? "Сделка закрыта" : "Активная сделка"}
             </div>
-            {isLoading ? (
-              <div className="animate-pulse">Загрузка из базы данных...</div>
-            ) : isExpirationReached || trade.status === "completed" ? (
-              <div className={profit && profit >= 0 ? "text-green-500" : "text-red-500"}>
-                {profit !== null && (profit >= 0 ? "+" : "")}{profit?.toFixed(2) || "0.00"} USDT
-              </div>
-            ) : (
-              <div className="text-gray-400">Ожидание экспирации...</div>
-            )}
+            <div className="text-sm text-gray-400">Статус</div>
           </div>
           
-          <div>
-            <div className="text-sm text-gray-500">Время открытия</div>
-            <div>{formatTime(trade.timestamp)}</div>
-          </div>
-          
-          <div>
-            <div className="text-sm text-gray-500">Время закрытия</div>
-            <div>
-              {trade.status === "completed"
-                ? formatTime(trade.expiryTime)
-                : isExpirationReached 
-                  ? formatTime(trade.expiryTime) 
-                  : "Активная"}
+          {/* Operation type */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {trade.type === "buy" ? "Покупка" : "Продажа"}
             </div>
+            <div className="text-sm text-gray-400">Тип операции</div>
+          </div>
+          
+          {/* Opening price */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {openPrice.toFixed(2)}
+            </div>
+            <div className="text-sm text-gray-400">Цена открытия</div>
+          </div>
+          
+          {/* Closing price */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {closePrice.toFixed(2)}
+            </div>
+            <div className="text-sm text-gray-400">Цена закрытия</div>
+          </div>
+          
+          {/* Opening time */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {formatDateMatch(trade.timestamp)}
+            </div>
+            <div className="text-sm text-gray-400">Время открытия</div>
+          </div>
+          
+          {/* Expiration */}
+          <div className="pb-2 border-b border-gray-800">
+            <div className="font-medium">
+              {formatDateMatch(trade.expiryTime)}
+            </div>
+            <div className="text-sm text-gray-400">Экспирация</div>
           </div>
         </div>
         
-        {trade.status === "active" && (
-          <div className="p-4 border-t">
+        {trade.status === "active" && !isExpirationReached && (
+          <div className="p-4 border-t border-gray-800">
             <button
               onClick={handleCloseAndAddToBalance}
               className="w-full py-3 rounded-xl bg-red-500 text-white font-medium"
