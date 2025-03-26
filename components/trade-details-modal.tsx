@@ -22,6 +22,12 @@ interface TradeDetailsModalProps {
   onBalanceUpdate?: () => void;
 }
 
+// Format time to show only hours
+const formatTime = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
 // Debug function to directly check user settings
 async function debugUserSettings() {
   if (!isBrowser) return { sdelka_mode: "true" };
@@ -30,9 +36,9 @@ async function debugUserSettings() {
     const userId = safeLocalStorage.getItem("user_id");
     if (!userId) return null;
     
-    // Try to get user settings from API
+    // Get sdelka_mode from user_<userId> table
     try {
-      const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+      const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
         headers: {
           "Cache-Control": "no-cache",
           "Pragma": "no-cache",
@@ -41,7 +47,7 @@ async function debugUserSettings() {
       
       if (response.ok) {
         const data = await response.json();
-        console.log("DIRECT API CHECK - All user settings:", data);
+        console.log("DIRECT API CHECK - User data:", data);
         return data;
       }
     } catch (e) {
@@ -88,9 +94,6 @@ function useTradeDetails(
   >([]);
   const [resultAmount, setResultAmount] = useState<string | null>(null);
   const [localTrade, setLocalTrade] = useState<TradeType>(trade);
-
-  const formatTime = (timestamp: number): string =>
-    new Date(timestamp).toLocaleTimeString();
 
   const safeSetCurrentBalance = (value: any) => {
     const numericValue = Number(value);
@@ -274,6 +277,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
   const [isWin, setIsWin] = useState<boolean>(false);
   const [userId, setUserId] = useState<string>("");
   const [debugUserSettings, setDebugUserSettings] = useState<Record<string, any>>({});
+  const [isExpirationReached, setIsExpirationReached] = useState<boolean>(false);
   
   // Safe check for window before using it
   useEffect(() => {
@@ -283,12 +287,32 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
     }
   }, []);
 
+  // Check if expiration time is reached
+  useEffect(() => {
+    if (!isOpen || !trade) return;
+    
+    const checkExpiration = () => {
+      const now = Date.now();
+      const isExpired = now >= trade.expiryTime;
+      setIsExpirationReached(isExpired);
+    };
+    
+    checkExpiration();
+    
+    // If not expired yet, set interval to check
+    if (!isExpirationReached) {
+      const intervalId = setInterval(checkExpiration, 1000);
+      return () => clearInterval(intervalId);
+    }
+  }, [isOpen, trade, isExpirationReached]);
+
   useEffect(() => {
     async function fetchUserSettings() {
       if (!userId) return;
       
       try {
-        const response = await fetch(`/api/user/${userId}/settings?t=${Date.now()}`, {
+        // Fetch specifically from user_{userId} table
+        const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
           headers: {
             "Cache-Control": "no-cache",
             "Pragma": "no-cache",
@@ -298,6 +322,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         if (response.ok) {
           const data = await response.json();
           setDebugUserSettings(data);
+          console.log("Fetched user settings from database:", data);
         }
       } catch (err) {
         console.error("Error fetching user settings:", err);
@@ -419,11 +444,6 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         
         <div className="p-4 space-y-4">
           <div>
-            <div className="text-sm text-gray-500">ID сделки</div>
-            <div>{trade.id}</div>
-          </div>
-          
-          <div>
             <div className="text-sm text-gray-500">Тип операции</div>
             <div>{trade.type === "buy" ? "Вверх" : "Вниз"}</div>
           </div>
@@ -446,24 +466,28 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
             <div className="text-sm text-gray-500">Результат</div>
             {isLoading ? (
               <div className="animate-pulse">Загрузка...</div>
-            ) : (
+            ) : isExpirationReached || trade.status === "completed" ? (
               <div className={profit && profit >= 0 ? "text-green-500" : "text-red-500"}>
                 {profit !== null && (profit >= 0 ? "+" : "")}{profit?.toFixed(2) || "0.00"} USDT
               </div>
+            ) : (
+              <div className="text-gray-400">Ожидание экспирации...</div>
             )}
           </div>
           
           <div>
             <div className="text-sm text-gray-500">Время открытия</div>
-            <div>{new Date(trade.timestamp).toLocaleString()}</div>
+            <div>{formatTime(trade.timestamp)}</div>
           </div>
           
           <div>
             <div className="text-sm text-gray-500">Время закрытия</div>
             <div>
               {trade.status === "completed"
-                ? new Date(trade.expiryTime).toLocaleString()
-                : "Активная"}
+                ? formatTime(trade.expiryTime)
+                : isExpirationReached 
+                  ? formatTime(trade.expiryTime) 
+                  : "Активная"}
             </div>
           </div>
         </div>

@@ -97,12 +97,12 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
       if (isBrowser) {
         const userId = safeLocalStorage.getItem("user_id", "");
         if (userId) {
-          // Try multiple API formats
+          // Try to fetch directly from user_<userId> table
           let success = false;
           
-          // Try first format
           try {
-            const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+            // Direct query to user's table
+            const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
               headers: {
                 "Cache-Control": "no-cache",
                 "Pragma": "no-cache",
@@ -113,18 +113,17 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               const data = await response.json();
               // The database stores sdelka_mode as a string "true"/"false"
               isWin = data.sdelka_mode === "true";
-              console.log(`TS: Using database sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
+              console.log(`TS: Using database user table sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
               success = true;
             }
           } catch (e) {
-            console.log("TS: First API format failed, trying alternative");
+            console.log("TS: Direct user table query failed, trying alternatives");
           }
           
-          // If first format failed, try fallback format
+          // If first format failed, try user-settings endpoint
           if (!success) {
             try {
-              // Try using the debugUserSettings approach from trade-details-modal.tsx
-              const response = await fetch(`/api/user/${encodeURIComponent(userId)}/settings?t=${Date.now()}`, {
+              const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
                 headers: {
                   "Cache-Control": "no-cache",
                   "Pragma": "no-cache",
@@ -134,11 +133,11 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               if (response.ok) {
                 const data = await response.json();
                 isWin = data.sdelka_mode === "true";
-                console.log(`TS: Using fallback API with sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
+                console.log(`TS: Using settings API sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
                 success = true;
               }
             } catch (e) {
-              console.log("TS: Alternative API format also failed");
+              console.log("TS: Settings API failed");
             }
           }
           
