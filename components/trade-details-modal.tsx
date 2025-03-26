@@ -478,13 +478,13 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
             <div className="text-sm text-gray-500">
               Результат
               <span className="text-xs ml-1 text-gray-400">
-                {sdelkaModeSource === "loading" ? "(загрузка...)" : 
+                {sdelkaModeSource === "loading" ? "(загрузка из БД...)" : 
                  sdelkaModeSource === "error" ? "(ошибка БД)" : 
                  `(из таблицы ${sdelkaModeSource})`}
               </span>
             </div>
             {isLoading ? (
-              <div className="animate-pulse">Загрузка...</div>
+              <div className="animate-pulse">Загрузка из базы данных...</div>
             ) : isExpirationReached || trade.status === "completed" ? (
               <div className={profit && profit >= 0 ? "text-green-500" : "text-red-500"}>
                 {profit !== null && (profit >= 0 ? "+" : "")}{profit?.toFixed(2) || "0.00"} USDT

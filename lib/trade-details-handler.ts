@@ -89,19 +89,18 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
       }
     }
     
-    // Get sdelka_mode from database (not hardcoded)
-    let isWin = false; // Default fallback
+    // Default fallback (used only if DB fetch completely fails)
+    let isWin = false;
     
     try {
-      // Only access localStorage in browser environment
+      // Only access localStorage in browser environment to get user_id
       if (isBrowser) {
         const userId = safeLocalStorage.getItem("user_id", "");
         if (userId) {
-          console.log(`🔍 Getting sdelka_mode for user_${userId} from database`);
+          console.log(`🔍 СТРОГО ИЗ БАЗЫ ДАННЫХ: Получаем sdelka_mode для user_${userId}`);
           
-          // Directly fetch from user_<userId> table
+          // ONLY fetch from user_<userId> table - ONLY source of truth
           try {
-            // Direct query to user's table - primary source of truth
             const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
               headers: {
                 "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -112,45 +111,42 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
             
             if (response.ok) {
               const data = await response.json();
-              // The database stores sdelka_mode as a string "true"/"false"
+              // Get the sdelka_mode from the database only
               isWin = data.sdelka_mode === "true";
-              console.log(`✅ ИСПОЛЬЗУЕМ БАЗУ ДАННЫХ: Значение sdelka_mode из таблицы user_${userId}: ${data.sdelka_mode} (isWin: ${isWin})`);
+              console.log(`✅ ТАБЛИЦА В БАЗЕ ДАННЫХ: Значение sdelka_mode из таблицы user_${userId}: ${data.sdelka_mode} (isWin: ${isWin})`);
               
-              // Always sync localStorage with DB value for future use
-              safeLocalStorage.setItem("sdelka_mode", data.sdelka_mode);
+              // Calculate with the database value
+              const winPercent = 0.8; // 80% profit
+              const profit = isWin ? amount * winPercent : -amount;
+              const totalAmount = isWin ? amount + profit : 0;
+              
+              // Return result with the database-sourced isWin value
               return { 
-                profit: isWin ? amount * 0.8 : -amount, 
-                totalAmount: isWin ? amount + (amount * 0.8) : 0, 
+                profit, 
+                totalAmount, 
                 isWin,
                 openPrice
               };
             } else {
-              console.log(`⚠️ Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
+              console.error(`❌ ОШИБКА БАЗЫ ДАННЫХ: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
             }
           } catch (e) {
-            console.log("❌ Ошибка при запросе к таблице пользователя:", e);
+            console.error("❌ ОШИБКА БАЗЫ ДАННЫХ: Проблема при запросе к таблице пользователя:", e);
           }
-          
-          // If we got here, the database request failed
-          // Check localStorage as fallback
-          const localStorageMode = safeLocalStorage.getItem("sdelka_mode");
-          if (localStorageMode !== null) {
-            isWin = localStorageMode === "true";
-            console.log(`⚠️ ИСПОЛЬЗУЕМ ЛОКАЛЬНОЕ ХРАНИЛИЩЕ (не удалось получить из БД): sdelka_mode = ${localStorageMode} (isWin: ${isWin})`);
-          } else {
-            console.log("⚠️ Не удалось получить sdelka_mode из БД или localStorage, используем значение по умолчанию isWin = false");
-          }
+        } else {
+          console.error("❌ НЕТ ИДЕНТИФИКАТОРА: user_id не найден в localStorage");
         }
       } else {
         // Server-side execution
-        console.log("⚠️ Серверное выполнение, используем значение по умолчанию");
+        console.warn("⚠️ СЕРВЕРНОЕ ВЫПОЛНЕНИЕ: Используем значение по умолчанию");
       }
     } catch (e) {
-      console.log("❌ Ошибка при получении настроек пользователя:", e);
+      console.error("❌ КРИТИЧЕСКАЯ ОШИБКА: Проблема при получении настроек пользователя:", e);
     }
     
-    // Calculate profit
-    const winPercent = 0.8; // 80% profit
+    // FALLBACK ONLY if database completely failed
+    console.error("❌ КРИТИЧЕСКИЙ СБОЙ: Не удалось получить sdelka_mode из базы данных, используем значение по умолчанию");
+    const winPercent = 0.8; 
     const profit = isWin ? amount * winPercent : -amount;
     const totalAmount = isWin ? amount + profit : 0;
     
@@ -161,7 +157,7 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
       openPrice
     };
   } catch (error) {
-    console.error("❌ Ошибка в calculateTradeResult:", error);
+    console.error("❌ КРИТИЧЕСКАЯ ОШИБКА в calculateTradeResult:", error);
     // Even on error, return a consistent value
     return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
   }
