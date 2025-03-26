@@ -521,79 +521,83 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
 
   return (
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
-      <div className="bg-[#1E1F25] text-white rounded-xl w-full max-w-md">
-        <div className="flex justify-between items-center p-4 border-b border-gray-800">
+      <div className="bg-white text-black rounded-xl w-full max-w-sm">
+        <div className="flex justify-between items-center p-3 border-b">
           <div className="font-medium">Детали сделки</div>
-          <button onClick={onClose} className="text-gray-400">
+          <button onClick={onClose} className="text-gray-500">
             <X className="h-5 w-5" />
           </button>
         </div>
         
-        <div className="p-4 space-y-3">
-          {/* Result first as in screenshot */}
-          <div className="pb-2 border-b border-gray-800">
-            <div className={`text-xl font-bold ${profit && profit >= 0 ? "text-green-500" : "text-red-500"}`}>
-              {isLoading ? "..." : profit !== null && profit >= 0 ? 
-                "+" + (parseFloat(trade.amount) + profit).toFixed(2) + " USDT" : 
-                profit?.toFixed(2) + " USDT"}
+        <div className="p-3 space-y-2">
+          {/* Result first as in screenshot, but only shown when completed or expired */}
+          {(trade.status === "completed" || isExpirationReached) && (
+            <div className="pb-2 border-b">
+              <div className={`text-lg font-bold ${profit && profit >= 0 ? "text-green-500" : "text-red-500"}`}>
+                {isLoading ? "..." : profit !== null && profit >= 0 ? 
+                  "+" + (parseFloat(trade.amount) + profit).toFixed(2) + " USDT" : 
+                  profit?.toFixed(2) + " USDT"}
+              </div>
+              <div className="text-sm text-gray-500">Результат</div>
             </div>
-            <div className="text-sm text-gray-400">Результат</div>
-          </div>
+          )}
           
           {/* Status */}
-          <div className="pb-2 border-b border-gray-800">
+          <div className="pb-2 border-b">
             <div className="font-medium">
               {trade.status === "completed" || isExpirationReached ? "Сделка закрыта" : "Активная сделка"}
             </div>
-            <div className="text-sm text-gray-400">Статус</div>
+            <div className="text-sm text-gray-500">Статус</div>
           </div>
           
           {/* Operation type */}
-          <div className="pb-2 border-b border-gray-800">
+          <div className="pb-2 border-b">
             <div className="font-medium">
               {trade.type === "buy" ? "Покупка" : "Продажа"}
             </div>
-            <div className="text-sm text-gray-400">Тип операции</div>
+            <div className="text-sm text-gray-500">Тип операции</div>
           </div>
           
           {/* Opening price */}
-          <div className="pb-2 border-b border-gray-800">
+          <div className="pb-2 border-b">
             <div className="font-medium">
               {openPrice.toFixed(2)}
             </div>
-            <div className="text-sm text-gray-400">Цена открытия</div>
+            <div className="text-sm text-gray-500">Цена открытия</div>
           </div>
           
-          {/* Closing price */}
-          <div className="pb-2 border-b border-gray-800">
-            <div className="font-medium">
-              {closePrice.toFixed(2)}
+          {/* Closing price - only show when completed or expired */}
+          {(trade.status === "completed" || isExpirationReached) && (
+            <div className="pb-2 border-b">
+              <div className="font-medium">
+                {closePrice.toFixed(2)}
+              </div>
+              <div className="text-sm text-gray-500">Цена закрытия</div>
             </div>
-            <div className="text-sm text-gray-400">Цена закрытия</div>
-          </div>
+          )}
           
           {/* Opening time */}
-          <div className="pb-2 border-b border-gray-800">
+          <div className="pb-2 border-b">
             <div className="font-medium">
               {formatDateMatch(trade.timestamp)}
             </div>
-            <div className="text-sm text-gray-400">Время открытия</div>
+            <div className="text-sm text-gray-500">Время открытия</div>
           </div>
           
           {/* Expiration */}
-          <div className="pb-2 border-b border-gray-800">
+          <div className="pb-2 border-b">
             <div className="font-medium">
               {formatDateMatch(trade.expiryTime)}
             </div>
-            <div className="text-sm text-gray-400">Экспирация</div>
+            <div className="text-sm text-gray-500">Экспирация</div>
           </div>
         </div>
         
         {trade.status === "active" && !isExpirationReached && (
-          <div className="p-4 border-t border-gray-800">
+          <div className="p-3 border-t">
             <button
               onClick={handleCloseAndAddToBalance}
-              className="w-full py-3 rounded-xl bg-red-500 text-white font-medium"
+              className="w-full py-2 rounded-lg bg-red-500 text-white font-medium"
             >
               Закрыть сделку
             </button>
