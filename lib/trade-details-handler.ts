@@ -122,6 +122,47 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
                 isWin,
                 openPrice
               };
+            } else if (response.status === 404) {
+              // Special handling for 404 - try to create user and fetch again
+              console.log(`⚠️ Пользователь не найден в БД, создаем таблицу user_${userId}...`);
+              
+              try {
+                // Force user creation with PUT request
+                const createResponse = await fetch(`/api/user/${encodeURIComponent(userId)}`, {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                    "Pragma": "no-cache",
+                    "Expires": "0"
+                  },
+                  body: JSON.stringify({ sdelka_mode: 'false' })
+                });
+                
+                if (createResponse.ok) {
+                  const createData = await createResponse.json();
+                  isWin = createData.sdelka_mode === "true";
+                  console.log(`✅ СОЗДАНА ЗАПИСЬ В БД (TS): Значение sdelka_mode для user_${userId}: ${createData.sdelka_mode} (isWin: ${isWin})`);
+                  
+                  // Calculate with newly created DB value
+                  const winPercent = 0.8;
+                  const profit = isWin ? amount * winPercent : -amount;
+                  const totalAmount = isWin ? amount + profit : 0;
+                  
+                  return { 
+                    profit, 
+                    totalAmount, 
+                    isWin,
+                    openPrice
+                  };
+                } else {
+                  console.error(`❌ Не удалось создать запись для user_${userId}: ${createResponse.status}`);
+                  throw new Error(`Не удалось создать запись для user_${userId}`);
+                }
+              } catch (createError) {
+                console.error("❌ Ошибка при создании пользователя:", createError);
+                throw createError;
+              }
             } else {
               console.error(`❌ ОШИБКА БАЗЫ ДАННЫХ: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
               throw new Error(`Не удалось получить sdelka_mode из БД. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);

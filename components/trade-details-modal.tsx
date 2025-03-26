@@ -54,6 +54,36 @@ async function debugUserSettings() {
         const data = await response.json();
         console.log(`✅ ПОЛУЧЕНО ИЗ БД: user_${userId}.sdelka_mode = ${data.sdelka_mode}`);
         return data;
+      } else if (response.status === 404) {
+        // If user table doesn't exist, create it
+        console.log(`⚠️ Пользователь не найден в БД, создаем таблицу user_${userId}...`);
+        
+        try {
+          // Force user creation with PUT request
+          const createResponse = await fetch(`/api/user/${encodeURIComponent(userId)}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              "Cache-Control": "no-cache, no-store, must-revalidate",
+              "Pragma": "no-cache",
+              "Expires": "0"
+            },
+            body: JSON.stringify({ sdelka_mode: 'false' })
+          });
+          
+          if (createResponse.ok) {
+            const createData = await createResponse.json();
+            console.log(`✅ СОЗДАНА ЗАПИСЬ В БД: user_${userId}.sdelka_mode = ${createData.sdelka_mode}`);
+            return createData;
+          } else {
+            console.error(`❌ Не удалось создать запись для user_${userId}: ${createResponse.status}`);
+          }
+        } catch (createError) {
+          console.error("❌ Ошибка при создании пользователя:", createError);
+        }
+        
+        // Return safe default if creation failed
+        return { sdelka_mode: "false" };
       } else {
         console.error(`❌ ОШИБКА: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
         return { sdelka_mode: "false" }; // Safe default
