@@ -7,7 +7,7 @@ const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAx5axuKhmWZvQkHNf55SxrCIwb
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAHEU47Q_mlQqA7Z4phVHaOGIyz16Z4Bfc4";
 const client = new CryptoBotAPI(TOKEN);
 
-const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD']; // Додано USD
+const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD'];
 const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'BTC', 'ETH', 'USDT', 'TON', 'USDC', 'BNB', 'SOL', 'DOGE', 'ADA', 'TRX',
   'DOT', 'LINK', 'LTC', 'UNI', 'ETC', 'APT', 'FIL', 'RENDER', 'ATOM', 'SUI',
