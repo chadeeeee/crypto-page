@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
+import { createChart, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -11,9 +11,9 @@ import { WarningDialog } from "@/components/warning-dialog";
 import { TradeDetailsModal } from '@/components/trade-details-modal';
 import { calculateTradeResult, logSdelkaModeInfo } from "@/lib/trade-details-handler";
 
-// Define CandlestickData interface for TypeScript
+// Define CandlestickData interface for TypeScript with the proper Time type
 interface CandlestickData {
-  time: number;
+  time: Time;
   open: number;
   high: number;
   low: number;
@@ -207,13 +207,17 @@ export default function TradingPairPage() {
 
         const data = await response.json();
         
-        const formattedData: CandlestickData[] = data.map((candle: any) => ({
-          time: candle[0] / 1000, // Convert to seconds
-          open: parseFloat(candle[1]),
-          high: parseFloat(candle[2]),
-          low: parseFloat(candle[3]),
-          close: parseFloat(candle[4])
-        }));
+        const formattedData: CandlestickData[] = data.map((candle: any) => {
+          // Properly convert timestamp to lightweight-charts Time format
+          const timestamp = candle[0] / 1000; // Convert ms to seconds
+          return {
+            time: timestamp as Time,
+            open: parseFloat(candle[1]),
+            high: parseFloat(candle[2]),
+            low: parseFloat(candle[3]),
+            close: parseFloat(candle[4])
+          };
+        });
 
         setCandleData(formattedData);
       } catch (error) {

@@ -3,11 +3,10 @@
 
 import { ArrowLeft, X } from "lucide-react";
 import { useState, useEffect } from "react";
-import { type TradeType } from "../lib/trade-details-handler";
+import { isBrowser, safeLocalStorage, formatPrice } from "@/lib/client-utils";
 import { logUserActivity } from "../lib/activity-logger";
-import { formatPrice } from "@/lib/utils";
-import type { Transaction } from "@/app/types/app";
-import { calculateTradeResult } from "@/lib/trade-details-handler";
+import { calculateTradeResult, type TradeType } from "@/lib/trade-details-handler";
+import type { Transaction } from "@/app/types/app.tsx";
 
 // Add the window interface extension
 declare global {
@@ -25,8 +24,10 @@ interface TradeDetailsModalProps {
 
 // Debug function to directly check user settings
 async function debugUserSettings() {
+  if (!isBrowser) return { sdelka_mode: "true" };
+  
   try {
-    const userId = localStorage.getItem("user_id") || "";
+    const userId = safeLocalStorage.getItem("user_id");
     if (!userId) return null;
     
     // Try to get user settings from API
@@ -48,7 +49,7 @@ async function debugUserSettings() {
     }
     
     // Fallback: check if there's a value in localStorage
-    const sdelkaMode = localStorage.getItem("sdelka_mode") || "true";
+    const sdelkaMode = safeLocalStorage.getItem("sdelka_mode", "true");
     console.log("Using localStorage fallback for sdelka_mode:", sdelkaMode);
     return { sdelka_mode: sdelkaMode };
   } catch (error) {
@@ -75,107 +76,6 @@ async function loadUserBalance(userId: string): Promise<number> {
   }
 }
 
-async function calculateTradeResult(amount: number, tradeType: "buy" | "sell", openPrice: number = 0): Promise<{
-  profit: number;
-  totalAmount: number;
-  isWin: boolean;
-  openPrice: number;
-}> {
-  try {
-    // Minimal logging with throttling
-    if (typeof window !== 'undefined' && !window.loggedModalTradeCalc) {
-      console.log("Modal calculateTradeResult called with:", amount, tradeType, "openPrice:", openPrice);
-      window.loggedModalTradeCalc = true;
-    }
-    
-    // Get actual database value instead of hardcoding
-    let isWin = false; // Default fallback
-    
-    try {
-      const userId = localStorage.getItem("user_id") || "";
-      if (userId) {
-        // Try multiple API formats
-        let success = false;
-        
-        // Try first format
-        try {
-          const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
-            headers: {
-              "Cache-Control": "no-cache",
-              "Pragma": "no-cache",
-            },
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            // The database stores sdelka_mode as a string "true"/"false"
-            isWin = data.sdelka_mode === "true";
-            console.log(`Modal: Using database sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
-            success = true;
-          }
-        } catch (e) {
-          console.log("Modal: First API format failed, trying alternative");
-        }
-        
-        // If first format failed, try fallback format
-        if (!success) {
-          try {
-            // Try using the debugUserSettings approach
-            const response = await fetch(`/api/user/${encodeURIComponent(userId)}/settings?t=${Date.now()}`, {
-              headers: {
-                "Cache-Control": "no-cache",
-                "Pragma": "no-cache",
-              },
-            });
-            
-            if (response.ok) {
-              const data = await response.json();
-              isWin = data.sdelka_mode === "true";
-              console.log(`Modal: Using fallback API with sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
-              success = true;
-            }
-          } catch (e) {
-            console.log("Modal: Alternative API format also failed");
-          }
-        }
-        
-        // Last resort: check localStorage if all API attempts failed
-        if (!success) {
-          const localStorageMode = localStorage.getItem("sdelka_mode");
-          if (localStorageMode !== null) {
-            isWin = localStorageMode === "true";
-            console.log(`Modal: Using localStorage sdelka_mode value: ${localStorageMode} (isWin: ${isWin})`);
-          } else {
-            console.log("Modal: No sdelka_mode in localStorage, using default isWin = false");
-          }
-        }
-      }
-    } catch (e) {
-      console.log("Modal: Error fetching user settings, using default isWin = false");
-    }
-    
-    // Do NOT override the sdelka_mode in localStorage
-    
-    const winPercent = 0.8; // 80% profit
-    
-    // Calculate profit without adding openPrice
-    const profit = isWin ? amount * winPercent : -amount;
-    const totalAmount = isWin ? amount + profit : 0;
-    
-    // Return openPrice as a separate value for display purposes
-    return { 
-      profit, 
-      totalAmount, 
-      isWin,
-      openPrice  // Include openPrice in the result for reference
-    };
-  } catch (error) {
-    console.error("Error in calculateTradeResult:", error);
-    // Even on error, return a consistent value
-    return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
-  }
-}
-
 function useTradeDetails(
   trade: TradeType,
   onClose: () => void,
@@ -189,7 +89,6 @@ function useTradeDetails(
   const [resultAmount, setResultAmount] = useState<string | null>(null);
   const [localTrade, setLocalTrade] = useState<TradeType>(trade);
 
-  const formatPrice = (price: number): string => price.toFixed(2);
   const formatTime = (timestamp: number): string =>
     new Date(timestamp).toLocaleTimeString();
 
@@ -205,7 +104,9 @@ function useTradeDetails(
 
   useEffect(() => {
     const fetchBalance = async () => {
-      const userId = localStorage.getItem("user_id") || "";
+      if (!isBrowser) return;
+      
+      const userId = safeLocalStorage.getItem("user_id");
       if (userId) {
         const balance = await loadUserBalance(userId);
         safeSetCurrentBalance(balance);
@@ -241,7 +142,12 @@ function useTradeDetails(
 
     setIsClosing(true);
     try {
-      const userId = localStorage.getItem("user_id") || "";
+      if (!isBrowser) {
+        console.log("Running in server environment, cannot close transaction");
+        return;
+      }
+      
+      const userId = safeLocalStorage.getItem("user_id");
       if (!userId) throw new Error("No user ID found");
 
       const tradeAmount = Number(localTrade.amount);
@@ -252,7 +158,12 @@ function useTradeDetails(
       console.log("💰 CRITICAL: Adding profit to user balance...");
       const response = await fetch("/api/balance", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
+        headers: { 
+          "Content-Type": "application/json", 
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          "Pragma": "no-cache",
+          "Expires": "0"
+        },
         body: JSON.stringify({
           user_id: userId,
           amount: totalAmount, // This will add the trade amount + profit (or 0 if loss) to the balance
@@ -314,12 +225,17 @@ function useTradeDetails(
 
   const resetBalance = async () => {
     try {
-      const userId = localStorage.getItem("user_id") || "";
+      if (!isBrowser) return;
+      
+      const userId = safeLocalStorage.getItem("user_id");
       if (!userId) throw new Error("No user ID found");
 
       const response = await fetch("/api/reset-balance", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
+        headers: { 
+          "Content-Type": "application/json", 
+          "Cache-Control": "no-cache"
+        },
         body: JSON.stringify({ user_id: userId }),
       });
 
@@ -342,7 +258,6 @@ function useTradeDetails(
     isClosing,
     currentBalance,
     balanceHistory,
-    formatPrice,
     formatTime,
     resultAmount,
     handleCloseTransaction,
@@ -362,8 +277,8 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
   
   // Safe check for window before using it
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const storedUserId = localStorage.getItem("user_id") || "";
+    if (isBrowser) {
+      const storedUserId = safeLocalStorage.getItem("user_id");
       setUserId(storedUserId);
     }
   }, []);
@@ -430,7 +345,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
 
   const handleCloseAndAddToBalance = async () => {
     try {
-      if (typeof window === 'undefined') {
+      if (!isBrowser) {
         console.log('Running in server environment, cannot update balance');
         return;
       }
@@ -478,6 +393,10 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         
         const result = await response.json();
         console.log("Balance updated successfully:", result);
+        
+        if (onBalanceUpdate) {
+          onBalanceUpdate();
+        }
       } else {
         console.log("No amount to add to balance (zero or loss)");
       }
