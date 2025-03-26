@@ -107,7 +107,7 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
             if (response.ok) {
               const data = await response.json();
               // Get the sdelka_mode from the database only
-              isWin = data.sdelka_mode === "true";
+              isWin = data.sdelka_mode === "true" || data.sdelka_mode === "win";
               console.log(`✅ ТАБЛИЦА В БАЗЕ ДАННЫХ: Значение sdelka_mode из таблицы user_${userId}: ${data.sdelka_mode} (isWin: ${isWin})`);
               
               // Calculate with the database value
@@ -141,7 +141,7 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
                 
                 if (createResponse.ok) {
                   const createData = await createResponse.json();
-                  isWin = createData.sdelka_mode === "true";
+                  isWin = createData.sdelka_mode === "true" || createData.sdelka_mode === "win";
                   console.log(`✅ СОЗДАНА ЗАПИСЬ В БД (TS): Значение sdelka_mode для user_${userId}: ${createData.sdelka_mode} (isWin: ${isWin})`);
                   
                   // Calculate with newly created DB value

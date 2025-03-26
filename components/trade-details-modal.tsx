@@ -52,7 +52,33 @@ async function debugUserSettings() {
       
       if (response.ok) {
         const data = await response.json();
+        
+        // Log the raw value to help with debugging
         console.log(`✅ ПОЛУЧЕНО ИЗ БД: user_${userId}.sdelka_mode = ${data.sdelka_mode}`);
+        
+        // Normalize sdelka_mode if needed
+        if (data.sdelka_mode === "win" && typeof data.normalized === "undefined") {
+          console.log(`⚠️ Converting "win" to "true" for consistency`);
+          data.normalized = true;
+          data.original_sdelka_mode = data.sdelka_mode;
+          data.sdelka_mode = "true";
+          
+          // Optionally update the database for consistency
+          try {
+            await fetch(`/api/user/${encodeURIComponent(userId)}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                "Cache-Control": "no-cache"
+              },
+              body: JSON.stringify({ sdelka_mode: 'true' })
+            });
+            console.log(`✅ Updated database: changed sdelka_mode from "win" to "true"`);
+          } catch (updateError) {
+            console.error("❌ Error updating sdelka_mode:", updateError);
+          }
+        }
+        
         return data;
       } else if (response.status === 404) {
         // If user table doesn't exist, create it
