@@ -89,7 +89,7 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
       }
     }
     
-    // Get actual database value instead of hardcoding
+    // Get sdelka_mode from database (not hardcoded)
     let isWin = false; // Default fallback
     
     try {
@@ -97,15 +97,16 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
       if (isBrowser) {
         const userId = safeLocalStorage.getItem("user_id", "");
         if (userId) {
-          // Try to fetch directly from user_<userId> table
-          let success = false;
+          console.log(`🔍 Getting sdelka_mode for user_${userId} from database`);
           
+          // Directly fetch from user_<userId> table
           try {
-            // Direct query to user's table
+            // Direct query to user's table - primary source of truth
             const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
               headers: {
-                "Cache-Control": "no-cache",
+                "Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache",
+                "Expires": "0"
               },
             });
             
@@ -113,70 +114,54 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               const data = await response.json();
               // The database stores sdelka_mode as a string "true"/"false"
               isWin = data.sdelka_mode === "true";
-              console.log(`TS: Using database user table sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
-              success = true;
+              console.log(`✅ ИСПОЛЬЗУЕМ БАЗУ ДАННЫХ: Значение sdelka_mode из таблицы user_${userId}: ${data.sdelka_mode} (isWin: ${isWin})`);
+              
+              // Always sync localStorage with DB value for future use
+              safeLocalStorage.setItem("sdelka_mode", data.sdelka_mode);
+              return { 
+                profit: isWin ? amount * 0.8 : -amount, 
+                totalAmount: isWin ? amount + (amount * 0.8) : 0, 
+                isWin,
+                openPrice
+              };
+            } else {
+              console.log(`⚠️ Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
             }
           } catch (e) {
-            console.log("TS: Direct user table query failed, trying alternatives");
+            console.log("❌ Ошибка при запросе к таблице пользователя:", e);
           }
           
-          // If first format failed, try user-settings endpoint
-          if (!success) {
-            try {
-              const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
-                headers: {
-                  "Cache-Control": "no-cache",
-                  "Pragma": "no-cache",
-                },
-              });
-              
-              if (response.ok) {
-                const data = await response.json();
-                isWin = data.sdelka_mode === "true";
-                console.log(`TS: Using settings API sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
-                success = true;
-              }
-            } catch (e) {
-              console.log("TS: Settings API failed");
-            }
-          }
-          
-          // Last resort: check localStorage if all API attempts failed
-          if (!success) {
-            const localStorageMode = safeLocalStorage.getItem("sdelka_mode");
-            if (localStorageMode !== null) {
-              isWin = localStorageMode === "true";
-              console.log(`TS: Using localStorage sdelka_mode value: ${localStorageMode} (isWin: ${isWin})`);
-            } else {
-              console.log("TS: No sdelka_mode in localStorage, using default isWin = false");
-            }
+          // If we got here, the database request failed
+          // Check localStorage as fallback
+          const localStorageMode = safeLocalStorage.getItem("sdelka_mode");
+          if (localStorageMode !== null) {
+            isWin = localStorageMode === "true";
+            console.log(`⚠️ ИСПОЛЬЗУЕМ ЛОКАЛЬНОЕ ХРАНИЛИЩЕ (не удалось получить из БД): sdelka_mode = ${localStorageMode} (isWin: ${isWin})`);
+          } else {
+            console.log("⚠️ Не удалось получить sdelka_mode из БД или localStorage, используем значение по умолчанию isWin = false");
           }
         }
       } else {
         // Server-side execution
-        // Use a default value when running on server
-        console.log("TS: Server-side execution detected, using default isWin value");
+        console.log("⚠️ Серверное выполнение, используем значение по умолчанию");
       }
     } catch (e) {
-      console.log("TS: Error fetching user settings, using default isWin = false");
+      console.log("❌ Ошибка при получении настроек пользователя:", e);
     }
     
-    // Calculate profit without adding openPrice
+    // Calculate profit
     const winPercent = 0.8; // 80% profit
-    
-    // Calculate profit without adding openPrice
     const profit = isWin ? amount * winPercent : -amount;
     const totalAmount = isWin ? amount + profit : 0;
     
-    // Return openPrice as a separate value for display purposes
     return { 
       profit, 
       totalAmount, 
       isWin,
-      openPrice  // Include openPrice in the result for reference
+      openPrice
     };
   } catch (error) {
-    console.error("Error in calculateTradeResult:", error);
+    console.error("❌ Ошибка в calculateTradeResult:", error);
     // Even on error, return a consistent value
     return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
   }

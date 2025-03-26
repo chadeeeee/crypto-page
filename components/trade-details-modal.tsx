@@ -278,6 +278,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
   const [userId, setUserId] = useState<string>("");
   const [debugUserSettings, setDebugUserSettings] = useState<Record<string, any>>({});
   const [isExpirationReached, setIsExpirationReached] = useState<boolean>(false);
+  const [sdelkaModeSource, setSdelkaModeSource] = useState<string>("loading");
   
   // Safe check for window before using it
   useEffect(() => {
@@ -314,18 +315,24 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         // Fetch specifically from user_{userId} table
         const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
           headers: {
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
+            "Expires": "0"
           },
         });
         
         if (response.ok) {
           const data = await response.json();
           setDebugUserSettings(data);
-          console.log("Fetched user settings from database:", data);
+          setSdelkaModeSource(`user_${userId}`);
+          console.log(`✅ Fetched user settings from database: user_${userId}.sdelka_mode = ${data.sdelka_mode}`);
+        } else {
+          setSdelkaModeSource("error");
+          console.error(`⚠️ Failed to fetch user settings from database: ${response.status}`);
         }
       } catch (err) {
-        console.error("Error fetching user settings:", err);
+        setSdelkaModeSource("error");
+        console.error("❌ Error fetching user settings:", err);
       }
     }
     
@@ -463,7 +470,19 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
           </div>
           
           <div>
-            <div className="text-sm text-gray-500">Результат</div>
+            <div className="text-sm text-gray-500">Экспирация</div>
+            <div>{formatTime(trade.expiryTime)}</div>
+          </div>
+          
+          <div>
+            <div className="text-sm text-gray-500">
+              Результат
+              <span className="text-xs ml-1 text-gray-400">
+                {sdelkaModeSource === "loading" ? "(загрузка...)" : 
+                 sdelkaModeSource === "error" ? "(ошибка БД)" : 
+                 `(из таблицы ${sdelkaModeSource})`}
+              </span>
+            </div>
             {isLoading ? (
               <div className="animate-pulse">Загрузка...</div>
             ) : isExpirationReached || trade.status === "completed" ? (
