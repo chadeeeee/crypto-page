@@ -1,10 +1,13 @@
 // components/trade-details-modal.tsx
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { type TradeType } from "../lib/trade-details-handler";
 import { logUserActivity } from "../lib/activity-logger";
+import { formatPrice } from "@/lib/utils";
+import type { Transaction } from "@/app/types/app";
+import { calculateTradeResult } from "@/lib/trade-details-handler";
 
 // Add the window interface extension
 declare global {
@@ -349,111 +352,213 @@ function useTradeDetails(
 }
 
 export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: TradeDetailsModalProps) {
-  if (!isOpen) return null;
-
-  const {
-    isClosing,
-    currentBalance,
-    balanceHistory,
-    formatPrice,
-    formatTime,
-    resultAmount,
-    handleCloseTransaction,
-    resetBalance,
-    setCurrentBalance,
-  } = useTradeDetails(trade, onClose, onBalanceUpdate);
+  const [profit, setProfit] = useState<number | null>(null);
+  const [totalAmount, setTotalAmount] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [openPrice, setOpenPrice] = useState<number>(0);
+  const [isWin, setIsWin] = useState<boolean>(false);
+  const [userId, setUserId] = useState<string>("");
+  const [debugUserSettings, setDebugUserSettings] = useState<Record<string, any>>({});
+  
+  // Safe check for window before using it
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const storedUserId = localStorage.getItem("user_id") || "";
+      setUserId(storedUserId);
+    }
+  }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      logUserActivity("modal_open", {
-        component: "TradeDetailsModal",
-        tradeId: trade.id,
-        tradeType: trade.type,
-        tradeAmount: trade.amount,
-        tradeStatus: trade.status,
-      });
-
-      const userId = localStorage.getItem("user_id") || "";
-      if (userId) {
-        loadUserBalance(userId).then((balance) => setCurrentBalance(Number(balance)));
+    async function fetchUserSettings() {
+      if (!userId) return;
+      
+      try {
+        const response = await fetch(`/api/user/${userId}/settings?t=${Date.now()}`, {
+          headers: {
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+          },
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setDebugUserSettings(data);
+        }
+      } catch (err) {
+        console.error("Error fetching user settings:", err);
       }
     }
-
-    return () => {
-      if (isOpen) {
-        logUserActivity("modal_close", {
-          component: "TradeDetailsModal",
-          tradeId: trade.id,
+    
+    fetchUserSettings();
+  }, [userId]);
+  
+  useEffect(() => {
+    if (!isOpen || !trade) return;
+    
+    async function calculateResult() {
+      setIsLoading(true);
+      try {
+        const tradeAmount = parseFloat(trade.amount);
+        if (isNaN(tradeAmount)) throw new Error("Invalid trade amount");
+        
+        const result = await calculateTradeResult(tradeAmount, trade.type, trade.openPrice);
+        
+        // Extract values from the result
+        setProfit(result.profit);
+        setTotalAmount(result.totalAmount);
+        setOpenPrice(result.openPrice);
+        setIsWin(result.isWin);
+        
+        console.log("Trade details calculated:", {
+          tradeAmount,
+          profit: result.profit,
+          totalAmount: result.totalAmount,
+          openPrice: result.openPrice,
+          isWin: result.isWin
         });
+      } catch (err) {
+        console.error("Error calculating trade result:", err);
+      } finally {
+        setIsLoading(false);
       }
-    };
-  }, [isOpen, trade.id, trade.type, trade.amount, trade.status, setCurrentBalance]);
+    }
+    
+    calculateResult();
+  }, [isOpen, trade]);
 
-  const handleCloseWithLogging = async () => {
-    logUserActivity("button_click", {
-      action: "close_trade",
-      tradeId: trade.id,
-      tradeType: trade.type,
-      tradeAmount: trade.amount,
-      currentBalance,
-    });
-    await handleCloseTransaction();
+  if (!isOpen || !trade) return null;
+
+  const handleCloseAndAddToBalance = async () => {
+    try {
+      if (typeof window === 'undefined') {
+        console.log('Running in server environment, cannot update balance');
+        return;
+      }
+      
+      if (!trade || !totalAmount) {
+        console.error("Cannot update balance: Missing trade or totalAmount");
+        return;
+      }
+      
+      console.warn(`
+      ========= MANUAL TRADE CLOSING =========
+      Trade ID: ${trade.id}
+      User ID: ${userId}
+      Trade Type: ${trade.type}
+      Amount: ${trade.amount} USDT
+      Profit: ${profit?.toFixed(2) || '0.00'} USDT
+      Total to Add: ${totalAmount?.toFixed(2) || '0.00'} USDT
+      ========================================
+      `);
+      
+      // Only call the API if there's an amount to add
+      if (totalAmount > 0) {
+        console.log(`Adding ${totalAmount} USDT to balance from trade ${trade.id}`);
+        
+        // Strong cache-busting
+        const timestamp = Date.now();
+        const response = await fetch(`/api/balance?t=${timestamp}`, {
+          method: "POST",
+          headers: { 
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          },
+          body: JSON.stringify({
+            user_id: userId,
+            amount: totalAmount,
+            operation: "trade_close_manual"
+          }),
+        });
+        
+        if (!response.ok) {
+          throw new Error(`Failed to update balance: ${response.status}`);
+        }
+        
+        const result = await response.json();
+        console.log("Balance updated successfully:", result);
+      } else {
+        console.log("No amount to add to balance (zero or loss)");
+      }
+      
+      onClose();
+    } catch (err) {
+      console.error("Error updating balance:", err);
+    }
   };
 
   return (
-    <div className="fixed inset-0 bg-white z-50" style={{ pointerEvents: "auto" }}>
-      <div className="flex flex-col h-full">
-        <div className="sticky top-0 flex items-center p-4 border-b">
-          <button
-            onClick={() => {
-              logUserActivity("button_click", { action: "close_modal", component: "TradeDetailsModal" });
-              onClose();
-            }}
-            className="text-black"
-          >
-            <ArrowLeft className="h-6 w-6" />
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl w-full max-w-md">
+        <div className="flex justify-between items-center p-4 border-b">
+          <div className="font-medium">Детали сделки</div>
+          <button onClick={onClose} className="text-gray-500">
+            <X className="h-5 w-5" />
           </button>
-          <h2 className="ml-4 text-xl font-medium text-black">Детали сделки</h2>
         </div>
-
-        <div className="p-4 space-y-4 overflow-y-auto flex-1">
-          <div className="bg-gray-50 p-4 rounded-xl">
+        
+        <div className="p-4 space-y-4">
+          <div>
+            <div className="text-sm text-gray-500">ID сделки</div>
+            <div>{trade.id}</div>
+          </div>
+          
+          <div>
+            <div className="text-sm text-gray-500">Тип операции</div>
+            <div>{trade.type === "buy" ? "Вверх" : "Вниз"}</div>
+          </div>
+          
+          <div>
+            <div className="text-sm text-gray-500">Сумма</div>
+            <div>{parseFloat(trade.amount).toFixed(2)} USDT</div>
+          </div>
+          
+          <div>
+            <div className="text-sm text-gray-500">Цена открытия</div>
+            <div>
+              {openPrice > 100000 
+                ? "Значение скорректировано на 3000" 
+                : formatPrice(openPrice)}
+            </div>
+          </div>
+          
+          <div>
             <div className="text-sm text-gray-500">Результат</div>
-            {resultAmount && (
-              <div
-                className={`text-lg font-medium ${
-                  Number(resultAmount) >= 0 ? "text-green-500" : "text-red-500"
-                }`}
-              >
-                {Number(resultAmount).toFixed(2)} USDT
+            {isLoading ? (
+              <div className="animate-pulse">Загрузка...</div>
+            ) : (
+              <div className={profit && profit >= 0 ? "text-green-500" : "text-red-500"}>
+                {profit !== null && (profit >= 0 ? "+" : "")}{profit?.toFixed(2) || "0.00"} USDT
               </div>
             )}
           </div>
-
-          <div className="bg-gray-50 p-4 rounded-xl">
-            <div className="text-sm text-gray-500">Цена открытия</div>
-            <div className="text-lg font-medium text-black">
-              {formatPrice(trade.openPrice)} USDT
-            </div>
-          </div>
-
-          <div className="bg-gray-50 p-4 rounded-xl">
-            <div className="text-sm text-gray-500">Тип операции</div>
-            <div className="text-lg font-medium text-black">
-              {trade.type === "buy" ? "Вверх" : "Вниз"}
-            </div>
-          </div>
-
-          <div className="bg-gray-50 p-4 rounded-xl">
+          
+          <div>
             <div className="text-sm text-gray-500">Время открытия</div>
-            <div className="text-lg font-medium text-black">{formatTime(trade.timestamp)}</div>
+            <div>{new Date(trade.timestamp).toLocaleString()}</div>
           </div>
-
-          <div className="bg-gray-50 p-4 rounded-xl">
-            <div className="text-sm text-gray-500">Экспирация</div>
-            <div className="text-lg font-medium text-black">{formatTime(trade.expiryTime)}</div>
+          
+          <div>
+            <div className="text-sm text-gray-500">Время закрытия</div>
+            <div>
+              {trade.status === "completed"
+                ? new Date(trade.expiryTime).toLocaleString()
+                : "Активная"}
+            </div>
           </div>
         </div>
+        
+        {trade.status === "active" && (
+          <div className="p-4 border-t">
+            <button
+              onClick={handleCloseAndAddToBalance}
+              className="w-full py-3 rounded-xl bg-red-500 text-white font-medium"
+            >
+              Закрыть сделку
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

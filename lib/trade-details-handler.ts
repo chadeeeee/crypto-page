@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { isBrowser, safeLocalStorage } from './client-utils';
 
 declare global {
   interface Window {
@@ -11,38 +12,48 @@ declare global {
 
 // Function to log database sdelka_mode information
 export async function logSdelkaModeInfo() {
+  // Only run this in browser environment
+  if (!isBrowser) {
+    console.log('logSdelkaModeInfo: Running in server environment, skipping');
+    return;
+  }
+
   try {
-    const userId = localStorage.getItem("user_id") || "";
+    const userId = safeLocalStorage.getItem("user_id", "");
     if (!userId) {
-      console.log("❌ No user_id found in localStorage");
+      console.log("logSdelkaModeInfo: No user_id found in localStorage");
       return;
     }
-    
-    console.log("🔍 Database query info for sdelka_mode:");
-    console.log(`📋 Table name: user_${userId}`);
-    console.log(`📊 Column name: sdelka_mode`);
-    
+
+    // Log the mode first from localStorage
+    const localStorageMode = safeLocalStorage.getItem("sdelka_mode", "");
+    console.log(`SDELKA MODE from localStorage: ${localStorageMode}`);
+
+    // Try to fetch from database
     try {
-      // Try to fetch the actual value from API
-      const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+      const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
         headers: {
           "Cache-Control": "no-cache",
-          "Pragma": "no-cache",
-        },
+          "Pragma": "no-cache"
+        }
       });
-      
+
       if (response.ok) {
-        const data = await response.json();
-        console.log(`✅ Value in database: ${data.sdelka_mode}`);
-      } else {
-        console.log(`❌ Failed to fetch sdelka_mode value from API: ${response.status} ${response.statusText}`);
+        const userData = await response.json();
+        console.log(`SDELKA MODE from database: ${userData.sdelka_mode}`);
+        
+        // Log if they match or not
+        if (localStorageMode === userData.sdelka_mode) {
+          console.log("✓ Values match between localStorage and database");
+        } else {
+          console.log("⚠ WARNING: Mismatch between localStorage and database values");
+        }
       }
-    } catch (e) {
-      console.log("❌ Error fetching sdelka_mode:", e);
+    } catch (err) {
+      console.error("Failed to fetch sdelka_mode from database:", err);
     }
-    
-  } catch (error) {
-    console.error("Error in logSdelkaModeInfo:", error);
+  } catch (err) {
+    console.error("Error in logSdelkaModeInfo:", err);
   }
 }
 
@@ -69,46 +80,29 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
   openPrice: number;
 }> {
   try {
-    // Minimal logging with throttling
-    if (typeof window !== 'undefined' && !window.loggedTsTradeCalc) {
-      console.log("calculateTradeResult TS called with:", amount, tradeType, "openPrice:", openPrice);
-      window.loggedTsTradeCalc = true;
+    // Safely check for window existence before accessing
+    if (isBrowser) {
+      // Minimal logging with throttling
+      if (!window.loggedTsTradeCalc) {
+        console.log("calculateTradeResult TS called with:", amount, tradeType, "openPrice:", openPrice);
+        window.loggedTsTradeCalc = true;
+      }
     }
     
     // Get actual database value instead of hardcoding
     let isWin = false; // Default fallback
     
     try {
-      const userId = localStorage.getItem("user_id") || "";
-      if (userId) {
-        // Try multiple API formats
-        let success = false;
-        
-        // Try first format
-        try {
-          const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
-            headers: {
-              "Cache-Control": "no-cache",
-              "Pragma": "no-cache",
-            },
-          });
+      // Only access localStorage in browser environment
+      if (isBrowser) {
+        const userId = safeLocalStorage.getItem("user_id", "");
+        if (userId) {
+          // Try multiple API formats
+          let success = false;
           
-          if (response.ok) {
-            const data = await response.json();
-            // The database stores sdelka_mode as a string "true"/"false"
-            isWin = data.sdelka_mode === "true";
-            console.log(`TS: Using database sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
-            success = true;
-          }
-        } catch (e) {
-          console.log("TS: First API format failed, trying alternative");
-        }
-        
-        // If first format failed, try fallback format
-        if (!success) {
+          // Try first format
           try {
-            // Try using the debugUserSettings approach from trade-details-modal.tsx
-            const response = await fetch(`/api/user/${encodeURIComponent(userId)}/settings?t=${Date.now()}`, {
+            const response = await fetch(`/api/user-settings?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
               headers: {
                 "Cache-Control": "no-cache",
                 "Pragma": "no-cache",
@@ -117,32 +111,58 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
             
             if (response.ok) {
               const data = await response.json();
+              // The database stores sdelka_mode as a string "true"/"false"
               isWin = data.sdelka_mode === "true";
-              console.log(`TS: Using fallback API with sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
+              console.log(`TS: Using database sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
               success = true;
             }
           } catch (e) {
-            console.log("TS: Alternative API format also failed");
+            console.log("TS: First API format failed, trying alternative");
+          }
+          
+          // If first format failed, try fallback format
+          if (!success) {
+            try {
+              // Try using the debugUserSettings approach from trade-details-modal.tsx
+              const response = await fetch(`/api/user/${encodeURIComponent(userId)}/settings?t=${Date.now()}`, {
+                headers: {
+                  "Cache-Control": "no-cache",
+                  "Pragma": "no-cache",
+                },
+              });
+              
+              if (response.ok) {
+                const data = await response.json();
+                isWin = data.sdelka_mode === "true";
+                console.log(`TS: Using fallback API with sdelka_mode value: ${data.sdelka_mode} (isWin: ${isWin})`);
+                success = true;
+              }
+            } catch (e) {
+              console.log("TS: Alternative API format also failed");
+            }
+          }
+          
+          // Last resort: check localStorage if all API attempts failed
+          if (!success) {
+            const localStorageMode = safeLocalStorage.getItem("sdelka_mode");
+            if (localStorageMode !== null) {
+              isWin = localStorageMode === "true";
+              console.log(`TS: Using localStorage sdelka_mode value: ${localStorageMode} (isWin: ${isWin})`);
+            } else {
+              console.log("TS: No sdelka_mode in localStorage, using default isWin = false");
+            }
           }
         }
-        
-        // Last resort: check localStorage if all API attempts failed
-        if (!success) {
-          const localStorageMode = localStorage.getItem("sdelka_mode");
-          if (localStorageMode !== null) {
-            isWin = localStorageMode === "true";
-            console.log(`TS: Using localStorage sdelka_mode value: ${localStorageMode} (isWin: ${isWin})`);
-          } else {
-            console.log("TS: No sdelka_mode in localStorage, using default isWin = false");
-          }
-        }
+      } else {
+        // Server-side execution
+        // Use a default value when running on server
+        console.log("TS: Server-side execution detected, using default isWin value");
       }
     } catch (e) {
       console.log("TS: Error fetching user settings, using default isWin = false");
     }
     
-    // Do NOT override the sdelka_mode in localStorage
-    
+    // Calculate profit without adding openPrice
     const winPercent = 0.8; // 80% profit
     
     // Calculate profit without adding openPrice

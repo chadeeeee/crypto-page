@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createChart, type IChartApi, type CandlestickSeriesApi } from "lightweight-charts";
+import { createChart, type IChartApi, type ISeriesApi } from "lightweight-charts";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -10,6 +10,15 @@ import type { Translations, Language } from "@/app/types/app";
 import { WarningDialog } from "@/components/warning-dialog";
 import { TradeDetailsModal } from '@/components/trade-details-modal';
 import { calculateTradeResult, logSdelkaModeInfo } from "@/lib/trade-details-handler";
+
+// Define CandlestickData interface for TypeScript
+interface CandlestickData {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
 
 interface Transaction {
   id: string;
@@ -39,8 +48,8 @@ const DURATION_MAP = {
 export default function TradingPairPage() {
   const params = useParams();
   const searchParams = useSearchParams();
-  const pairId = decodeURIComponent(params.pair as string);
-  const utmUser = searchParams.get("utm_user") || "default";
+  const pairId = params ? decodeURIComponent(params.pair as string) : "";
+  const utmUser = searchParams ? searchParams.get("utm_user") || "default" : "default";
   const tableName = `stat_${utmUser}`;
   
   // Add isClient check
@@ -96,9 +105,7 @@ export default function TradingPairPage() {
   }, [isClient, searchParams]);
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
-  const [candleData, setCandleData] = useState<
-    { time: number; open: number; high: number; low: number; close: number }[]
-  >([]);
+  const [candleData, setCandleData] = useState<CandlestickData[]>([]);
   const [tradeType, setTradeType] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [pair, setPair] = useState<any>(null);
@@ -223,7 +230,7 @@ export default function TradingPairPage() {
     if (!chartContainerRef.current || !pair || candleData.length === 0) return;
 
     let chart: IChartApi | undefined;
-    let candlestickSeries: CandlestickSeriesApi | undefined;
+    let candlestickSeries: ISeriesApi<"Candlestick"> | undefined;
     let isDisposed = false;
 
     const initializeChart = () => {
@@ -495,7 +502,7 @@ New balance: ${updatedBalance.newBalance} USDT
   }, [userId]);
 
   const refreshBalance = async (): Promise<number> => {
-    const currentUserId = userId || searchParams.get('user_id');
+    const currentUserId = userId || (searchParams ? searchParams.get('user_id') : null);
     
     if (!currentUserId) {
       console.warn("No userId available for balance refresh");
