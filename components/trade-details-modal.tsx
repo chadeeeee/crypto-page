@@ -30,37 +30,41 @@ const formatTime = (timestamp: number): string => {
 
 // Debug function to directly check user settings
 async function debugUserSettings() {
-  if (!isBrowser) return { sdelka_mode: "true" };
+  if (!isBrowser) return { sdelka_mode: "false" }; // Default for server
   
   try {
     const userId = safeLocalStorage.getItem("user_id");
-    if (!userId) return null;
+    if (!userId) {
+      console.error("❌ debugUserSettings: No user_id found in localStorage");
+      return null;
+    }
     
-    // Get sdelka_mode from user_<userId> table
+    // ТОЛЬКО получение из БД - единственный источник
+    console.log(`🔍 ТОЛЬКО БД: Прямой запрос к таблице user_${userId}`);
     try {
       const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
         headers: {
-          "Cache-Control": "no-cache",
+          "Cache-Control": "no-cache, no-store, must-revalidate",
           "Pragma": "no-cache",
+          "Expires": "0"
         },
       });
       
       if (response.ok) {
         const data = await response.json();
-        console.log("DIRECT API CHECK - User data:", data);
+        console.log(`✅ ПОЛУЧЕНО ИЗ БД: user_${userId}.sdelka_mode = ${data.sdelka_mode}`);
         return data;
+      } else {
+        console.error(`❌ ОШИБКА: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
+        return { sdelka_mode: "false" }; // Safe default
       }
     } catch (e) {
-      console.log("API not available, using fallback");
+      console.error("❌ КРИТИЧЕСКАЯ ОШИБКА: Проблема при запросе к таблице пользователя:", e);
+      return { sdelka_mode: "false" }; // Safe default
     }
-    
-    // Fallback: check if there's a value in localStorage
-    const sdelkaMode = safeLocalStorage.getItem("sdelka_mode", "true");
-    console.log("Using localStorage fallback for sdelka_mode:", sdelkaMode);
-    return { sdelka_mode: sdelkaMode };
   } catch (error) {
-    console.error("Debug user settings error:", error);
-    return { sdelka_mode: "true" }; // Default to wins if all else fails
+    console.error("❌ ОБЩАЯ ОШИБКА: Проблема в debugUserSettings:", error);
+    return { sdelka_mode: "false" }; // Safe default
   }
 }
 

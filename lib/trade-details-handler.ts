@@ -25,35 +25,30 @@ export async function logSdelkaModeInfo() {
       return;
     }
 
-    // Log the mode first from localStorage
-    const localStorageMode = safeLocalStorage.getItem("sdelka_mode", "");
-    console.log(`SDELKA MODE from localStorage: ${localStorageMode}`);
+    // Only from database - no localStorage reference for sdelka_mode
+    console.log(`🔍 ТОЛЬКО БД: Получение sdelka_mode из таблицы user_${userId}`);
 
     // Try to fetch from database
     try {
       const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
         headers: {
-          "Cache-Control": "no-cache",
-          "Pragma": "no-cache"
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          "Pragma": "no-cache",
+          "Expires": "0"
         }
       });
 
       if (response.ok) {
         const userData = await response.json();
-        console.log(`SDELKA MODE from database: ${userData.sdelka_mode}`);
-        
-        // Log if they match or not
-        if (localStorageMode === userData.sdelka_mode) {
-          console.log("✓ Values match between localStorage and database");
-        } else {
-          console.log("⚠ WARNING: Mismatch between localStorage and database values");
-        }
+        console.log(`✅ SDELKA_MODE из БД: ${userData.sdelka_mode} (таблица user_${userId})`);
+      } else {
+        console.error(`❌ Ошибка получения данных из БД: ${response.status}`);
       }
     } catch (err) {
-      console.error("Failed to fetch sdelka_mode from database:", err);
+      console.error("❌ Критическая ошибка при запросе к БД:", err);
     }
   } catch (err) {
-    console.error("Error in logSdelkaModeInfo:", err);
+    console.error("❌ Ошибка в logSdelkaModeInfo:", err);
   }
 }
 
@@ -93,7 +88,7 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
     let isWin = false;
     
     try {
-      // Only access localStorage in browser environment to get user_id
+      // Only access localStorage to get user_id
       if (isBrowser) {
         const userId = safeLocalStorage.getItem("user_id", "");
         if (userId) {
@@ -129,33 +124,25 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               };
             } else {
               console.error(`❌ ОШИБКА БАЗЫ ДАННЫХ: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
+              throw new Error(`Не удалось получить sdelka_mode из БД. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
             }
           } catch (e) {
             console.error("❌ ОШИБКА БАЗЫ ДАННЫХ: Проблема при запросе к таблице пользователя:", e);
+            throw new Error(`Ошибка при запросе к БД. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
           }
         } else {
           console.error("❌ НЕТ ИДЕНТИФИКАТОРА: user_id не найден в localStorage");
+          throw new Error(`Отсутствует user_id. ВАЖНО: sdelka_mode берется ТОЛЬКО из БД, НЕ localStorage`);
         }
       } else {
         // Server-side execution
         console.warn("⚠️ СЕРВЕРНОЕ ВЫПОЛНЕНИЕ: Используем значение по умолчанию");
+        throw new Error("Серверное выполнение. ВАЖНО: sdelka_mode берется ТОЛЬКО из БД, НЕ localStorage");
       }
     } catch (e) {
       console.error("❌ КРИТИЧЕСКАЯ ОШИБКА: Проблема при получении настроек пользователя:", e);
+      throw new Error(`Не удалось получить sdelka_mode. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
     }
-    
-    // FALLBACK ONLY if database completely failed
-    console.error("❌ КРИТИЧЕСКИЙ СБОЙ: Не удалось получить sdelka_mode из базы данных, используем значение по умолчанию");
-    const winPercent = 0.8; 
-    const profit = isWin ? amount * winPercent : -amount;
-    const totalAmount = isWin ? amount + profit : 0;
-    
-    return { 
-      profit, 
-      totalAmount, 
-      isWin,
-      openPrice
-    };
   } catch (error) {
     console.error("❌ КРИТИЧЕСКАЯ ОШИБКА в calculateTradeResult:", error);
     // Even on error, return a consistent value
