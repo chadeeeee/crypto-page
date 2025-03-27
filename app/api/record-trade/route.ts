@@ -25,7 +25,9 @@ export async function POST(request: Request) {
 
     // Format the trade record string as requested
     const direction = tradeType === "buy" ? "Вверх" : "Вниз";
-    const profitWithSign = profit >= 0 ? `+${profit.toFixed(2)}` : `${profit.toFixed(2)}`;
+    const profitWithSign = typeof profit === 'number' && !isNaN(profit)
+      ? (profit >= 0 ? `+${profit.toFixed(2)}` : `${profit.toFixed(2)}`)
+      : '+0.00';
     const tradeRecord = `${cryptoName}USDT | ${amount} USDT | ${direction} | ${profitWithSign} USDT`;
 
     const tableName = pgp.as.name(`data_${userId}`);

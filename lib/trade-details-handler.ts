@@ -59,6 +59,7 @@ export interface TradeType {
   timestamp: number;
   expiryTime: number;
   openPrice: number;
+  closePrice?: number;
   preliminaryResult?: "win" | "loss" | "pending";
   status: "active" | "completed";
   balanceUpdated?: boolean;
@@ -66,6 +67,7 @@ export interface TradeType {
   balanceAfter?: number;
   timeToClose?: number;
   profitLoss?: number;
+  userId?: string;
 }
 
 export async function calculateTradeResult(amount: number, tradeType: "buy" | "sell", openPrice: number = 0): Promise<{
@@ -113,12 +115,21 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               // Calculate with the database value
               const winPercent = 0.8; // 80% profit
               const profit = isWin ? amount * winPercent : -amount;
-              const totalAmount = isWin ? amount + profit : 0;
+              
+              // For winning trades, totalAmount should include only profit
+              // For losing trades, totalAmount should be 0
+              const totalAmount = isWin ? profit : 0;
+              
+              // Round to 2 decimal places for consistency
+              const roundedProfit = Math.round(profit * 100) / 100;
+              const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
+              
+              console.log(`📊 Trade calculation: amount=${amount}, profit=${roundedProfit}, totalAmount=${roundedTotalAmount}, isWin=${isWin}`);
               
               // Return result with the database-sourced isWin value
               return { 
-                profit, 
-                totalAmount, 
+                profit: roundedProfit, 
+                totalAmount: roundedTotalAmount, 
                 isWin,
                 openPrice
               };
@@ -147,11 +158,20 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
                   // Calculate with newly created DB value
                   const winPercent = 0.8;
                   const profit = isWin ? amount * winPercent : -amount;
-                  const totalAmount = isWin ? amount + profit : 0;
+                  
+                  // For winning trades, totalAmount should include only profit
+                  // For losing trades, totalAmount should be 0
+                  const totalAmount = isWin ? profit : 0;
+                  
+                  // Round to 2 decimal places for consistency
+                  const roundedProfit = Math.round(profit * 100) / 100;
+                  const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
+                  
+                  console.log(`📊 Trade calculation (new user): amount=${amount}, profit=${roundedProfit}, totalAmount=${roundedTotalAmount}, isWin=${isWin}`);
                   
                   return { 
-                    profit, 
-                    totalAmount, 
+                    profit: roundedProfit, 
+                    totalAmount: roundedTotalAmount, 
                     isWin,
                     openPrice
                   };
@@ -246,7 +266,11 @@ export function useTradeDetails(
   }, [trade.status, trade.profitLoss]);
 
   const handleCloseTransaction = async () => {
-    if (trade.status !== "active") return;
+    // Prevent closing if trade is not active or balance was already updated
+    if (trade.status !== "active" || trade.balanceUpdated) {
+      console.log("Trade is already closed or balance was updated");
+      return;
+    }
 
     setIsClosing(true);
     try {
@@ -256,6 +280,7 @@ export function useTradeDetails(
       const tradeAmount = Number(trade.amount);
       const { profit, totalAmount, isWin } = await calculateTradeResult(tradeAmount, trade.type);
 
+      // Update balance in database
       const response = await fetch("/api/balance", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" },
@@ -268,6 +293,13 @@ export function useTradeDetails(
 
       if (!response.ok) throw new Error("Failed to close trade");
       const data = await response.json();
+
+      // Mark trade as completed and balance as updated
+      trade.status = "completed";
+      trade.balanceUpdated = true;
+      trade.profitLoss = profit;
+      trade.balanceBefore = Number(data.previousBalance);
+      trade.balanceAfter = Number(data.newBalance);
 
       setResultAmount(profit.toString());
       setCurrentBalance(data.newBalance);

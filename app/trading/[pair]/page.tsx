@@ -359,9 +359,11 @@ export default function TradingPairPage() {
 
           // Calculate the result based on the sdelka_mode
           if (sdelkaMode === "true" || sdelkaMode === "win") {
-            // Win scenario: user gets back their trade amount plus profit
+            // Win scenario: user gets only profit
             profit = tradeAmount * winPercent;
-            resultAmount = tradeAmount + profit; // Total amount to add to balance
+            // Округляем с двумя знаками после запятой
+            profit = Math.round(profit * 100) / 100;
+            resultAmount = profit; // Используем округленное значение
             isWin = true;
             console.log(`✅ WIN MODE: Bet = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
           } else {
@@ -632,8 +634,11 @@ New balance: ${updatedBalance.newBalance} USDT
   ==============================
       `);
       
-      // IMMEDIATELY add the Total Amount to the balance after seeing the success log
-      console.log(`💰 CRITICAL: Immediately adding Total Amount (${totalAmount}) to user's balance`);
+      // Округляем перед отправкой
+      const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
+
+      // IMMEDIATELY add the Total Amount to the balance
+      console.log(`💰 CRITICAL: Immediately adding Total Amount (${roundedTotalAmount}) to user's balance`);
       try {
         const addTotalResponse = await fetch("/api/balance", {
           method: "POST",
@@ -645,7 +650,7 @@ New balance: ${updatedBalance.newBalance} USDT
           },
           body: JSON.stringify({
             user_id: userId,
-            amount: totalAmount, // Add the total amount back to balance immediately
+            amount: roundedTotalAmount, // Используем округленное значение
             operation: "trade_instant_profit"
           }),
         });
