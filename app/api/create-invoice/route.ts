@@ -15,7 +15,7 @@ const SUPPORTED_CRYPTOBOT_CRYPTO = [
 ];
 
 // Резервний курс для RUB -> USDT та USD -> USDT
-const FALLBACK_RUB_TO_USDT_RATE = 0.010; // 1 RUB = 0.010 USDT
+const FALLBACK_RUB_TO_USDT_RATE = 0.010; // 1 RUB = 0.01
 const FALLBACK_USD_TO_USDT_RATE = 1; // 1 USD ≈ 1 USDT (оновіть за поточним курсом)
 
 // Додаємо резервні ціни для популярних криптовалют
