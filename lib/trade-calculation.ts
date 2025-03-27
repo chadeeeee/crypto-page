@@ -32,8 +32,8 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
   if (isWin) {
     // Выигрыш: amount * win_percent
     profit = amount * winPercent;
-    // Общая сумма: только прибыль (без возврата ставки)
-    totalAmount = profit;
+    // Общая сумма: должна включать и ставку, и прибыль
+    totalAmount = amount + profit;
   } else {
     // Проигрыш: -amount
     profit = -amount;
