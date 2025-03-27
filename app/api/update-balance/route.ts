@@ -11,12 +11,20 @@ const pool = new Pool({
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { user_id, amount, operation, trade_details } = body;
+    // Добавляем логирование тела запроса для отладки
+    const requestBody = await request.json();
+    console.log("UPDATE BALANCE REQUEST BODY:", JSON.stringify(requestBody, null, 2));
     
+    // Извлекаем параметры
+    const { user_id, amount, operation = 'update', trade_details = {} } = requestBody;
+    
+    // Проверяем корректность данных
     if (!user_id || amount === undefined) {
-      return NextResponse.json({ error: "user_id та amount обов'язкові" }, { status: 400 });
+      console.error("Missing required fields: user_id or amount");
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
+    
+    console.log(`Attempting to update balance for user ${user_id} with amount ${amount}`);
     
     let client;
     

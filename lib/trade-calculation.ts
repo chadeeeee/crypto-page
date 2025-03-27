@@ -44,6 +44,18 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
   profit = Math.round(profit * 100) / 100;
   totalAmount = Math.round(totalAmount * 100) / 100;
   
+  // Логируем результат для отладки
+  console.log(`
+========= TRADE CALCULATION (LIB) =========
+User ID: ${userId}
+Amount: ${amount} USDT
+Is Win: ${isWin}
+Win Percent: ${winPercent}
+Profit: ${profit} USDT
+Total Amount: ${totalAmount} USDT
+==============================
+  `);
+  
   return {
     profit,
     totalAmount,

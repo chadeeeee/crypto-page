@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
+import { Pool } from 'pg';
 const db = require("../../../lib/db");
+
+// Додайте ініціалізацію pool
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+});
 
 // Function to safely parse and round a numeric amount
 function safeParseAmount(amount: any): number {
@@ -96,133 +103,85 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-    try {
-        const body = await request.json();
-        console.log("Отримано POST-запит до /api/balance:", body);
-        
-        const { user_id, amount, operation = 'unknown' } = body;
-        
-        if (!user_id) {
-            console.error("❌ Помилка: відсутній user_id");
-            return NextResponse.json({ error: "User ID is required" }, { status: 400 });
-        }
-        
-        // Validate amount
-        if (amount === undefined || amount === null) {
-            console.error("❌ Помилка: amount is required");
-            return NextResponse.json({ error: "Amount is required" }, { status: 400 });
-        }
-        
-        const userTable = `user_${user_id}`;
-        
-        try {
-            // Check if user table exists
-            const tableCheckQuery = `
-                SELECT EXISTS (
-                  SELECT FROM information_schema.tables 
-                  WHERE table_name = $1
-                );
-            `;
-            
-            const tableCheckResult = await db.query(tableCheckQuery, [userTable]);
-            if (!tableCheckResult.rows[0].exists) {
-                console.log(`User table ${userTable} does not exist, creating it...`);
-                
-                // Create user table
-                await db.query(`
-                    CREATE TABLE ${userTable} (
-                        id SERIAL PRIMARY KEY,
-                        user_id VARCHAR(255) NOT NULL,
-                        sdelka_mode VARCHAR(5) DEFAULT 'false',
-                        balance NUMERIC(15, 2) DEFAULT 1000.00,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                    );
-                `);
-                
-                // Insert default data
-                await db.query(`
-                    INSERT INTO ${userTable} (user_id, balance)
-                    VALUES ($1, 1000.00)
-                `, [user_id]);
-                
-                console.log(`✅ Created user table ${userTable} with default balance of 1000.00`);
-            }
-            
-            // Get current balance and ensure it's a valid number
-            const result = await db.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-            let previousBalance = 0;
-            
-            if (result.rows.length > 0) {
-                previousBalance = safeParseAmount(result.rows[0].balance);
-            }
-            
-            // Parse the amount to add/subtract
-            const safeAmount = safeParseAmount(amount);
-            
-            // Calculate new balance using precise decimal arithmetic
-            const newBalance = safeParseAmount(previousBalance + safeAmount);
-            
-            console.log(`Balance calculation:
-                Previous balance: ${previousBalance}
-                Amount to add: ${safeAmount}
-                New balance: ${newBalance}
-                Operation: ${operation}
-            `);
-            
-            // Update the balance with explicit numeric casting
-            const updateQuery = `
-                UPDATE ${userTable}
-                SET balance = CAST($1 AS numeric(15,2))
-                RETURNING balance
-            `;
-            
-            const updateResult = await db.query(updateQuery, [newBalance]);
-            const updatedBalance = updateResult.rows[0] ? safeParseAmount(updateResult.rows[0].balance) : newBalance;
-            
-            console.log(`Balance updated: ${previousBalance.toFixed(2)} → ${updatedBalance.toFixed(2)} (${operation})`);
-            
-            // Ensure transactions table exists before logging
-            const transactionsTableReady = await ensureTransactionsTable();
-            
-            if (transactionsTableReady) {
-                // Log the transaction
-                try {
-                    await db.query(`
-                        INSERT INTO transactions (user_id, amount, balance_before, balance_after, operation)
-                        VALUES ($1, $2::numeric(15,2), $3::numeric(15,2), $4::numeric(15,2), $5)
-                    `, [
-                        user_id, 
-                        safeAmount, 
-                        previousBalance, 
-                        updatedBalance, 
-                        operation
-                    ]);
-                    console.log('✅ Transaction logged successfully');
-                } catch (logError) {
-                    console.error('⚠️ Failed to log transaction:', logError);
-                    // Non-blocking - continue even if logging fails
-                }
-            }
-            
-            return NextResponse.json({
-                previousBalance: previousBalance.toFixed(2),
-                newBalance: updatedBalance.toFixed(2),
-                change: safeAmount.toFixed(2),
-                operation
-            });
-            
-        } catch (error) {
-            console.error("❌ Помилка бази даних:", error);
-            return NextResponse.json({ 
-                error: "Database error", 
-                details: error.message || String(error)
-            }, { status: 500 });
-        }
-    } catch (error) {
-        console.error("❌ Глобальна помилка:", error);
-        return NextResponse.json({ 
-            error: "Error processing request",
-            details: error.message || String(error)
-        }, { status: 500 });
+  try {
+    // Додаємо логування для цього запиту
+    console.log("🔄 POST request to /api/balance");
+    const body = await request.json();
+    console.log("📝 Request body:", body);
+    
+    console.log(`
+======== INCOMING BALANCE UPDATE REQUEST ========
+Timestamp: ${new Date().toISOString()}
+Method: POST
+URL: /api/balance
+Headers: ${JSON.stringify(request.headers)}
+Body: ${JSON.stringify(body)}
+==============================================
+`);
+    
+    const { user_id, amount, operation } = body;
+    
+    if (!user_id || amount === undefined) {
+      console.error("❌ Missing required fields: user_id or amount");
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
+    
+    // Використовуємо db замість pool
+    const userTable = `user_${user_id}`;
+      
+    // Перевіряємо наявність таблиці
+    const tableExistsQuery = `
+      SELECT EXISTS (
+        SELECT FROM information_schema.tables 
+        WHERE table_schema = 'public' 
+        AND table_name = $1
+      )
+    `;
+    
+    const tableExists = await db.query(tableExistsQuery, [userTable.toLowerCase()]);
+    
+    if (!tableExists.rows[0].exists) {
+      console.error(`❌ Table ${userTable} does not exist`);
+      return NextResponse.json({ error: "User table not found" }, { status: 404 });
+    }
+    
+    // Отримуємо поточний баланс
+    const balanceResult = await db.query(`SELECT balance FROM ${userTable} LIMIT 1`);
+    const currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
+    const newBalance = currentBalance + parseFloat(amount);
+    
+    console.log(`
+========= BALANCE UPDATE API =========
+User ID: ${user_id}
+Table: ${userTable}
+Current Balance: ${currentBalance}
+Amount to Add: ${amount}
+New Balance: ${newBalance}
+Operation: ${operation || 'update'}
+==============================
+      `);
+      
+    // Оновлюємо баланс
+    console.log(`
+======== EXECUTING BALANCE UPDATE ========
+UPDATE ${userTable} SET balance = ${newBalance}
+Previous balance: ${currentBalance}
+Amount to add: ${amount}
+New balance: ${newBalance}
+========================================
+`);
+
+    await db.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
+    
+    return NextResponse.json({
+      success: true,
+      previousBalance: currentBalance,
+      newBalance: newBalance,
+      operation: operation
+    });
+  } catch (error: any) {
+    console.error("❌ Database error:", error);
+    console.error("❌ Error stack:", error.stack);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 }

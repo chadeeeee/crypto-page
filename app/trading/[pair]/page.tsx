@@ -359,11 +359,12 @@ export default function TradingPairPage() {
 
           // Calculate the result based on the sdelka_mode
           if (sdelkaMode === "true" || sdelkaMode === "win") {
-            // Win scenario: user gets only profit
+            // Win scenario: user gets original amount + profit
             profit = tradeAmount * winPercent;
             // Округляем с двумя знаками после запятой
             profit = Math.round(profit * 100) / 100;
-            resultAmount = profit; // Используем округленное значение
+            // ВИПРАВЛЕНО: додаємо початкову ставку + прибуток
+            resultAmount = tradeAmount + profit; 
             isWin = true;
             console.log(`✅ WIN MODE: Bet = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
           } else {

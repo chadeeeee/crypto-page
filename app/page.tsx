@@ -183,7 +183,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     red: 0
   });
 
-  const [totalBalance, setTotalBalance] = useState("0.00");
+  const [totalBalance, setTotalBalance] = useState("0");
 
   // Add these new state variables
   const [isTradeDetailsModalOpen, setIsTradeDetailsModalOpen] = useState(false);
@@ -744,7 +744,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
                       </div>
                       <div>
                         <div className="text-gray-900">{crypto.name}</div>
-                        <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0.00"}</div>
+                        <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0"}</div>
                       </div>
                     </div>
                     <div className="text-gray-900">{crypto.balance || 0}</div>

@@ -47,59 +47,23 @@ Timestamp: ${new Date().toISOString()}
       const isWin = Math.random() > 0.5; // Симуляція перемоги/програшу
       const profitPercent = isWin ? 0.95 : -1.0; // 95% прибутку або повна втрата
       const profit = tradeAmount * profitPercent;
-      const newBalance = currentBalance + profit;
+      const newBalance = currentBalance + (isWin ? tradeAmount + profit : 0);
 
-      // Оновлюємо баланс
-      await client.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
-
-      // Логуємо результат операції на сервері
+      // Более подробное логирование
       console.log(`
 ========= TRADE CLOSED - SERVER SIDE =========
 User ID: ${user_id}
 Trade ID: ${trade_id}
 Result: ${isWin ? 'WIN 🟢' : 'LOSS 🔴'}
 Previous Balance: ${currentBalance} USDT
+Profit Amount: ${profit.toFixed(2)} USDT (${profitPercent * 100}%)
+Amount to Add to Balance: ${isWin ? tradeAmount + profit : 0} USDT
 New Balance: ${newBalance} USDT
-Profit: ${profit.toFixed(2)} USDT (${profitPercent * 100}%)
 ==============================
       `);
 
+      // Оновлюємо баланс
+      await client.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
+
       // Зберігаємо результат у таблицю логів
       await client.query(`
-        CREATE TABLE IF NOT EXISTS trade_logs (
-          id SERIAL PRIMARY KEY,
-          user_id TEXT NOT NULL,
-          trade_id TEXT NOT NULL,
-          trade_type TEXT NOT NULL,
-          amount NUMERIC NOT NULL,
-          profit NUMERIC NOT NULL,
-          previous_balance NUMERIC NOT NULL,
-          new_balance NUMERIC NOT NULL,
-          is_win BOOLEAN NOT NULL,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      await client.query(`
-        INSERT INTO trade_logs (
-          user_id, trade_id, trade_type, amount, profit, 
-          previous_balance, new_balance, is_win
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-          currentBalance, newBalance, isWin]);
-
-      return NextResponse.json({
-        success: true,
-        previousBalance: currentBalance,
-        newBalance,
-        profit,
-        is_win: isWin
-      });
-    } finally {
-      client.release();
-    }
-  } catch (error: any) {
-    console.error('Error closing trade:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-} 

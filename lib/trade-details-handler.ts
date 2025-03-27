@@ -116,9 +116,8 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
               const winPercent = 0.8; // 80% profit
               const profit = isWin ? amount * winPercent : -amount;
               
-              // For winning trades, totalAmount should include only profit
-              // For losing trades, totalAmount should be 0
-              const totalAmount = isWin ? profit : 0;
+              // For winning trades, totalAmount should include BOTH original amount AND profit
+              const totalAmount = isWin ? amount + profit : 0;
               
               // Round to 2 decimal places for consistency
               const roundedProfit = Math.round(profit * 100) / 100;
@@ -159,9 +158,8 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
                   const winPercent = 0.8;
                   const profit = isWin ? amount * winPercent : -amount;
                   
-                  // For winning trades, totalAmount should include only profit
-                  // For losing trades, totalAmount should be 0
-                  const totalAmount = isWin ? profit : 0;
+                  // For winning trades, totalAmount should include BOTH original amount AND profit
+                  const totalAmount = isWin ? amount + profit : 0;
                   
                   // Round to 2 decimal places for consistency
                   const roundedProfit = Math.round(profit * 100) / 100;
