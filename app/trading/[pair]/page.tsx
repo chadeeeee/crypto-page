@@ -322,13 +322,20 @@ export default function TradingPairPage() {
       
       const now = Date.now();
       const expiredTrades = transactions.filter(t => {
+        // Спочатку перевіряємо чи угода ще не оброблена
+        if (t.balanceUpdated === true) {
+          return false;
+        }
+        
+        // Потім перевіряємо статус
+        if (t.status !== "active") {
+          return false;
+        }
+        
+        // І нарешті чи пройшов термін
         const isExpired = t.expiryTime <= now;
-        const isActive = t.status === "active";
-        const notUpdated = !t.balanceUpdated;
         
-        console.log(`Trade ${t.id}: Expired=${isExpired}, Active=${isActive}, NotUpdated=${notUpdated}, Status=${t.status}`);
-        
-        return isExpired && isActive && notUpdated;
+        return isExpired;
       });
       
       if (expiredTrades.length === 0) {
@@ -712,6 +719,7 @@ export default function TradingPairPage() {
       if (!userId) return;
       
       try {
+        // URL залишаємо той самий, API тепер працює з персональною таблицею
         const response = await fetch(`/api/transactions?user_id=${userId}`);
         
         if (!response.ok) {
@@ -721,22 +729,47 @@ export default function TradingPairPage() {
         
         const data = await response.json();
         if (data.success && data.transactions) {
+          console.log("Loaded transactions:", data.transactions);
+          
+          // Переконуємося, що транзакції зі статусом completed мають balanceUpdated=true
+          const fixedTransactions = data.transactions.map((t: any) => {
+            // Якщо угода вже закрита, то вона автоматично повинна мати balanceUpdated=true
+            if (t.status === "completed" && t.balance_updated === false) {
+              console.log(`Fixing transaction ${t.id} - marking as balanceUpdated=true`);
+              
+              // Виправляємо в базі даних
+              fetch('/api/transactions', {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  userId,
+                  transactionId: t.id,
+                  updates: {
+                    balanceUpdated: true
+                  }
+                }),
+              }).catch(err => console.error(`Failed to update transaction ${t.id}:`, err));
+              
+              return {...t, balance_updated: true};
+            }
+            return t;
+          });
+          
           // Преобразуем данные из БД в формат, понятный компоненту
-          const uiTransactions = data.transactions.map((t: any) => ({
+          const uiTransactions = fixedTransactions.map((t: any) => ({
             id: t.id.toString(),
             type: t.type as "buy" | "sell",
             amount: t.amount,
-            timestamp: parseInt(t.created_at), // Обов'язково переконуємося, що це число
-            expiryTime: parseInt(t.expiry_time), // Обов'язково переконуємося, що це число
+            timestamp: t.created_at, // Используем created_at вместо timestamp
+            expiryTime: t.expiry_time,
             openPrice: parseFloat(t.amount),
             status: t.status as "active" | "completed",
             preliminaryResult: t.preliminary_result as "win" | "loss" | "pending" | undefined,
-            // Переконуємося, що balanceUpdated - це булеве значення
-            balanceUpdated: t.balance_updated === true || t.balance_updated === 'true',
+            balanceUpdated: t.balance_updated,
             profitLoss: t.profit_loss ? parseFloat(t.profit_loss) : undefined
           }));
-          
-          console.log("Loaded transactions:", uiTransactions);
           
           // Гарантируем, что сделки отсортированы от новых к старым
           uiTransactions.sort((a, b) => b.timestamp - a.timestamp);

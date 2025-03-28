@@ -66,9 +66,7 @@ export async function GET(request: Request) {
       created_at: parseInt(row.created_at),
       expiry_time: parseInt(row.expiry_time),
       // Преобразуем остальные поля при необходимости
-      profit_loss: row.profit_loss !== null ? parseFloat(row.profit_loss) : null,
-      // Переконуємося, що поле balance_updated явно конвертовано в булеве значення
-      balance_updated: row.balance_updated === true
+      profit_loss: row.profit_loss !== null ? parseFloat(row.profit_loss) : null
     }));
     
     return NextResponse.json({
