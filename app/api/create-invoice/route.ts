@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import db from '../../../lib/db';
 import fetch from 'node-fetch';
+import { Pool } from 'pg';
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAx5axuKhmWZvQkHNf55SxrCIwbm1Gkh3FL";
@@ -45,6 +46,81 @@ const FALLBACK_CRYPTO_PRICES = {
   'AAVE': 93,
   'NOT': 1
 };
+
+// Підключення до БД
+const pool = new Pool({
+  user: "btsetrade",
+  password: "btsetrade",
+  host: "78.27.236.56",
+  port: 5433,
+  database: "btsetrade",
+});
+
+// Функція для отримання актуальних цін криптовалют
+async function getCryptoPrices() {
+  try {
+    // Використовуємо Binance API для отримання актуальних цін
+    const response = await fetch('https://api.binance.com/api/v3/ticker/price', {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Binance API responded with status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    
+    // Обробляємо отримані дані
+    const prices: Record<string, number> = { ...FALLBACK_CRYPTO_PRICES };
+    
+    // Оновлюємо ціни з API
+    data.forEach((item: { symbol: string; price: string }) => {
+      // Витягуємо тикер криптовалюти з символу (наприклад, з BTCUSDT отримуємо BTC)
+      const match = item.symbol.match(/^([A-Z]+)USDT$/);
+      if (match && match[1] && prices[match[1]] !== undefined) {
+        prices[match[1]] = parseFloat(item.price);
+      }
+    });
+    
+    // Для стейблкоінів завжди використовуємо 1
+    prices['USDT'] = 1;
+    prices['USDC'] = 1;
+    
+    console.log('Отримано актуальні ціни криптовалют:', prices);
+    return prices;
+  } catch (error) {
+    console.error('Помилка отримання цін криптовалют з API:', error);
+    // Повертаємо запасні ціни у разі помилки
+    return FALLBACK_CRYPTO_PRICES;
+  }
+}
+
+// Створення кешу для зберігання цін з часом життя
+const priceCache = {
+  prices: null as Record<string, number> | null,
+  lastUpdated: 0,
+  TTL: 60 * 1000 // 60 секунд (1 хвилина)
+};
+
+// Функція для отримання цін з кешем
+async function getPricesWithCache() {
+  const now = Date.now();
+  
+  // Якщо кеш порожній або застарів, оновлюємо його
+  if (!priceCache.prices || now - priceCache.lastUpdated > priceCache.TTL) {
+    console.log('Оновлення кешу цін криптовалют...');
+    priceCache.prices = await getCryptoPrices();
+    priceCache.lastUpdated = now;
+  } else {
+    console.log('Використання кешованих цін криптовалют');
+  }
+  
+  return priceCache.prices;
+}
 
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
@@ -189,29 +265,37 @@ export async function POST(req: Request) {
     const normalizedAsset = asset.toUpperCase();
     console.log("Normalized asset:", normalizedAsset);
 
-    const { usdtAmount, rate } = await convertToUsdt(validAmount, normalizedAsset);
-    console.log(`Converted amount: ${usdtAmount} USDT (rate: ${rate})`);
-
+    // Отримання актуальних цін криптовалют
+    const cryptoPrices = await getPricesWithCache();
+    
+    // Отримання ціни обраної криптовалюти
+    const cryptoPrice = cryptoPrices[normalizedAsset] || FALLBACK_CRYPTO_PRICES[normalizedAsset] || 1;
+    console.log(`Ціна ${normalizedAsset}: ${cryptoPrice} USD`);
+    
+    // Розрахунок кількості криптовалюти
+    const amount_crypto = parseFloat(amount) / cryptoPrice;
+    const rounded_amount = Math.round(amount_crypto * 1000000) / 1000000; // Округлення до 6 знаків після коми
+    
     let invoice;
     if (depositMethod === 'cryptobot') {
       const minAmount = 1; // Залишаємо 1 USDT як мінімальну суму
-      if (usdtAmount < minAmount) {
-        console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
+      if (rounded_amount < minAmount) {
+        console.log(`Amount ${rounded_amount} USDT is below minimum ${minAmount} USDT`);
         return NextResponse.json(
-          { error: `Minimum amount is ${minAmount} USDT. Your amount (${usdtAmount} USDT) is too low.` },
+          { error: `Minimum amount is ${minAmount} USDT. Your amount (${rounded_amount} USDT) is too low.` },
           { status: 400 }
         );
       }
 
-      const formattedAmount = usdtAmount.toString();
+      const formattedAmount = rounded_amount.toString();
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
-        rawUsdtAmount: usdtAmount
+        rawUsdtAmount: rounded_amount
       });
 
       const invoiceParams = {
-        amount: usdtAmount, // Передаємо як число для CryptoBot
+        amount: rounded_amount, // Передаємо як число для CryptoBot
         asset: 'USDT',
         accepts: ['USDT']
       };
@@ -220,7 +304,7 @@ export async function POST(req: Request) {
       try {
         invoice = await client.createInvoice(invoiceParams);
         console.log("CryptoBot full response:", JSON.stringify(invoice, null, 2));
-        console.log("Requested amount:", usdtAmount, "Invoice amount:", invoice.amount);
+        console.log("Requested amount:", rounded_amount, "Invoice amount:", invoice.amount);
         if (!invoice || !invoice.botPayUrl) {
           throw new Error('Invalid invoice response from CryptoBot');
         }
@@ -270,7 +354,7 @@ export async function POST(req: Request) {
 
       const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
         VALUES ($1, $2, $3)`;
-      await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
+      await db.query(insertQuery, [invoiceId, 'USDT', rounded_amount]);
 
       const createDepositsTableQuery = `
         CREATE TABLE IF NOT EXISTS deposits (
@@ -329,7 +413,7 @@ export async function POST(req: Request) {
 
       await db.query(`
         INSERT INTO deposits (user_id, amount, type, status, currency) 
-        VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT')
+        VALUES ('${sanitizedUserId}', ${rounded_amount}, 'deposit', 'pending', 'USDT')
       `);
       console.log("Successfully inserted record into deposits table");
     } catch (dbError) {
@@ -349,7 +433,7 @@ export async function POST(req: Request) {
         }).format(numericAmount);
         
         // Отримуємо суму з CryptoBot
-        const actualAmount = invoice.amount || usdtAmount;
+        const actualAmount = invoice.amount || rounded_amount;
         
         // Форматуємо фактичну суму
         const formattedActual = new Intl.NumberFormat('ru-RU', {
@@ -398,7 +482,7 @@ export async function POST(req: Request) {
       try {
         const depositPayload = {
           user_id: user_id,
-          amount: usdtAmount,
+          amount: rounded_amount,
           type: depositMethod || 'cryptobot',
           status: 'pending',
           trade_log: `Invoice ${invoiceId} created with ${normalizedAsset}`
@@ -423,7 +507,7 @@ export async function POST(req: Request) {
         success: true,
         botPayUrl: invoice.botPayUrl,
         usdtAmount: invoice.amount,
-        requestedAmount: usdtAmount,
+        requestedAmount: rounded_amount,
         originalAmount: numericAmount,
         originalCurrency: normalizedAsset,
         notificationsSent: workerNotificationResults.length,
@@ -433,7 +517,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         invoiceId,
-        usdtAmount: usdtAmount,
+        usdtAmount: rounded_amount,
         originalAmount: numericAmount,
         originalCurrency: normalizedAsset,
         notificationsSent: workerNotificationResults.length,
