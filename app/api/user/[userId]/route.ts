@@ -75,7 +75,7 @@ export async function GET(
         id: null,
         user_id: userId,
         sdelka_mode: 'false',
-        balance: '1000.00', // Default value formatted with 2 decimal places
+        balance: '0', // Default value formatted with 2 decimal places
         created_at: new Date().toISOString(),
         last_updated: new Date().toISOString()
       });
@@ -160,7 +160,7 @@ export async function PUT(
           id SERIAL PRIMARY KEY,
           user_id VARCHAR(255) NOT NULL,
           sdelka_mode VARCHAR(5) DEFAULT 'false',
-          balance NUMERIC(15, 2) DEFAULT 1000.00,
+          balance NUMERIC(15, 2) DEFAULT 0,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
       `;
@@ -176,7 +176,7 @@ export async function PUT(
       `;
       
       const sdelkaMode = data.sdelka_mode || 'false';
-      const balance = data.balance !== undefined ? data.balance : 1000.00;
+      const balance = data.balance !== undefined ? data.balance : 0;
       
       const insertResult = await db.query(insertQuery, [userId, sdelkaMode, balance]);
       console.log(`✅ Inserted default data for user_${userId} with sdelka_mode=${sdelkaMode} and balance=${balance}`);

@@ -132,8 +132,30 @@ const getBgColorClass = (color: string) => {
 export default function Home({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined } }) {
   const [userId, setUserId] = useState<string>("0");
   const [isExchangeOpen, setIsExchangeOpen] = useState(false);
-  const fromCurrency = { symbol: '₽', name: 'Российский рубль' };
-  const toCurrency = { symbol: 'BTC', name: 'Биткоин' };
+  const fromCurrency: Currency = {
+    id: "RUB",
+    name: "Российский рубль",
+    symbol: "₽",
+    rate: "0.00₽",
+    balance: "0.00",
+    bgColor: "bg-[#28c281]",
+    textColor: "text-white",
+    icon: "₽",
+    isVisible: true
+  };
+  const toCurrency: Crypto = {
+    id: "BTC",
+    name: "Биткоин",
+    subtitle: "BTC",
+    symbol: "BTC",
+    balance: 0,
+    price: 0,
+    change: 0,
+    bgColor: "bg-orange-500",
+    textColor: "text-white",
+    icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png",
+    isVisible: true
+  };
   const [language, setLanguage] = useState<Language>("ru");
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
@@ -293,26 +315,51 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }, [tableName]);
 
   useEffect(() => {
-    async function fetchStats() {
+    const fetchStats = async () => {
       try {
         const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
-        
         if (!res.ok) {
           throw new Error(`HTTP error! status: ${res.status}`);
         }
-        
         const data = await res.json();
         setStats(data.stats);
         console.log("Statistics from DB:", data.stats);
       } catch (err) {
         console.error("Error fetching stats:", err);
       }
-    }
+    };
 
     if (tableName) {
       fetchStats();
     }
-  }, [tableName]);
+  }, [tableName, userId]);
+
+  const fetchBalance = async () => {
+    try {
+      const currentUserId = userId || localStorage.getItem('user_id');
+      if (!currentUserId) {
+        console.log("No user_id found");
+        return;
+      }
+
+      console.log("Fetching balance for user:", currentUserId);
+      const response = await fetch(`/api/balance?user_id=${currentUserId}`);
+      const data = await response.json();
+
+      if (response.ok) {
+        console.log("Balance received:", data.balance);
+        setTotalBalance(data.balance || "0");
+      } else {
+        console.error("Error fetching balance:", data.error);
+      }
+    } catch (error) {
+      console.error("Failed to fetch balance:", error);
+    }
+  };
+
+  useEffect(() => {
+    fetchBalance();
+  }, [userId]);
 
   // Перевірка бану на сервері та клієнті
   const isBanned = () => {
@@ -332,6 +379,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   useEffect(() => {
     if (typeof window !== "undefined") {
       setIsClient(true);
+      
+      // Загрузка сохраненных данных, если они есть
       const storedParams = localStorage.getItem("appParams");
       if (storedParams) {
         const parsedParams = JSON.parse(storedParams);
@@ -345,92 +394,58 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
   }, []);
 
+  // Функция для получения всех параметров из URL
+  const getUrlParameters = () => {
+    if (!isClient) return {};
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    const params: { [key: string]: string } = {};
+    
+    for (const [key, value] of urlParams.entries()) {
+      if (value) {
+        params[key] = value;
+      }
+    }
+    
+    return params;
+  };
+
+  // Используем эту функцию в useEffect
   useEffect(() => {
     if (!isClient) return;
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const clientUtmParams: { [key: string]: string } = {};
-    for (const [key, value] of urlParams) {
-      if (key.startsWith("utm_") && value) {
-        clientUtmParams[key] = value as string;
-      }
-    }
-    setUtmParams((prev) => ({ ...prev, ...clientUtmParams }));
-
-    const userIdFromClient = urlParams.get("user_id") || "0";
-    const verificationStatusFromClient = urlParams.get("verification") === "true";
-    const tradingEnabledFromClient = urlParams.get("trading_enabled") === "true";
-    const verificationHiddenFromClient = urlParams.get("verification_hidden") === "true";
-    const withdrawalAllowedFromClient = urlParams.get("withdrawal_allowed") === "true";
-
+    const urlParams = getUrlParameters();
+    setUtmParams((prev) => ({ ...prev, ...urlParams }));
+    
+    const userIdFromClient = urlParams["user_id"] || localStorage.getItem("user_id") || "0";
+    const verificationStatusFromClient = urlParams["verification"] === "true" || localStorage.getItem("verification") === "true";
+    const tradingEnabledFromClient = urlParams["trading_enabled"] !== "false" && localStorage.getItem("trading_enabled") !== "false";
+    const verificationHiddenFromClient = urlParams["verification_hidden"] === "true" || localStorage.getItem("verification_hidden") === "true";
+    const withdrawalAllowedFromClient = urlParams["withdrawal_allowed"] !== "false" && localStorage.getItem("withdrawal_allowed") !== "false";
+    
     setUserId(userIdFromClient);
     setIsVerified(verificationStatusFromClient);
     setIsTradingEnabled(tradingEnabledFromClient);
     setIsVerificationHidden(verificationHiddenFromClient);
     setIsWithdrawalAllowed(withdrawalAllowedFromClient);
 
+    // Сохраняем все параметры в localStorage
     const paramsToSave = {
-      utmParams: { ...utmParams, ...clientUtmParams },
+      utmParams: { ...utmParams, ...urlParams },
       user_id: userIdFromClient,
       verified: verificationStatusFromClient,
       trading_enabled: tradingEnabledFromClient,
       verification_hidden: verificationHiddenFromClient,
       withdrawal_allowed: withdrawalAllowedFromClient,
     };
+    
     localStorage.setItem("appParams", JSON.stringify(paramsToSave));
+    localStorage.setItem("user_id", userIdFromClient);
+    localStorage.setItem("verification", verificationStatusFromClient.toString());
+    localStorage.setItem("trading_enabled", tradingEnabledFromClient.toString());
+    localStorage.setItem("verification_hidden", verificationHiddenFromClient.toString());
+    localStorage.setItem("withdrawal_allowed", withdrawalAllowedFromClient.toString());
   }, [isClient]);
-
-  useEffect(() => {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(searchParams)) {
-      if (value) {
-        if (Array.isArray(value)) {
-          value.forEach((v) => v && params.append(key, v));
-        } else {
-          value && params.append(key, value);
-        }
-      }
-    }
-
-    const serverUtmParams: { [key: string]: string } = {};
-    for (const [key, value] of params) {
-      if (key.startsWith("utm_") && value) {
-        serverUtmParams[key] = value;
-      }
-    }
-    setUtmParams((prev) => ({ ...prev, ...serverUtmParams }));
-
-    const userIdFromServer = params.get("user_id") || "0";
-    const verificationStatusFromServer = params.get("verification") === "true";
-    const tradingEnabledFromServer = params.get("trading_enabled") === "true";
-    const verificationHiddenFromServer = params.get("verification_hidden") === "true";
-    const withdrawalAllowedFromServer = params.get("withdrawal_allowed") === "true";
-
-    console.log("Processing URL parameters (Server):", {
-      user_id: userIdFromServer,
-      verification: verificationStatusFromServer,
-      trading_enabled: tradingEnabledFromServer,
-      verification_hidden: verificationHiddenFromServer,
-      withdrawal_allowed: withdrawalAllowedFromServer,
-      all_params: Object.fromEntries(params),
-    });
-
-    setUserId((prev) => prev || userIdFromServer);
-    setIsVerified((prev) => (typeof prev === "boolean" ? prev : verificationStatusFromServer));
-    setIsTradingEnabled((prev) => (typeof prev === "boolean" ? prev : tradingEnabledFromServer));
-    setIsVerificationHidden((prev) => (typeof prev === "boolean" ? prev : verificationHiddenFromServer));
-    setIsWithdrawalAllowed((prev) => (typeof prev === "boolean" ? prev : withdrawalAllowedFromServer));
-
-    const paramsToSave = {
-      utmParams: { ...utmParams, ...serverUtmParams },
-      user_id: userIdFromServer,
-      verified: verificationStatusFromServer,
-      trading_enabled: tradingEnabledFromServer,
-      verification_hidden: verificationHiddenFromServer,
-      withdrawal_allowed: withdrawalAllowedFromServer,
-    };
-    localStorage.setItem("appParams", JSON.stringify(paramsToSave));
-  }, [searchParams]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -491,7 +506,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   const handleTradingAction = () => {
     if (!isTradingEnabled) {
-      console.log("Trading disabled, showing warning");
       setWarningDialog({
         isOpen: true,
         title: "Торговля отключена",
@@ -499,13 +513,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       });
       return false;
     }
-    console.log("Trading enabled, proceeding");
     return true;
   };
 
   const handleWithdraw = () => {
     if (!isWithdrawalAllowed) {
-      console.log("Withdrawal disabled, showing warning");
       setWarningDialog({
         isOpen: true,
         title: "Внимание",
@@ -513,64 +525,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       });
       return;
     }
-    console.log("Opening withdraw modal");
     setIsWithdrawModalOpen(true);
-  };
-
-  // Додаємо useEffect для отримання балансу
-  useEffect(() => {
-    const fetchBalance = async () => {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const currentUserId = urlParams.get('user_id') || userId;
-        
-        if (!currentUserId) {
-          console.log("No user_id found");
-          return;
-        }
-
-        console.log("Fetching balance for user:", currentUserId);
-        const response = await fetch(`/api/balance?user_id=${currentUserId}`);
-        const data = await response.json();
-        
-        if (response.ok) {
-          console.log("Balance received:", data.balance);
-          setTotalBalance(data.balance);
-        } else {
-          console.error("Error fetching balance:", data.error);
-        }
-      } catch (error) {
-        console.error("Failed to fetch balance:", error);
-      }
-    };
-
-    fetchBalance();
-  }, [userId]); // Re-fetch when userId changes
-
-  // Функція для оновлення балансу
-  const fetchBalance = async () => {
-    try {
-      const userId = localStorage.getItem('user_id');
-      if (!userId) return;
-      
-      const response = await fetch(`/api/balance?user_id=${userId}`);
-      if (!response.ok) throw new Error('Failed to fetch balance');
-      
-      const data = await response.json();
-      
-      if (data.balance !== undefined) {
-        // Оновлюємо стан балансу
-        setTotalBalance(data.balance);
-        
-        // Оновлюємо відображення в DOM
-        const balanceElements = document.querySelectorAll('.user-balance-display');
-        balanceElements.forEach(el => {
-          el.textContent = `${parseFloat(data.balance).toFixed(2)} USDT`;
-        });
-      }
-    } catch (error) {
-      console.error('Error fetching balance:', error);
-    }
   };
 
   // Додаємо функцію для виклику оновлення балансу
@@ -595,7 +550,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           <LanguageSwitcher
             language={language}
             onChange={(newLang) => {
-              console.log("Language changed to:", newLang);
               setLanguage(newLang);
               localStorage.setItem("preferred-language", newLang);
             }}
@@ -613,7 +567,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <button
                 className="flex flex-col items-center text-[#3b82f6]"
                 onClick={() => {
-                  console.log("Deposit button clicked");
                   setIsDepositModalOpen(true);
                 }}
               >
@@ -626,7 +579,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <button
                 className="flex flex-col items-center text-blue-500"
                 onClick={() => {
-                  console.log("Withdraw button clicked");
                   handleWithdraw();
                 }}
               >
@@ -639,9 +591,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <button
                 className="flex flex-col items-center text-blue-500"
                 onClick={() => {
-                  console.log("Exchange button clicked");
                   if (handleTradingAction()) {
-                    setIsExchangeOpen(true); // Використовуємо setIsExchangeOpen замість setIsExchangeModalOpen
+                    setIsExchangeOpen(true);
                   }
                 }}
               >

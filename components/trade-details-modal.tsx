@@ -1,4 +1,3 @@
-// components/trade-details-modal.tsx
 "use client";
 
 import { X } from "lucide-react";
@@ -31,24 +30,26 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
       if (userId && trade.amount) {
         console.log("Расчет результата для", trade.status === 'active' ? "активной" : "закрытой", "сделки");
         
-        fetch(`/api/user-settings?userId=${userId}&t=${Date.now()}`, { cache: 'no-store' })
+        fetch(`/api/user/${userId}?t=${Date.now()}`, { 
+          headers: {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        })
           .then(res => res.json())
-          .then(settings => {
-            const isWin = settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on';
+          .then(userData => {
+            const isWin = userData.sdelka_mode === 'true' || userData.sdelka_mode === 'win';
             
-            const winPercent = 
-              settings.win_percent && 
-              typeof settings.win_percent === 'number' && 
-              settings.win_percent > 0 
-                ? settings.win_percent 
-                : 0.8;
+            // Default win percent is 0.8 (80%)
+            const winPercent = 0.8;
                 
             const amount = parseFloat(trade.amount);
             let profit;
             
             if (isWin) {
               profit = amount * winPercent;
-        } else {
+            } else {
               profit = -amount;
             }
             
