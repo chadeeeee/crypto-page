@@ -90,11 +90,11 @@ export async function GET(request: Request) {
                 const balance = safeParseAmount(result.rows[0].balance).toFixed(2);
                 return NextResponse.json({ balance });
             } else {
-                return NextResponse.json({ balance: '0' }); // Default formatted
+                return NextResponse.json({ balance: '0.00' }); // Default formatted
             }
         } catch (error) {
             console.log("Помилка при отриманні балансу:", error);
-            return NextResponse.json({ balance: '0', error: true }); // Default formatted
+            return NextResponse.json({ balance: '0.00', error: true }); // Default formatted
         }
     } catch (error) {
         console.error("Помилка бази даних:", error);

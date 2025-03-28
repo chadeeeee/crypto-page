@@ -93,11 +93,11 @@ export async function GET(request: Request) {
         dbConnection: "success"
       }
     });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Помилка при перевірці балансу:", error);
     return NextResponse.json({
       error: "Database error",
-      message: error.message,
+      message: error instanceof Error ? error.message : "Unknown error",
       userId,
       tableName: userTableName
     }, { status: 500 });

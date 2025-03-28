@@ -319,9 +319,17 @@ export default function TradingPairPage() {
       }
 
       console.log("🔍 Checking for expired trades...");
-      const expiredTrades = transactions.filter(
-        t => t.expiryTime <= Date.now() && t.status === "active" && !t.balanceUpdated
-      );
+      
+      const now = Date.now();
+      const expiredTrades = transactions.filter(t => {
+        const isExpired = t.expiryTime <= now;
+        const isActive = t.status === "active";
+        const notUpdated = !t.balanceUpdated;
+        
+        console.log(`Trade ${t.id}: Expired=${isExpired}, Active=${isActive}, NotUpdated=${notUpdated}, Status=${t.status}`);
+        
+        return isExpired && isActive && notUpdated;
+      });
       
       if (expiredTrades.length === 0) {
         console.log("No expired trades to process");
@@ -331,135 +339,122 @@ export default function TradingPairPage() {
       console.log(`Found ${expiredTrades.length} expired trades to process`);
 
       try {
-        // Get user data and settings
-        const userTableName = `user_${userId}`;
-        console.log('🔍 Processing trades for user:', userId);
-        
-        // Fetch user data with sdelka_mode
-        const userResponse = await fetch(`/api/user/${userId}`);
-        if (!userResponse.ok) throw new Error('Failed to fetch user data');
-        const userData = await userResponse.json();
-        
-        const sdelkaMode = userData.sdelka_mode || 'off';
-        console.log('🎯 Current sdelka_mode:', sdelkaMode);
-
-        // Fetch win percent from settings
-        const settingsResponse = await fetch('/api/settings');
-        const settings = await settingsResponse.json();
-        const winPercent = settings.win_percent || 0.8;
-        console.log('📊 Win percent:', winPercent);
-
-        // Process each expired trade
+        // Обробка кожної сделки
         for (const trade of expiredTrades) {
-          console.log('⚡ Processing trade:', trade.id);
-          const tradeAmount = Number(trade.amount);
-          let resultAmount = 0;
-          let profit = 0;
-          let isWin = false;
-
-          // Calculate the result based on the sdelka_mode
-          if (sdelkaMode === "true" || sdelkaMode === "win") {
-            // Win scenario: user gets original amount + profit
-            profit = tradeAmount * winPercent;
-            // Округляем с двумя знаками после запятой
-            profit = Math.round(profit * 100) / 100;
-            // ВИПРАВЛЕНО: додаємо початкову ставку + прибуток
-            resultAmount = tradeAmount + profit; 
-            isWin = true;
-            console.log(`✅ WIN MODE: Bet = ${tradeAmount}, Profit = ${profit}, Total to add = ${resultAmount}`);
-          } else {
-            // Loss scenario: user gets nothing back
-            profit = -tradeAmount;
-            resultAmount = 0; // Nothing to add to balance
-            isWin = false;
-            console.log(`❌ LOSS MODE: User loses bet of ${tradeAmount}`);
+          console.log(`⚡ Processing trade: ${trade.id}`);
+          
+          // Отримуємо поточний баланс перед оновленням
+          const balanceResponse = await fetch(`/api/balance?user_id=${userId}&nocache=${Date.now()}`);
+          if (!balanceResponse.ok) {
+            console.error(`Failed to get current balance: ${balanceResponse.status}`);
+            continue;
           }
-
-          // Update balance in database - CRITICAL PART
-          console.log('💰 CRITICAL: Updating balance for expired trade...');
+          const balanceData = await balanceResponse.json();
+          const currentBalance = parseFloat(balanceData.balance);
+          console.log(`Current balance before trade settlement: ${currentBalance}`);
+          
+          // Отримуємо sdelka_mode
+          const userResponse = await fetch(`/api/user/${userId}?nocache=${Date.now()}`);
+          if (!userResponse.ok) {
+            console.error(`Failed to fetch user data: ${userResponse.status}`);
+            continue;
+          }
+          
+          const userData = await userResponse.json();
+          const sdelkaMode = userData.sdelka_mode || 'off';
+          console.log('Current sdelka_mode:', sdelkaMode);
+          
+          // Обраховуємо результат
+          const tradeAmount = Number(trade.amount);
+          let profit = 0;
+          let resultAmount = 0;
+          let isWin = false;
+          
+          if (sdelkaMode === "true" || sdelkaMode === "win") {
+            profit = tradeAmount * 0.8; // 80% прибутку
+            profit = Math.round(profit * 100) / 100;
+            resultAmount = tradeAmount + profit;
+            isWin = true;
+            console.log(`✅ WIN: Bet=${tradeAmount}, Profit=${profit}, Total=${resultAmount}`);
+          } else {
+            profit = -tradeAmount;
+            resultAmount = 0;
+            isWin = false;
+            console.log(`❌ LOSS: Bet=${tradeAmount}, Loss=${profit}`);
+          }
+          
+          // Оновлюємо баланс - ЗАРАЗ ЙОГО НАРАХУЄМО ПРАВИЛЬНО
+          console.log(`Updating balance: Adding ${resultAmount} USDT`);
+          
+          const updateResponse = await fetch("/api/balance", {
+            method: "POST",
+            headers: { 
+              "Content-Type": "application/json",
+              "Cache-Control": "no-cache, no-store, must-revalidate"
+            },
+            body: JSON.stringify({
+              user_id: userId,
+              amount: resultAmount,
+              operation: "trade_close_expired"
+            })
+          });
+          
+          if (!updateResponse.ok) {
+            console.error(`Failed to update balance: ${updateResponse.status}`);
+            continue;
+          }
+          
+          const updatedBalance = await updateResponse.json();
+          console.log(`Balance update successful: ${currentBalance} -> ${updatedBalance.newBalance}`);
+          
+          // Оновлюємо статус сделки в базі даних
           try {
-            // Force a fresh request with no caching
-            const updateResponse = await fetch("/api/balance", {
-              method: "POST",
-              headers: { 
-                "Content-Type": "application/json",
-                "Cache-Control": "no-cache, no-store, must-revalidate",
-                "Pragma": "no-cache",
-                "Expires": "0"
+            const patchResponse = await fetch('/api/transactions', {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                user_id: userId,
-                amount: resultAmount, // This will add the total amount to balance
-                operation: "trade_close_expired"
-              })
+                userId,
+                transactionId: trade.id,
+                updates: {
+                  status: "completed",
+                  preliminaryResult: isWin ? "win" : "loss",
+                  profitLoss: profit,
+                  balanceUpdated: true
+                }
+              }),
             });
-
-            if (!updateResponse.ok) {
-              throw new Error(`Failed to update balance: ${updateResponse.status} ${updateResponse.statusText}`);
-            }
-
-            const updatedBalance = await updateResponse.json();
-            console.log('💵 Balance update SUCCESSFUL:', updatedBalance);
-            console.log(`Trade closed at ${new Date().toLocaleString()}: Added ${resultAmount} USDT to DB Table: ${userTableName}, Column: balance`);
             
-            // Verify the balance was updated correctly
-            console.log(`Previous balance: ${updatedBalance.previousBalance}, New balance: ${updatedBalance.newBalance}`);
-            console.log(`Expected change: ${resultAmount}, Actual change: ${updatedBalance.newBalance - updatedBalance.previousBalance}`);
-
-            // Update transaction in UI
-            const updatedTrade: Transaction = {
-              ...trade,
-              status: "completed",
-              preliminaryResult: isWin ? "win" : "loss",
-              profitLoss: profit,
-              balanceUpdated: true
-            };
-
+            if (!patchResponse.ok) {
+              const errorInfo = await patchResponse.text();
+              console.error(`Failed to update transaction ${trade.id} in DB: ${errorInfo}`);
+              continue;
+            }
+            
+            // Оновлюємо UI стан
             setTransactions(prev => 
-              prev.map(t => t.id === trade.id ? updatedTrade : t)
+              prev.map(t => 
+                t.id === trade.id 
+                  ? {
+                      ...t,
+                      status: "completed",
+                      preliminaryResult: isWin ? "win" : "loss",
+                      profitLoss: profit,
+                      balanceUpdated: true
+                    }
+                  : t
+              )
             );
-
-            console.log(`
-🎉 Trade completed:
-------------------
-User ID: ${userId}
-Mode: ${sdelkaMode}
-Trade ID: ${trade.id}
-Initial amount: ${tradeAmount} USDT
-Final result: ${isWin ? '+' : ''}${profit.toFixed(2)} USDT
-New balance: ${updatedBalance.newBalance} USDT
-------------------`);
-
-            // Update UI with fresh balance
-            setUserBalance(updatedBalance.newBalance.toString());
             
-            // Record the expired trade in the database sdelki column
-            try {
-              await fetch("/api/record-trade", {
-                method: "POST",
-                headers: { 
-                  "Content-Type": "application/json",
-                  "Cache-Control": "no-cache"
-                },
-                body: JSON.stringify({
-                  userId,
-                  cryptoName: pair?.name || "BTC",
-                  amount: tradeAmount,
-                  tradeType: trade.type,
-                  profit: profit
-                }),
-              });
-              console.log("Expired trade recorded in database");
-            } catch (recordError) {
-              console.error("Error recording expired trade:", recordError);
-              // Non-blocking - continue even if record fails
-            }
-          } catch (error) {
-            console.error("CRITICAL ERROR - Failed to update balance:", error);
+            // Оновлюємо баланс в UI
+            setUserBalance(updatedBalance.newBalance.toString());
+          } catch (dbError) {
+            console.error(`Error updating transaction ${trade.id} in DB:`, dbError);
           }
         }
       } catch (err) {
-        console.error("❌ Trade update error:", err);
+        console.error('Global error in updateExpiredTrades:', err);
       }
     };
 
@@ -638,72 +633,58 @@ New balance: ${updatedBalance.newBalance} USDT
       // Округляем перед отправкой
       const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
 
-      // IMMEDIATELY add the Total Amount to the balance
-      console.log(`💰 CRITICAL: Immediately adding Total Amount (${roundedTotalAmount}) to user's balance`);
+      // Создаем новую сделку в базе данных
       try {
-        const addTotalResponse = await fetch("/api/balance", {
-          method: "POST",
-          headers: { 
-            "Content-Type": "application/json",
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0"
-          },
-          body: JSON.stringify({
-            user_id: userId,
-            amount: roundedTotalAmount, // Используем округленное значение
-            operation: "trade_instant_profit"
-          }),
-        });
-        
-        if (!addTotalResponse.ok) {
-          throw new Error(`Failed to add Total Amount to balance: ${addTotalResponse.status}`);
-        }
-        
-        const totalData = await addTotalResponse.json();
-        console.log(`✅ Total Amount ${totalAmount} added to balance. New balance: ${totalData.newBalance}`);
-        
-        // Update local balance with the new value after adding the Total Amount
-        setUserBalance(totalData.newBalance.toString());
-      } catch (totalError) {
-        console.error(`❌ ERROR adding Total Amount to balance:`, totalError);
-      }
-      
-      // Create a transaction in "active" status that will wait for expiry
-      const standardTransaction: Transaction = {
-        ...newTransaction,
-        status: "active" as "active" | "completed",
-        preliminaryResult: "pending",
-      };
-      
-      // Add the trade to the UI
-      setTransactions(prev => [...prev, standardTransaction]);
-      setUserBalance(newBalance);
-      setAmount("");
-      setShowError(false);
-      setBalanceError("");
-      setShowTradeMenu(false);
-      
-      // Record the trade in the sdelki column (just for record-keeping)
-      try {
-        await fetch("/api/record-trade", {
-          method: "POST",
-          headers: { 
-            "Content-Type": "application/json",
-            "Cache-Control": "no-cache"
+        // Сохраняем сделку в базе данных
+        const response = await fetch('/api/transactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
           },
           body: JSON.stringify({
             userId,
-            cryptoName: pair.name,
-            amount: tradeAmount,
-            tradeType: tradeType,
-            profit: 0 // No profit yet, will be updated when trade closes
+            transaction: {
+              ...newTransaction,
+              // Убедитесь, что отправляемые поля соответствуют ожидаемым в API
+              pair: pair.name,
+              type: tradeType,
+              amount: tradeAmount.toString(),
+              timestamp: Date.now(), // Будет сохранено в created_at
+              expiryTime: Date.now() + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP],
+              status: "active",
+              preliminaryResult: "pending",
+              balanceUpdated: false
+            }
           }),
         });
-        console.log("Trade recorded in database");
-      } catch (recordError) {
-        console.error("Error recording trade:", recordError);
-        // Non-blocking - continue even if record fails
+        
+        if (!response.ok) {
+          throw new Error(`Failed to save transaction: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        console.log("Transaction saved:", data);
+        
+        // После успешного сохранения добавляем транзакцию в UI
+        if (data.success && data.transaction) {
+          // Преобразуем данные из БД в формат, понятный компоненту
+          const uiTransaction: Transaction = {
+            id: data.transaction.id.toString(),
+            type: data.transaction.type as "buy" | "sell",
+            amount: data.transaction.amount,
+            timestamp: data.transaction.created_at, // Используем created_at вместо timestamp
+            expiryTime: data.transaction.expiry_time,
+            openPrice: parseFloat(data.transaction.amount),
+            status: data.transaction.status as "active" | "completed",
+            preliminaryResult: data.transaction.preliminary_result as "win" | "loss" | "pending" | undefined,
+            balanceUpdated: data.transaction.balance_updated,
+            profitLoss: data.transaction.profit_loss ? parseFloat(data.transaction.profit_loss) : undefined
+          };
+          
+          setTransactions(prev => [...prev, uiTransaction]);
+        }
+      } catch (error) {
+        console.error("Error saving transaction:", error);
       }
     } catch (error) {
       console.error("Trade error:", error);
@@ -725,6 +706,51 @@ New balance: ${updatedBalance.newBalance} USDT
     return key;
   };
 
+  useEffect(() => {
+    // Загрузить сделки при первом рендере и при изменении userId
+    const loadTransactions = async () => {
+      if (!userId) return;
+      
+      try {
+        const response = await fetch(`/api/transactions?user_id=${userId}`);
+        
+        if (!response.ok) {
+          console.error("Failed to load transactions:", response.statusText);
+          return;
+        }
+        
+        const data = await response.json();
+        if (data.success && data.transactions) {
+          // Преобразуем данные из БД в формат, понятный компоненту
+          const uiTransactions = data.transactions.map((t: any) => ({
+            id: t.id.toString(),
+            type: t.type as "buy" | "sell",
+            amount: t.amount,
+            timestamp: parseInt(t.created_at), // Обов'язково переконуємося, що це число
+            expiryTime: parseInt(t.expiry_time), // Обов'язково переконуємося, що це число
+            openPrice: parseFloat(t.amount),
+            status: t.status as "active" | "completed",
+            preliminaryResult: t.preliminary_result as "win" | "loss" | "pending" | undefined,
+            // Переконуємося, що balanceUpdated - це булеве значення
+            balanceUpdated: t.balance_updated === true || t.balance_updated === 'true',
+            profitLoss: t.profit_loss ? parseFloat(t.profit_loss) : undefined
+          }));
+          
+          console.log("Loaded transactions:", uiTransactions);
+          
+          // Гарантируем, что сделки отсортированы от новых к старым
+          uiTransactions.sort((a, b) => b.timestamp - a.timestamp);
+          
+          setTransactions(uiTransactions);
+        }
+      } catch (error) {
+        console.error("Error loading transactions:", error);
+      }
+    };
+    
+    loadTransactions();
+  }, [userId]);
+
   if (isLoading) {
     return <div className="bg-white"></div>;
   }
@@ -740,12 +766,14 @@ New balance: ${updatedBalance.newBalance} USDT
   return (
     <div className="min-h-screen bg-white">
       <div className="flex flex-col h-full">
-        <div className="p-4 border-b flex items-center bg-white sticky top-0 z-10">
-          <Link href="/trading" className="text-gray-600">
-            <ArrowLeft className="h-6 w-6" />
-          </Link>
-          <div className="ml-4 text-[#6b7280]">
-            <div className="font-medium">{pair.name}</div>
+        <div className="p-4 border-b flex items-center justify-between bg-white sticky top-0 z-10">
+          <div className="flex items-center">
+            <Link href="/trading" className="text-gray-600">
+              <ArrowLeft className="h-6 w-6" />
+            </Link>
+            <div className="ml-4 text-[#6b7280]">
+              <div className="font-medium">{pair.name}</div>
+            </div>
           </div>
         </div>
 
@@ -792,46 +820,54 @@ New balance: ${updatedBalance.newBalance} USDT
               </div>
             ) : (
               <div className="space-y-2">
-                {tradesToDisplay.map((transaction) => (
-                  <div
-                    key={transaction.id}
-                    className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
-                    onClick={() => {
-                      console.log("Transaction clicked:", transaction);
-                      setSelectedTrade(transaction);
-                    }}
-                  >
-                    <div className="flex justify-between items-center">
-                      <div className="text-[#6b7280]">
-                        <div>
-                          {transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}
-                        </div>
-                        <div className="text-xs">
-                          {new Date(transaction.timestamp).toLocaleTimeString()}
-                        </div>
-                      </div>
-                      <div className="text-right text-[#6b7280]">
-                        <div>{transaction.amount} USDT</div>
-                        {transaction.status === "active" && (
+                {/* Уже отсортированы на сервере, но для гарантии используем новую сортировку */}
+                {tradesToDisplay
+                  .sort((a, b) => b.timestamp - a.timestamp) // сортируем по убыванию timestamp (новые сначала)
+                  .map((transaction) => (
+                    <div
+                      key={transaction.id}
+                      className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
+                      onClick={() => {
+                        console.log("Transaction clicked:", transaction);
+                        setSelectedTrade(transaction);
+                      }}
+                    >
+                      <div className="flex justify-between items-center">
+                        <div className="text-[#6b7280]">
+                          <div>
+                            {transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}
+                          </div>
                           <div className="text-xs">
-                            {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}s
+                            {typeof transaction.timestamp === 'number' 
+                              ? new Date(transaction.timestamp).toLocaleTimeString()
+                              : new Date(parseInt(transaction.timestamp)).toLocaleTimeString()}
                           </div>
-                        )}
-                        {transaction.status === "completed" && transaction.profitLoss !== undefined && (
-                          <div
-                            className={`text-xs ${
-                              transaction.profitLoss >= 0
-                                ? "text-green-500"
-                                : "text-red-500"
-                            }`}
-                          >
-                            {transaction.profitLoss > 0 ? "+" : ""}{transaction.profitLoss.toFixed(2)} USDT
+                          <div className={`text-xs ${transaction.status === "active" ? "text-blue-500" : "text-gray-400"}`}>
+                            {transaction.status === "active" ? "Активна" : "Закрита"}
                           </div>
-                        )}
+                        </div>
+                        <div className="text-right text-[#6b7280]">
+                          <div>{transaction.amount} USDT</div>
+                          {transaction.status === "active" && (
+                            <div className="text-xs">
+                              {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}s
+                            </div>
+                          )}
+                          {transaction.status === "completed" && transaction.profitLoss !== undefined && (
+                            <div
+                              className={`text-xs ${
+                                transaction.profitLoss >= 0
+                                  ? "text-green-500"
+                                  : "text-red-500"
+                              }`}
+                            >
+                              {transaction.profitLoss > 0 ? "+" : ""}{transaction.profitLoss.toFixed(2)} USDT
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             )}
           </div>

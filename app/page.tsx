@@ -14,6 +14,7 @@ import { WarningDialog } from "@/components/warning-dialog";
 import type { CryptoId } from "@/app/types/app";
 import type React from "react";
 import { TradeDetailsModal } from "@/components/trade-details-modal";
+import { useUserState } from "@/lib/state-context";
 
 interface TelegramWebApp {
   ready: () => void;
@@ -196,7 +197,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   );
 
   const [statusColor, setStatusColor] = useState("white");
-  const utmUser = searchParams.user_id || searchParams.utm_user || "default";
+  const utmUser = searchParams.user_id || searchParams.utm_user || userId || localStorage.getItem('user_id') || "default";
   const tableName = `stat_${utmUser}`; // table name
 
   const [stats, setStats] = useState({
@@ -205,7 +206,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     red: 0
   });
 
-  const [totalBalance, setTotalBalance] = useState("0");
+  const [totalBalance, setTotalBalance] = useState("0.00");
 
   // Add these new state variables
   const [isTradeDetailsModalOpen, setIsTradeDetailsModalOpen] = useState(false);
@@ -228,6 +229,66 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     openPrice: 0,
     status: "active"
   });
+
+  const { userState, setUserState } = useUserState();
+
+  // Перенести функцію fetchAllStats з useEffect на рівень компонента
+  const fetchAllStats = async () => {
+    // Отримуємо актуальний userId з localStorage, якщо він не вказаний у state
+    const currentUserId = userId || localStorage.getItem('user_id') || "default";
+    const currentTableName = `stat_${currentUserId}`;
+    
+    console.log("📊 Fetching statistics for userId:", currentUserId);
+    console.log("📊 Table name for stats:", currentTableName);
+    
+    try {
+      // Використовуємо актуальний currentTableName замість tableName
+      const url = `/api/stat?table=${encodeURIComponent(currentTableName)}&user_id=${currentUserId}&t=${Date.now()}`;
+      console.log("📊 Statistics request URL:", url);
+      
+      const res = await fetch(url, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      });
+      
+      if (!res.ok) {
+        const errorText = await res.text();
+        console.error(`📊 HTTP error! status: ${res.status}, response:`, errorText);
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
+      const data = await res.json();
+      console.log("📊 Raw statistics response:", data);
+      
+      // Перевіряємо структуру даних і встановлюємо значення
+      if (data.stats) {
+        const statsData = {
+          white: data.stats.white || 0,
+          green: data.stats.green || 0,
+          red: data.stats.red || 0
+        };
+        
+        console.log("📊 Statistics data received:", statsData);
+        setStats(statsData);
+        
+        // Також оновлюємо в глобальному стані
+        setUserState(prev => ({
+          ...prev,
+          statistics: statsData
+        }));
+        
+        console.log("📊 Statistics updated in state:", statsData);
+        console.log("📊 UserState updated with statistics:", statsData);
+      } else {
+        console.warn("⚠️ No stats data in response, received:", data);
+      }
+    } catch (err) {
+      console.error("❌ Error updating statistics:", err);
+    }
+  };
 
   // Remove interval and make a single fetch
   useEffect(() => {
@@ -258,7 +319,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     if (tableName) {
       fetchStatus(); // Fetch only once when component mounts
     }
-  }, [tableName]); // Only depends on tableName
+  }, [tableName]);
 
   useEffect(() => {
     async function fetchStatus() {
@@ -292,74 +353,78 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }, [tableName]);
 
   useEffect(() => {
-    async function fetchStatus() {
-      try {
-        console.log("Fetching stats for table:", tableName);
-        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
-        
-        if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        
-        const data = await res.json();
-        console.log("Color counts in database:", data.stats);
-        console.log(`White: ${data.stats.white}, Red: ${data.stats.red}, Green: ${data.stats.green}`);
-      } catch (err) {
-        console.error("Error fetching stats:", err);
-      }
-    }
-
-    if (tableName) {
-      fetchStatus();
-    }
-  }, [tableName]);
-
-  useEffect(() => {
     const fetchStats = async () => {
+      if (!tableName) return;
+      
       try {
-        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
+        console.log("📊 Fetching statistics for table:", tableName);
+        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&t=${Date.now()}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
+        
         if (!res.ok) {
           throw new Error(`HTTP error! status: ${res.status}`);
         }
+        
         const data = await res.json();
         setStats(data.stats);
-        console.log("Statistics from DB:", data.stats);
+        console.log("📊 Statistics from DB:", data.stats);
       } catch (err) {
-        console.error("Error fetching stats:", err);
+        console.error("❌ Error fetching stats:", err);
       }
     };
 
-    if (tableName) {
-      fetchStats();
-    }
+    fetchStats();
+    
+    // Додаємо інтервал для регулярного оновлення статистики
+    const statsInterval = setInterval(fetchStats, 30000); // кожні 30 секунд
+    
+    return () => clearInterval(statsInterval);
   }, [tableName, userId]);
 
   const fetchBalance = async () => {
     try {
       const currentUserId = userId || localStorage.getItem('user_id');
       if (!currentUserId) {
-        console.log("No user_id found");
+        console.log("❌ No user_id found, can't fetch balance");
         return;
       }
 
-      console.log("Fetching balance for user:", currentUserId);
+      // Зменшуємо логування балансу
       const response = await fetch(`/api/balance?user_id=${currentUserId}`);
       const data = await response.json();
 
       if (response.ok) {
-        console.log("Balance received:", data.balance);
-        setTotalBalance(data.balance || "0");
+        const newBalance = data.balance ? parseFloat(data.balance).toFixed(2) : "0.00";
+        // Лише одне повідомлення про баланс
+        console.log("💰 Balance updated:", newBalance, "USDT");
+        setTotalBalance(newBalance);
       } else {
-        console.error("Error fetching balance:", data.error);
+        console.error("❌ Error fetching balance:", data.error);
       }
     } catch (error) {
-      console.error("Failed to fetch balance:", error);
+      console.error("❌ Failed to fetch balance:", error);
     }
   };
 
   useEffect(() => {
+    if (!isClient) return;
+    
+    // Ініціалізуємо баланс при першому завантаженні
     fetchBalance();
-  }, [userId]);
+    
+    // Встановлюємо інтервал для регулярної перевірки балансу
+    const balanceCheckInterval = setInterval(() => {
+      console.log("💰 Checking balance on interval");
+      fetchBalance();
+    }, 10000); // Перевіряти кожні 10 секунд
+    
+    return () => clearInterval(balanceCheckInterval);
+  }, [isClient, userId]);
 
   // Перевірка бану на сервері та клієнті
   const isBanned = () => {
@@ -539,6 +604,127 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     setIsTradeDetailsModalOpen(true);
   };
 
+  // Тепер модифікуємо useEffect, який оновлює статистику при зміні видимості
+  useEffect(() => {
+    if (!isClient) return;
+
+    // Виклик при монтуванні
+    fetchAllStats();
+    
+    // Додаємо обробник події фокусу вікна
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        console.log("🔄 Page is now visible, updating statistics");
+        fetchAllStats();
+      }
+    };
+
+    // Додаємо обробник для фокусу/видимості сторінки
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    // Додаємо інтервал для регулярного оновлення
+    const statsInterval = setInterval(() => {
+      console.log("🔄 Periodic stats update triggered");
+      fetchAllStats();
+    }, 15000); // кожні 15 секунд
+    
+    // Видаляємо обробники при демонтуванні
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearInterval(statsInterval);
+    };
+  }, [isClient, tableName, userId]); // userId тут важливий
+
+  // І тепер fetchAllStats буде доступний у цьому useEffect
+  useEffect(() => {
+    if (isClient && userId) {
+      console.log("📊 Component mounted with userId:", userId);
+      console.log("📊 Current statistics in state:", stats);
+      console.log("📊 Current statistics in userState:", userState.statistics);
+      
+      // Явне оновлення при завантаженні
+      setTimeout(() => {
+        console.log("📊 Triggering initial statistics update after delay");
+        fetchAllStats(); // Тепер це працюватиме
+      }, 1000);
+    }
+  }, [isClient, userId]);
+
+  // Функція для ручного оновлення всіх даних
+  const refreshAllData = async () => {
+    console.log("🔄 Manual refresh of all data requested");
+    
+    try {
+      // Оновлюємо баланс
+      await fetchBalance();
+      
+      // Оновлюємо статистику
+      const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&t=${Date.now()}`, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      });
+      
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
+      const data = await res.json();
+      setStats(data.stats);
+      console.log("📊 Statistics updated manually:", data.stats);
+      
+    } catch (err) {
+      console.error("❌ Error in manual data refresh:", err);
+    }
+  };
+
+  // Додайте функцію для ручного оновлення тільки статистики
+  const refreshStatisticsOnly = async () => {
+    console.log("🔄 Manual refresh of statistics requested");
+    try {
+      const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&user_id=${userId}&t=${Date.now()}`, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      });
+      
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
+      const data = await res.json();
+      console.log("📊 Statistics updated manually:", data.stats);
+      
+      // Оновлюємо локальний стан
+      setStats(data.stats || { white: 0, green: 0, red: 0 });
+      
+      // Також оновлюємо контекст
+      setUserState(prev => ({
+        ...prev,
+        statistics: data.stats || { white: 0, green: 0, red: 0 }
+      }));
+    } catch (err) {
+      console.error("❌ Error in manual statistics refresh:", err);
+    }
+  };
+
+  // Додатково, додамо рядок для оновлення tableName, коли userId змінюється
+  useEffect(() => {
+    if (userId) {
+      // Оновлюємо назву таблиці та запускаємо оновлення статистики
+      console.log(`📊 Updating tableName to stat_${userId}`);
+      const newTableName = `stat_${userId}`;
+      if (newTableName !== tableName) {
+        console.log("📊 Table name changed, fetching new statistics");
+        fetchAllStats();
+      }
+    }
+  }, [userId]);
+
   if (isBanned()) {
     return <div></div>;
   }
@@ -562,6 +748,13 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               {homeTranslations.totalBalance[language]}
             </div>
             <div className="text-2xl font-bold text-black">{totalBalance}$</div>
+
+            <button 
+              onClick={refreshAllData}
+              className="mt-2 p-2 rounded-full bg-blue-100 hover:bg-blue-200"
+            >
+              <RefreshCcw className="h-4 w-4 text-blue-500" />
+            </button>
 
             <div className="flex justify-center gap-8 mt-4">
               <button
@@ -612,11 +805,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             </div>
             <div className="p-3 rounded bg-ededed">
               <div className="flex items-center gap-2 text-gray-900">
-                <span className="text-black">{stats.white || 0}</span>
+                <span className="text-black">{userState.statistics?.white || stats.white || 0}</span>
                 <span>/</span>
-                <span className="text-green-500">{stats.green || 0}</span>
+                <span className="text-green-500">{userState.statistics?.green || stats.green || 0}</span>
                 <span>/</span>
-                <span className="text-red-500">{stats.red || 0}</span>
+                <span className="text-red-500">{userState.statistics?.red || stats.red || 0}</span>
               </div>
               <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
             </div>

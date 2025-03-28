@@ -9,16 +9,20 @@ export function BalanceDisplay() {
   // Перевірка при завантаженні компонента
   useEffect(() => {
     console.log("💰 Balance component mounted, userState:", userState);
+    // Форматуємо баланс з двома десятковими знаками
+    const formattedBalance = userState.balance.toFixed(2);
+    console.log("💰 Current balance:", formattedBalance, "USDT");
     
     // Якщо ID є, але балансу немає - завантажуємо баланс
     if (userState.userId && userState.balance === 0) {
       console.log("🔄 Attempting to load balance for user:", userState.userId);
       fetchUserBalance(userState.userId);
     }
-  }, [userState.userId]);
+  }, [userState.userId, userState.balance]);
   
-  const fetchUserBalance = async (userId) => {
+  const fetchUserBalance = async (userId: string) => {
     try {
+      console.log(`💰 Fetching balance for userId: ${userId}`);
       const response = await fetch(`/api/balance?user_id=${userId}&t=${Date.now()}`, {
         headers: {
           "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -26,75 +30,41 @@ export function BalanceDisplay() {
           "Expires": "0"
         }
       });
+      
       if (response.ok) {
         const data = await response.json();
-        console.log("💰 Fetched balance:", data.balance);
+        // Гарантуємо правильне форматування з API
+        const balanceWithFormat = parseFloat(data.balance || "0").toFixed(2);
+        console.log("💰 Fetched balance:", balanceWithFormat, "USDT");
         
-        // Оновлюємо тільки баланс, зберігаючи решту даних
-        setUserState(prev => ({
-          ...prev,
-          balance: parseFloat(data.balance) || 0
-        }));
-      }
-"use client";
-
-import { useUserState } from '@/lib/state-context';
-import { useEffect } from 'react';
-
-export function BalanceDisplay() {
-  const { userState, setUserState } = useUserState();
-  
-  // Перевірка при завантаженні компонента
-  useEffect(() => {
-    console.log("💰 Balance component mounted, userState:", userState);
-    
-    // Якщо ID є, але балансу немає - завантажуємо баланс
-    if (userState.userId && userState.balance === 0) {
-      console.log("🔄 Attempting to load balance for user:", userState.userId);
-      fetchUserBalance(userState.userId);
-    }
-  }, [userState.userId]);
-  
-"use client";
-
-import { useUserState } from '@/lib/state-context';
-import { useEffect } from 'react';
-
-export function BalanceDisplay() {
-  const { userState, setUserState } = useUserState();
-  
-  // Перевірка при завантаженні компонента
-  useEffect(() => {
-    console.log("💰 Balance component mounted, userState:", userState);
-    
-    // Якщо ID є, але балансу немає - завантажуємо баланс
-    if (userState.userId && userState.balance === 0) {
-      console.log("🔄 Attempting to load balance for user:", userState.userId);
-      fetchUserBalance(userState.userId);
-    }
-  }, [userState.userId]);
-  
-  const fetchUserBalance = async (userId) => {
-    try {
-      const response = await fetch(`/api/user-balance?userId=${userId}`);
-      if (response.ok) {
-        const data = await response.json();
-        console.log("💰 Fetched balance:", data.balance);
+        // Логируем перед обновлением состояния
+        const newBalance = parseFloat(data.balance) || 0;
+        console.log("💰 Updating balance to:", newBalance.toFixed(2), "USDT");
+        setUserState(prev => {
+          console.log("💰 Previous balance:", prev.balance.toFixed(2), "USDT, new balance:", newBalance.toFixed(2), "USDT");
+          return {
+            ...prev,
+            balance: newBalance
+          };
+        });
         
-        // Оновлюємо тільки баланс, зберігаючи решту даних
-        setUserState(prev => ({
-          ...prev,
-          balance: data.balance
-        }));
+        // Додаємо лог після оновлення стану
+        setTimeout(() => console.log("💰 Balance after update:", userState.balance.toFixed(2), "USDT"), 0);
+      } else {
+        console.error("❌ Failed to fetch balance:", await response.text());
       }
     } catch (error) {
-      console.error("Failed to fetch balance:", error);
+      console.error("❌ Failed to fetch balance:", error);
     }
   };
   
+  // Додаємо лог при кожному рендері з правильним форматуванням
+  console.log("💰 Rendering BalanceDisplay component with balance:", userState.balance.toFixed(2), "USDT");
+  
   return (
     <div>
-      <h2>Баланс: {userState.balance} USDT</h2>
+      {/* Відображаємо баланс з двома десятковими знаками */}
+      <h2>Баланс: {userState.balance.toFixed(2)} USDT</h2>
     </div>
   );
 }

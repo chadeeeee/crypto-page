@@ -2,18 +2,26 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-// Тип для користувацького стану
-type UserState = {
+// Модифікуємо тип UserState, щоб включити статистику
+interface UserState {
   userId: string;
   balance: number;
-  statistics: any;
-};
+  statistics: {
+    white: number;
+    green: number;
+    red: number;
+  } | null;
+}
 
 // Початковий стан
 const initialState: UserState = {
   userId: '',
   balance: 0,
-  statistics: null
+  statistics: {
+    white: 0,
+    green: 0,
+    red: 0
+  }
 };
 
 // Контекст для управління станом
@@ -64,4 +72,47 @@ export const StateProvider = ({ children }: { children: React.ReactNode }) => {
 };
 
 // Hook для використання стану в компонентах
-export const useUserState = () => useContext(StateContext); 
+export const useUserState = () => useContext(StateContext);
+
+// У функції fetchUserData для UserDataInitializer додамо завантаження статистики
+const fetchUserData = async (userId: string) => {
+  try {
+    console.log(`🔄 Fetching user data for userId: ${userId}`);
+    
+    // Отримуємо ім'я таблиці
+    const tableName = `stat_${userId}`;
+    
+    // Отримуємо статистику
+    console.log(`📊 Requesting statistics for table:`, tableName);
+    const statsResponse = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&user_id=${userId}&t=${Date.now()}`, {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      }
+    });
+    
+    if (statsResponse.ok) {
+      const statsData = await statsResponse.json();
+      console.log(`📊 Statistics data received:`, statsData);
+      
+      // Оновлюємо стан з статистикою
+      setUserState(prev => {
+        const stats = statsData.stats || { white: 0, green: 0, red: 0 };
+        console.log(`📊 Updating user state with statistics:`, stats);
+        return {
+          ...prev,
+          userId,
+          statistics: stats
+        };
+      });
+    } else {
+      console.error(`❌ Failed to fetch statistics:`, await statsResponse.text());
+    }
+    
+    // ... інший код для завантаження балансу ...
+    
+  } catch (error) {
+    console.error("❌ Error fetching user data:", error);
+  }
+}; 

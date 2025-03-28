@@ -21,30 +21,45 @@ export function UserDataInitializer() {
       // Відновлюємо дані користувача
       fetchUserData(storedUserId);
     }
-  }, []);
+  }, [userState.userId]);
   
-  const fetchUserData = async (userId) => {
+  const fetchUserData = async (userId: string) => {
     try {
-      // Спочатку перевіряємо таблицю користувача
+      console.log(`🔄 Fetching user data for userId: ${userId}`);
+      
+      // Проверяем таблицу пользователя
       await fetch('/api/create-user-table', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId })
       });
       
-      // Отримуємо баланс
-      const balanceResponse = await fetch(`/api/balance?userId=${userId}`);
+      // Получаем баланс
+      console.log(`💰 Requesting balance for user: ${userId}`);
+      const balanceResponse = await fetch(`/api/balance?user_id=${userId}`);
       if (balanceResponse.ok) {
         const balanceData = await balanceResponse.json();
+        const balance = parseFloat(balanceData.balance) || 0;
         
-        // Відновлюємо стан
-        setUserState({
-          userId,
-          balance: balanceData.balance || 0,
-          statistics: null
+        // Логируем перед обновлением состояния с форматированием
+        console.log("💰 User initialization - fetched balance:", balance.toFixed(2), "USDT");
+        
+        const prevState = { ...userState };
+        console.log("💰 User initialization - previous balance:", prevState.balance.toFixed(2), "USDT");
+        
+        setUserState(prev => {
+          console.log("💰 Updating user state with balance:", balance.toFixed(2), "USDT (previous:", prev.balance.toFixed(2), "USDT)");
+          return {
+            ...prev,
+            userId,
+            balance: balance,
+            statistics: null
+          };
         });
         
-        console.log("✅ User state restored with balance:", balanceData.balance);
+        console.log("✅ User state restored with balance:", balance.toFixed(2), "USDT");
+      } else {
+        console.error("❌ Failed to fetch balance:", await balanceResponse.text());
       }
     } catch (error) {
       console.error("❌ Error fetching user data:", error);
