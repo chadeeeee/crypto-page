@@ -123,6 +123,7 @@ export default function TradingPairPage() {
   const [userBalance, setUserBalance] = useState<string>("0");
   const [balanceError, setBalanceError] = useState<string>("");
   const [showError, setShowError] = useState(false);
+  const [sdelkaMode, setSdelkaMode] = useState<string>('off');
 
   useEffect(() => {
     const storedParams = localStorage.getItem("appParams");
@@ -376,15 +377,7 @@ export default function TradingPairPage() {
           console.log(`Current balance before trade settlement: ${currentBalance}`);
           
           // Отримуємо sdelka_mode
-          const userResponse = await fetch(`/api/user/${userId}?nocache=${Date.now()}`);
-          if (!userResponse.ok) {
-            console.error(`Failed to fetch user data: ${userResponse.status}`);
-            continue;
-          }
-          
-          const userData = await userResponse.json();
-          const sdelkaMode = userData.sdelka_mode || 'off';
-          console.log('Current sdelka_mode:', sdelkaMode);
+          await loadSdelkaMode();
           
           // Обраховуємо результат
           const tradeAmount = Number(trade.amount);
@@ -392,7 +385,11 @@ export default function TradingPairPage() {
           let resultAmount = 0;
           let isWin = false;
           
-          if (sdelkaMode === "true" || sdelkaMode === "win") {
+          // Используем значение из состояния, с запасным вариантом из localStorage
+          const currentSdelkaMode = sdelkaMode || localStorage.getItem('current_sdelka_mode') || 'off';
+          console.log('🔍 Using sdelka_mode for trade settlement:', currentSdelkaMode);
+          
+          if (currentSdelkaMode === "true" || currentSdelkaMode === "win") {
             profit = tradeAmount * 0.8; // 80% прибутку
             profit = Math.round(profit * 100) / 100;
             resultAmount = tradeAmount + profit;
@@ -572,10 +569,18 @@ export default function TradingPairPage() {
     }
   
     const tradeAmount = Number(parseFloat(amount));
+    const currentBalance = Number(userBalance);
+    
+    // Перевіряємо, чи достатньо коштів на балансі
+    if (tradeAmount > currentBalance) {
+      setShowError(true);
+      setBalanceError(`Недостаточно средств. Доступно: ${currentBalance.toFixed(2)} USDT`);
+      return;
+    }
     
     try {
       // Save user's balance before trade
-      const oldBalance = Number(userBalance);
+      const oldBalance = currentBalance;
       
       console.warn(`
   ========= TRADE OPENING - CLIENT SIDE =========
@@ -856,6 +861,51 @@ export default function TradingPairPage() {
     }
   }, [userId]);
 
+  // Добавляем функцию для загрузки sdelka_mode
+  const loadSdelkaMode = async () => {
+    if (!userId) return;
+    
+    try {
+      console.log(`🔄 Explicitly loading sdelka_mode for user ${userId}...`);
+      // Добавляем временную метку, чтобы избежать кеширования
+      const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      });
+      
+      if (!response.ok) {
+        console.error(`❌ Failed to load user data: ${response.status}`);
+        return;
+      }
+      
+      const userData = await response.json();
+      // Устанавливаем значение в состояние
+      setSdelkaMode(userData.sdelka_mode || 'off');
+      console.log(`✅ sdelka_mode loaded: ${userData.sdelka_mode || 'off'}`);
+      
+      // Сохраняем значение в localStorage для дополнительной надежности
+      localStorage.setItem('current_sdelka_mode', userData.sdelka_mode || 'off');
+    } catch (error) {
+      console.error('❌ Error loading sdelka_mode:', error);
+    }
+  };
+
+  // Модифицируем useEffect для загрузки sdelka_mode при инициализации и смене userId
+  useEffect(() => {
+    if (userId) {
+      // Загружаем sdelka_mode при каждом изменении userId
+      loadSdelkaMode();
+      
+      // Также устанавливаем таймер для периодической проверки
+      const intervalId = setInterval(loadSdelkaMode, 10000); // Проверяем каждые 10 секунд
+      
+      return () => clearInterval(intervalId);
+    }
+  }, [userId]);
+
   if (isLoading) {
     return <div className="bg-white"></div>;
   }
@@ -880,6 +930,17 @@ export default function TradingPairPage() {
               <div className="font-medium">{pair.name}</div>
             </div>
           </div>
+          {/* Debug indicator for sdelka_mode - можно убрать после отладки */}
+          <div className="text-xs bg-gray-100 px-2 py-1 rounded-full ml-2">
+            Mode: {sdelkaMode || 'loading...'}
+          </div>
+          {/* Также добавьте кнопку для ручного обновления значения */}
+          <button 
+            onClick={loadSdelkaMode}
+            className="text-xs bg-blue-100 px-2 py-1 rounded-full ml-2"
+          >
+            🔄
+          </button>
         </div>
 
         <div ref={chartContainerRef} className="w-full h-[300px]" />
@@ -1015,8 +1076,17 @@ export default function TradingPairPage() {
                       <input
                         type="number"
                         value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        className="text-6xl bg-transparent text-[#1c1c1c] w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        onChange={(e) => {
+                          setAmount(e.target.value);
+                          // Очищаємо повідомлення про помилку при зміні суми
+                          if (Number(e.target.value) <= Number(userBalance)) {
+                            setShowError(false);
+                            setBalanceError("");
+                          }
+                        }}
+                        className={`text-6xl bg-transparent text-[#1c1c1c] w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                          Number(amount) > Number(userBalance) ? "border-b-2 border-red-500" : ""
+                        }`}
                         placeholder="0"
                       />
                       <span className="text-3xl text-gray-400">USDT</span>
@@ -1025,6 +1095,15 @@ export default function TradingPairPage() {
                       {getTranslation("available")}: {parseFloat(userBalance).toFixed(2)} USDT
                       {balanceError && <div className="text-red-500 mt-1">{balanceError}</div>}
                     </div>
+                    {Number(amount) > 0 && (
+                      <div className={`mt-1 text-sm ${
+                        Number(amount) > Number(userBalance) ? "text-red-500" : "text-green-500"
+                      }`}>
+                        {Number(amount) > Number(userBalance) 
+                          ? `Недостаточно средств. Не хватает ${(Number(amount) - Number(userBalance)).toFixed(2)} USDT` 
+                          : `Достаточно средств`}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-2 mb-4 overflow-x-auto">
@@ -1050,10 +1129,10 @@ export default function TradingPairPage() {
                       handleTrade();
                       setShowTradeMenu(false);
                     }}
-                    disabled={!amount || Number(amount) <= 0}
+                    disabled={!amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)}
                     className={`w-full py-4 rounded-xl text-white font-medium ${
                       tradeType === "buy" ? "bg-emerald-500" : "bg-[#ef4444]"
-                    } ${!amount || Number(amount) <= 0 ? "opacity-50 cursor-not-allowed" : ""}`}
+                    } ${!amount || Number(amount) <= 0 || Number(amount) > Number(userBalance) ? "opacity-50 cursor-not-allowed" : ""}`}
                   >
                     {tradeType === "buy"
                       ? `${getTranslation("buy")} ${pair?.base}`

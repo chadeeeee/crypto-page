@@ -11,45 +11,43 @@ declare global {
 }
 
 // Function to log database sdelka_mode information
-export async function logSdelkaModeInfo() {
-  // Only run this in browser environment
-  if (!isBrowser) {
-    console.log('logSdelkaModeInfo: Running in server environment, skipping');
+export function logSdelkaModeInfo() {
+  const userId = localStorage.getItem("user_id");
+  if (!userId) {
+    console.warn("Cannot log sdelka_mode: No user_id found in localStorage");
     return;
   }
-
-  try {
-    const userId = safeLocalStorage.getItem("user_id", "");
-    if (!userId) {
-      console.log("logSdelkaModeInfo: No user_id found in localStorage");
-      return;
-    }
-
-    // Only from database - no localStorage reference for sdelka_mode
-    console.log(`🔍 ТОЛЬКО БД: Получение sdelka_mode из таблицы user_${userId}`);
-
-    // Try to fetch from database
-    try {
-      const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
-        headers: {
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          "Pragma": "no-cache",
-          "Expires": "0"
-        }
-      });
-
-      if (response.ok) {
-        const userData = await response.json();
-        console.log(`✅ SDELKA_MODE из БД: ${userData.sdelka_mode} (таблица user_${userId})`);
-      } else {
-        console.error(`❌ Ошибка получения данных из БД: ${response.status}`);
+  
+  // Добавляем timestamp и меняем кеш-контроль
+  fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
+    headers: {
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Pragma": "no-cache",
+      "Expires": "0"
+    },
+  })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`Failed to fetch user data: ${response.status}`);
       }
-    } catch (err) {
-      console.error("❌ Критическая ошибка при запросе к БД:", err);
-    }
-  } catch (err) {
-    console.error("❌ Ошибка в logSdelkaModeInfo:", err);
-  }
+      return response.json();
+    })
+    .then(data => {
+      // Более заметное логирование
+      console.log(`
+========= SDELKA MODE INFO =========
+User ID: ${userId}
+sdelka_mode: ${data.sdelka_mode || 'not set'}
+Timestamp: ${new Date().toISOString()}
+==============================
+      `);
+      
+      // Сохраняем в localStorage для резервного использования
+      localStorage.setItem('current_sdelka_mode', data.sdelka_mode || 'off');
+    })
+    .catch(error => {
+      console.error("❌ Error fetching sdelka_mode:", error);
+    });
 }
 
 export interface TradeType {
