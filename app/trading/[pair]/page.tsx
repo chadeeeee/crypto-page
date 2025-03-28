@@ -871,12 +871,7 @@ export default function TradingPairPage() {
                             {transaction.type === "buy" ? getTranslation("buy") : getTranslation("sell")}
                           </div>
                           <div className="text-xs">
-                            {typeof transaction.timestamp === 'number' 
-                              ? new Date(transaction.timestamp).toLocaleTimeString()
-                              : new Date(parseInt(transaction.timestamp)).toLocaleTimeString()}
-                          </div>
-                          <div className={`text-xs ${transaction.status === "active" ? "text-blue-500" : "text-gray-400"}`}>
-                            {transaction.status === "active" ? "Активна" : "Закрита"}
+                            {new Date(Number(transaction.timestamp)).toLocaleTimeString()}
                           </div>
                         </div>
                         <div className="text-right text-[#6b7280]">
