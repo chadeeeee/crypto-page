@@ -311,8 +311,16 @@ export default function TradingPairPage() {
 
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
+    let isFirstLoad = true; // Додаємо флаг першого завантаження
     
     const updateExpiredTrades = async () => {
+      // Перший раз взагалі пропускаємо виконання
+      if (isFirstLoad) {
+        isFirstLoad = false;
+        console.log("Пропускаємо перевірку угод при першому завантаженні");
+        return;
+      }
+      
       if (!userId) {
         console.log("No userId, skipping trade update");
         return;
@@ -321,21 +329,28 @@ export default function TradingPairPage() {
       console.log("🔍 Checking for expired trades...");
       
       const now = Date.now();
+      // Використовуємо строгіші перевірки
       const expiredTrades = transactions.filter(t => {
-        // Спочатку перевіряємо чи угода ще не оброблена
+        // Спочатку перевіряємо чи угода ще не оброблена - найважливіша перевірка!
         if (t.balanceUpdated === true) {
+          console.log(`Trade ${t.id} already processed, skipping`);
           return false;
         }
         
-        // Потім перевіряємо статус
+        // Перевіряємо статус
         if (t.status !== "active") {
+          console.log(`Trade ${t.id} not active (${t.status}), skipping`);
           return false;
         }
         
-        // І нарешті чи пройшов термін
+        // Перевіряємо чи пройшов термін
         const isExpired = t.expiryTime <= now;
+        if (!isExpired) {
+          return false;
+        }
         
-        return isExpired;
+        console.log(`Found eligible trade ${t.id} for processing`);
+        return true;
       });
       
       if (expiredTrades.length === 0) {
@@ -465,17 +480,23 @@ export default function TradingPairPage() {
       }
     };
 
-    // Check for expired trades every 2 seconds instead of 5
+    // Встановлюємо інтервал з невеликою затримкою
     if (userId) {
-      intervalId = setInterval(updateExpiredTrades, 2000);
-      // Also run once immediately
-      updateExpiredTrades();
+      // Додаємо затримку перед встановленням інтервалу
+      const timeoutId = setTimeout(() => {
+        intervalId = setInterval(updateExpiredTrades, 3000); // Збільшуємо інтервал
+      }, 2000);
+      
+      return () => {
+        if (intervalId) clearInterval(intervalId);
+        clearTimeout(timeoutId);
+      };
     }
 
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [userId, transactions, pair?.name]);
+  }, [userId]);  // ВАЖЛИВО: видаляємо transactions і pair?.name з залежностей
 
   const tradesToDisplay = showActiveOnly
     ? transactions.filter((trade) => trade.status === "active")
@@ -719,8 +740,13 @@ export default function TradingPairPage() {
       if (!userId) return;
       
       try {
-        // URL залишаємо той самий, API тепер працює з персональною таблицею
-        const response = await fetch(`/api/transactions?user_id=${userId}`);
+        console.log("Loading transactions for user", userId);
+        const response = await fetch(`/api/transactions?user_id=${userId}&t=${Date.now()}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache'
+          }
+        });
         
         if (!response.ok) {
           console.error("Failed to load transactions:", response.statusText);
@@ -729,34 +755,45 @@ export default function TradingPairPage() {
         
         const data = await response.json();
         if (data.success && data.transactions) {
-          console.log("Loaded transactions:", data.transactions);
+          console.log("Loaded transactions:", data.transactions.length);
           
-          // Переконуємося, що транзакції зі статусом completed мають balanceUpdated=true
+          // Фіксуємо транзакції зі статусом completed, але для Vercel робимо це СИНХРОННО
+          const fixRequests = [];
           const fixedTransactions = data.transactions.map((t: any) => {
-            // Якщо угода вже закрита, то вона автоматично повинна мати balanceUpdated=true
             if (t.status === "completed" && t.balance_updated === false) {
-              console.log(`Fixing transaction ${t.id} - marking as balanceUpdated=true`);
+              console.log(`Auto-fixing completed transaction ${t.id} - marking as balanceUpdated=true`);
               
-              // Виправляємо в базі даних
-              fetch('/api/transactions', {
-                method: 'PATCH',
-                headers: {
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                  userId,
-                  transactionId: t.id,
-                  updates: {
-                    balanceUpdated: true
-                  }
-                }),
-              }).catch(err => console.error(`Failed to update transaction ${t.id}:`, err));
+              // Зберігаємо запит для пакетного виконання
+              fixRequests.push({
+                userId,
+                transactionId: t.id,
+                updates: { balanceUpdated: true }
+              });
               
+              // Негайно повертаємо оновлену версію для локального стейту
               return {...t, balance_updated: true};
             }
             return t;
           });
           
+          // Якщо є угоди для виправлення, робимо це одним запитом
+          if (fixRequests.length > 0) {
+            console.log(`Fixing ${fixRequests.length} completed transactions...`);
+            
+            try {
+              // Важливо: відправляємо всі виправлення одним запитом
+              await fetch('/api/batch-fix-transactions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fixes: fixRequests })
+              });
+              console.log("All transactions fixed successfully");
+            } catch (err) {
+              console.error("Failed to fix transactions:", err);
+            }
+          }
+          
+          // Далі обробляємо дані як зазвичай
           // Преобразуем данные из БД в формат, понятный компоненту
           const uiTransactions = fixedTransactions.map((t: any) => ({
             id: t.id.toString(),
@@ -782,6 +819,41 @@ export default function TradingPairPage() {
     };
     
     loadTransactions();
+  }, [userId]);
+
+  // Додайте нову функцію для виправлення всіх угод
+  const validateAndFixAllTransactions = async () => {
+    if (!userId) return;
+    
+    try {
+      console.log("🔧 Validating all transactions for user", userId);
+      
+      // Окремий спеціальний запит для виправлення
+      const response = await fetch('/api/fix-all-user-transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId })
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        console.log(`✅ Fixed ${result.fixedCount} transactions`);
+        
+        // Оновлюємо баланс після виправлення
+        await refreshBalance();
+      } else {
+        console.error("Failed to fix transactions:", await response.text());
+      }
+    } catch (error) {
+      console.error("Error validating transactions:", error);
+    }
+  };
+
+  // Додайте виклик цієї функції у useEffect для першого завантаження
+  useEffect(() => {
+    if (userId) {
+      validateAndFixAllTransactions();
+    }
   }, [userId]);
 
   if (isLoading) {
