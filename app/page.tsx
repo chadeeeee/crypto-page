@@ -749,12 +749,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             </div>
             <div className="text-2xl font-bold text-black">{totalBalance}$</div>
 
-            <button 
+            {/* <button 
               onClick={refreshAllData}
               className="mt-2 p-2 rounded-full bg-blue-100 hover:bg-blue-200"
             >
               <RefreshCcw className="h-4 w-4 text-blue-500" />
-            </button>
+            </button> */}
 
             <div className="flex justify-center gap-8 mt-4">
               <button
