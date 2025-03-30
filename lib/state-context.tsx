@@ -100,6 +100,16 @@ const fetchUserData = async (userId: string) => {
       setUserState(prev => {
         const stats = statsData.stats || { white: 0, green: 0, red: 0 };
         console.log(`📊 Updating user state with statistics:`, stats);
+        const updatedStats = statsData.stats || { white: 0, green: 0, red: 0 };
+        // Якщо ми виявили розбіжність між тим що показується і API - виводимо попередження
+        if (prev.statistics && 
+           (prev.statistics.white !== updatedStats.white || 
+            prev.statistics.green !== updatedStats.green ||
+            prev.statistics.red !== updatedStats.red)) {
+          console.warn("📊 Detected statistics mismatch!");
+          console.warn(`   Previous: white=${prev.statistics.white}, green=${prev.statistics.green}, red=${prev.statistics.red}`);
+          console.warn(`   Current:  white=${updatedStats.white}, green=${updatedStats.green}, red=${updatedStats.red}`);
+        }
         return {
           ...prev,
           userId,

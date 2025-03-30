@@ -39,7 +39,7 @@ export async function POST(request: Request) {
             white INTEGER DEFAULT 0,
             red INTEGER DEFAULT 0,
             green INTEGER DEFAULT 0,
-            updated_at TIMESTAMP DEFAULT NOW()
+            last_updated TIMESTAMP DEFAULT NOW()
           )
         `);
         
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       const result = await client.query(`
         UPDATE ${statTable}
         SET ${column} = ${column} + $1,
-            updated_at = NOW()
+            last_updated = NOW()
         WHERE id = (SELECT MIN(id) FROM ${statTable})
         RETURNING white, red, green
       `, [increment]);

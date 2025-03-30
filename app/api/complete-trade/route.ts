@@ -81,7 +81,9 @@ export async function POST(request: Request) {
             UPDATE ${statsTable}
             SET 
               white = GREATEST(white - 1, 0),
-              green = green + 1
+              green = green + 1,
+              updated_at = NOW()
+            WHERE id = (SELECT MIN(id) FROM ${statsTable})
           `);
         } else {
           // Для програшних угод баланс вже зменшено при створенні угоди
@@ -90,7 +92,9 @@ export async function POST(request: Request) {
             UPDATE ${statsTable}
             SET 
               white = GREATEST(white - 1, 0),
-              red = red + 1
+              red = red + 1,
+              updated_at = NOW()
+            WHERE id = (SELECT MIN(id) FROM ${statsTable})
           `);
         }
         

@@ -73,7 +73,11 @@ export async function POST(request: Request) {
         const statsTable = `stat_${userId}`;
         await client.query(`
           UPDATE ${statsTable}
-          SET white = 0, red = 0, green = (SELECT COUNT(*) FROM ${userTransactionsTable})
+          SET white = 0, 
+              red = 0, 
+              green = (SELECT COUNT(*) FROM ${userTransactionsTable}),
+              updated_at = NOW()
+          WHERE id = (SELECT MIN(id) FROM ${statsTable})
         `);
         
         console.log("Оновлено статистику");

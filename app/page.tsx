@@ -200,11 +200,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   const utmUser = searchParams.user_id || searchParams.utm_user || userId || localStorage.getItem('user_id') || "default";
   const tableName = `stat_${utmUser}`; // table name
 
-  const [stats, setStats] = useState({
-    white: 0,
-    green: 0,
-    red: 0
-  });
+  const [stats, setStats] = useState({ white: 0, red: 0, green: 0 });
 
   const [totalBalance, setTotalBalance] = useState("0.00");
 
@@ -232,7 +228,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   const { userState, setUserState } = useUserState();
 
-  // Перенести функцію fetchAllStats з useEffect на рівень компонента
+  // Оновлена функція fetchAllStats для детального логування
   const fetchAllStats = async () => {
     // Отримуємо актуальний userId з localStorage, якщо він не вказаний у state
     const currentUserId = userId || localStorage.getItem('user_id') || "default";
@@ -240,6 +236,10 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     
     console.log("📊 Fetching statistics for userId:", currentUserId);
     console.log("📊 Table name for stats:", currentTableName);
+    
+    // Зберігаємо поточний стан перед оновленням для порівняння
+    const prevStats = { ...stats };
+    console.log("📊 Current statistics before update:", prevStats);
     
     try {
       // Використовуємо актуальний currentTableName замість tableName
@@ -271,7 +271,26 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           red: data.stats.red || 0
         };
         
-        console.log("📊 Statistics data received:", statsData);
+        console.log("📊 Statistics UPDATED:");
+        console.log(`   ├── Before: white=${prevStats.white}, green=${prevStats.green}, red=${prevStats.red}`);
+        console.log(`   └── After:  white=${statsData.white}, green=${statsData.green}, red=${statsData.red}`);
+        
+        // Показуємо зміни, якщо вони є
+        if (prevStats.white !== statsData.white || 
+            prevStats.green !== statsData.green || 
+            prevStats.red !== statsData.red) {
+          console.log("📊 Changes detected:");
+          if (prevStats.white !== statsData.white) 
+            console.log(`   ├── white: ${prevStats.white} → ${statsData.white} (${statsData.white - prevStats.white > 0 ? '+' : ''}${statsData.white - prevStats.white})`);
+          if (prevStats.green !== statsData.green) 
+            console.log(`   ├── green: ${prevStats.green} → ${statsData.green} (${statsData.green - prevStats.green > 0 ? '+' : ''}${statsData.green - prevStats.green})`);
+          if (prevStats.red !== statsData.red) 
+            console.log(`   └── red: ${prevStats.red} → ${statsData.red} (${statsData.red - prevStats.red > 0 ? '+' : ''}${statsData.red - prevStats.red})`);
+        } else {
+          console.log("📊 No changes in statistics values");
+        }
+        
+        // Оновлюємо стани
         setStats(statsData);
         
         // Також оновлюємо в глобальному стані
@@ -280,8 +299,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           statistics: statsData
         }));
         
-        console.log("📊 Statistics updated in state:", statsData);
-        console.log("📊 UserState updated with statistics:", statsData);
+        console.log("📊 Last database record:", data.stats);
       } else {
         console.warn("⚠️ No stats data in response, received:", data);
       }
@@ -354,11 +372,14 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   useEffect(() => {
     const fetchStats = async () => {
-      if (!tableName) return;
-      
       try {
-        console.log("📊 Fetching statistics for table:", tableName);
-        const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&t=${Date.now()}`, {
+        console.log(`📊 DEBUG: Starting to fetch statistics from ${tableName}`);
+        
+        // Відстежуємо повний URL для запиту
+        const url = `/api/stat?table=${encodeURIComponent(tableName)}&t=${Date.now()}`;
+        console.log(`📊 DEBUG: Fetching from URL: ${url}`);
+        
+        const res = await fetch(url, {
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             'Pragma': 'no-cache',
@@ -366,15 +387,36 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           }
         });
         
+        // Логуємо статус відповіді
+        console.log(`📊 DEBUG: Response status: ${res.status}`);
+        
         if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
+          const errorText = await res.text();
+          console.error(`📊 DEBUG: API error response: ${errorText}`);
+          throw new Error(`API Error: ${res.status} - ${errorText}`);
         }
         
-        const data = await res.json();
-        setStats(data.stats);
-        console.log("📊 Statistics from DB:", data.stats);
+        // Логуємо повний текст відповіді перед парсингом JSON
+        const responseText = await res.text();
+        console.log(`📊 DEBUG: Raw API response: ${responseText}`);
+        
+        // Парсимо текст як JSON
+        const data = JSON.parse(responseText);
+        console.log(`📊 DEBUG: Parsed data:`, data);
+        
+        // Перевіряємо структуру даних
+        if (data.stats) {
+          console.log(`📊 DEBUG: Found stats in response:`, data.stats);
+          setStats(data.stats);
+        } else if (data.data) {
+          console.log(`📊 DEBUG: Found data in response:`, data.data);
+          setStats(data.data);
+        } else {
+          console.warn(`📊 DEBUG: No stats or data found in response`);
+          setStats({ white: 0, red: 0, green: 0 }); // Встановлюємо значення за замовчуванням
+        }
       } catch (err) {
-        console.error("❌ Error fetching stats:", err);
+        console.error(`📊 DEBUG: Error fetching stats:`, err);
       }
     };
 
@@ -725,6 +767,59 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     }
   }, [userId]);
 
+  // Додайте useEffect для завантаження статистики
+  useEffect(() => {
+    const userId = localStorage.getItem('utm_user');
+    if (!userId) return;
+    
+    const fetchStats = async () => {
+      try {
+        const tableName = `stat_${userId}`;
+        const response = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
+        if (response.ok) {
+          const data = await response.json();
+          setStats(data.data || { white: 0, red: 0, green: 0 });
+        }
+      } catch (error) {
+        console.error('Помилка завантаження статистики:', error);
+      }
+    };
+    
+    fetchStats();
+  }, []);
+
+  // Найважливіше - безпечна функція отримання значень, яка пріоритезує найсвіжіші дані
+  const getStatValue = (key: 'white' | 'red' | 'green') => {
+    // Спочатку перевіряємо локальний стан компонента
+    if (stats && typeof stats[key] === 'number') {
+      console.log(`📊 Using value from local stats: ${key}=${stats[key]}`);
+      return stats[key];
+    }
+    
+    // Потім перевіряємо localStorage
+    try {
+      const savedStats = localStorage.getItem('statistics');
+      if (savedStats) {
+        const parsed = JSON.parse(savedStats);
+        if (parsed && typeof parsed[key] === 'number') {
+          console.log(`📊 Using value from localStorage: ${key}=${parsed[key]}`);
+          return parsed[key];
+        }
+      }
+    } catch (e) {
+      console.error('Помилка читання статистики з localStorage', e);
+    }
+    
+    // Насамкінець перевіряємо userState
+    if (userState.statistics && typeof userState.statistics[key] === 'number') {
+      console.log(`📊 Using value from userState: ${key}=${userState.statistics[key]}`);
+      return userState.statistics[key];
+    }
+    
+    console.log(`📊 Using default value for ${key}`);
+    return 0;
+  };
+
   if (isBanned()) {
     return <div></div>;
   }
@@ -805,11 +900,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             </div>
             <div className="p-3 rounded bg-ededed">
               <div className="flex items-center gap-2 text-gray-900">
-                <span className="text-black">{userState.statistics?.white || stats.white || 0}</span>
+                <span className="text-black">{stats.white || userState.statistics?.white || 0}</span>
                 <span>/</span>
-                <span className="text-green-500">{userState.statistics?.green || stats.green || 0}</span>
+                <span className="text-green-500">{getStatValue('green')}</span>
                 <span>/</span>
-                <span className="text-red-500">{userState.statistics?.red || stats.red || 0}</span>
+                <span className="text-red-500">{getStatValue('red')}</span>
               </div>
               <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
             </div>

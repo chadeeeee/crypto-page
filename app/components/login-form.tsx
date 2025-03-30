@@ -44,6 +44,23 @@ export function LoginForm() {
         
         // Також зберігаємо userId окремо
         localStorage.setItem('userId', userId);
+        
+        // Додайте код для негайного оновлення статистики
+        try {
+          const tableName = `stat_${userId}`;
+          const statResponse = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}`);
+          if (statResponse.ok) {
+            const statsData = await statResponse.json();
+            console.log("📊 Fetched statistics after login:", statsData);
+            
+            setUserState(prev => ({
+              ...prev,
+              statistics: statsData.stats
+            }));
+          }
+        } catch (statError) {
+          console.error("📊 Error fetching statistics after login:", statError);
+        }
       }
     } catch (error) {
       console.error('Login failed', error);

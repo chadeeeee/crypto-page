@@ -102,28 +102,33 @@ export async function POST(request: Request) {
       await client.query(`
         UPDATE ${userTable} 
         SET balance = balance - $1 
-        WHERE id = 1
+        WHERE id = (SELECT MIN(id) FROM ${userTable})
       `, [numericAmount]);
       
       // Оновлюємо статистику
       const statsTable = `stat_${userId}`;
       await client.query(`
         CREATE TABLE IF NOT EXISTS ${statsTable} (
+          id SERIAL PRIMARY KEY,
           white INTEGER DEFAULT 0,
           red INTEGER DEFAULT 0,
-          green INTEGER DEFAULT 0
+          green INTEGER DEFAULT 0,
+          updated_at TIMESTAMP DEFAULT NOW()
         )
       `);
       
       await client.query(`
         INSERT INTO ${statsTable} (white, red, green)
-        SELECT 0, 0, 0
+        VALUES (0, 0, 0)
+        ON CONFLICT (id) DO NOTHING
         WHERE NOT EXISTS (SELECT 1 FROM ${statsTable})
       `);
       
       await client.query(`
         UPDATE ${statsTable}
-        SET white = white + 1
+        SET white = white + 1,
+            updated_at = NOW()
+        WHERE id = (SELECT MIN(id) FROM ${statsTable})
       `);
     });
     
