@@ -3,8 +3,8 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
   totalAmount: number;
   isWin: boolean;
 }> {
-  // 1. Получаем настройки пользователя (sdelka_mode и win_percent)
-  const settingsResponse = await fetch(`/api/user-settings?userId=${userId}&t=${Date.now()}`, { 
+  // 1. Получаем настройки пользователя (sdelka_mode) из таблицы user
+  const settingsResponse = await fetch(`/api/user/${userId}?t=${Date.now()}`, { 
     cache: 'no-store' 
   });
   
@@ -15,7 +15,7 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
   const settings = await settingsResponse.json();
   
   // 2. Определяем, выиграла ли сделка
-  const isWin = settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on';
+  const isWin = settings.sdelka_mode === 'true' || settings.sdelka_mode === 'win';
   
   // 3. Получаем win_percent из настроек (или используем дефолтное значение)
   const winPercent = 

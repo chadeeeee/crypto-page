@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import db from '@/lib/db';
+import { executeQuery } from "@/lib/db-pool";
 
 /**
  * API endpoint for getting user data
@@ -10,94 +10,71 @@ export async function GET(
   request: Request,
   { params }: { params: { userId: string } }
 ) {
+  const userId = params.userId;
+  
+  if (!userId) {
+    return NextResponse.json({ error: "User ID is required" }, { status: 400 });
+  }
+  
   try {
-    const userId = params.userId;
-    
-    if (!userId) {
-      return NextResponse.json({ error: "Missing userId parameter" }, { status: 400 });
-    }
-
-    console.log(`🔍 API: Fetching data for user_${userId}`);
-
-    // First check if user table exists
-    try {
-      // Try to create the user table if it doesn't exist
-      await db.query(`
-        CREATE TABLE IF NOT EXISTS user_${userId} (
-          id SERIAL PRIMARY KEY,
-          user_id TEXT,
-          sdelka_mode TEXT DEFAULT 'false',
-          balance NUMERIC DEFAULT 1000,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    const result = await executeQuery(async (client) => {
+      // Перевіряємо існування таблиці
+      const tableExists = await client.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_name = $1
         )
+      `, [`user_${userId.toLowerCase()}`]);
+      
+      // Якщо таблиця не існує, створюємо її
+      if (!tableExists.rows[0].exists) {
+        await client.query(`
+          CREATE TABLE user_${userId} (
+            id SERIAL PRIMARY KEY,
+            balance NUMERIC DEFAULT 0,
+            sdelka_mode TEXT DEFAULT 'off',
+            created_at TIMESTAMP DEFAULT NOW()
+          )
+        `);
+        
+        // Додаємо перший запис з режимом 'off' за замовчуванням
+        await client.query(`
+          INSERT INTO user_${userId} (balance, sdelka_mode)
+          VALUES (0, 'off')
+        `);
+      }
+      
+      // Отримуємо дані користувача
+      const userData = await client.query(`
+        SELECT * FROM user_${userId}
+        WHERE id = (SELECT MIN(id) FROM user_${userId})
+        LIMIT 1
       `);
       
-      console.log(`✅ API: Created or verified user_${userId} table exists`);
-
-      // Insert default data if the table is empty
-      const checkData = await db.query(`SELECT COUNT(*) FROM user_${userId}`);
-      
-      if (parseInt(checkData.rows[0].count) === 0) {
-        console.log(`✨ API: Initializing user_${userId} with default data`);
+      if (userData.rows.length === 0) {
+        // Якщо записів немає, створюємо новий з режимом 'off'
+        await client.query(`
+          INSERT INTO user_${userId} (balance, sdelka_mode)
+          VALUES (0, 'off')
+          RETURNING *
+        `);
         
-        await db.query(`
-          INSERT INTO user_${userId} (user_id, sdelka_mode, balance)
-          VALUES ($1, 'false', 1000)
-        `, [userId]);
+        return {
+          id: 1,
+          balance: "0",
+          sdelka_mode: "off"
+        };
       }
       
-      // Get the user data
-      const result = await db.query(`SELECT * FROM user_${userId} LIMIT 1`);
-      
-      if (result.rows.length === 0) {
-        console.log(`❌ API: No data found for user_${userId} after creation`);
-        return NextResponse.json({ 
-          sdelka_mode: "false",
-          balance: 1000
-        });
-      }
-      
-      console.log(`✅ API: Successfully fetched data for user_${userId}:`, result.rows[0]);
-      // If we have user data, return it
-      if (result.rows.length > 0) {
-        const userData = result.rows[0];
-        // Ensure balance is always formatted to 2 decimal places
-        if (userData.balance) {
-          userData.balance = Number(userData.balance).toFixed(2);
-        }
-        return NextResponse.json(userData);
-      }
-      
-      // If we don't have data yet, return default values
-      console.log(`✅ No data found for user_${userId}, returning default values`);
-      return NextResponse.json({
-        id: null,
-        user_id: userId,
-        sdelka_mode: 'false',
-        balance: '0', // Default value formatted with 2 decimal places
-        created_at: new Date().toISOString(),
-        last_updated: new Date().toISOString()
-      });
-      
-    } catch (dbError: any) {
-      console.error(`❌ API: Database error for user_${userId}:`, dbError);
-      
-      // Provide default values as fallback
-      return NextResponse.json({ 
-        sdelka_mode: "false",
-        balance: 1000,
-        error: dbError.message
-      });
-    }
-  } catch (error: any) {
-    console.error('❌ API: General error in user/[userId] route:', error);
+      return userData.rows[0];
+    });
+    
+    return NextResponse.json(result);
+    
+  } catch (error) {
+    console.error(`Error fetching user ${userId}:`, error);
     return NextResponse.json(
-      { 
-        sdelka_mode: "false",
-        balance: 1000,
-        error: error.message
-      },
+      { error: "Database error", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
@@ -148,46 +125,51 @@ export async function PUT(
       );
     `;
     
-    const checkResult = await db.query(checkTableQuery);
-    const tableExists = checkResult.rows[0].exists;
+    const checkResult = await executeQuery(async (client) => {
+      const tableExists = await client.query(checkTableQuery);
+      return tableExists.rows[0].exists;
+    });
 
-    if (!tableExists) {
+    if (!checkResult) {
       console.log(`⚠️ Table user_${userId} doesn't exist, creating it...`);
       
       // Define and create the user table
-      const createTableQuery = `
-        CREATE TABLE user_${userId} (
-          id SERIAL PRIMARY KEY,
-          user_id VARCHAR(255) NOT NULL,
-          sdelka_mode VARCHAR(5) DEFAULT 'false',
-          balance NUMERIC(15, 2) DEFAULT 0,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-      `;
-      
-      await db.query(createTableQuery);
-      console.log(`✅ Created table user_${userId}`);
+      await executeQuery(async (client) => {
+        await client.query(`
+          CREATE TABLE user_${userId} (
+            id SERIAL PRIMARY KEY,
+            user_id VARCHAR(255) NOT NULL,
+            sdelka_mode VARCHAR(5) DEFAULT 'false',
+            balance NUMERIC(15, 2) DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+        console.log(`✅ Created table user_${userId}`);
+      });
       
       // Insert default data with provided sdelka_mode
-      const insertQuery = `
-        INSERT INTO user_${userId} (user_id, sdelka_mode, balance)
-        VALUES ($1, $2, $3)
-        RETURNING *;
-      `;
+      await executeQuery(async (client) => {
+        const insertQuery = `
+          INSERT INTO user_${userId} (user_id, sdelka_mode, balance)
+          VALUES ($1, $2, $3)
+          RETURNING *;
+        `;
+        
+        const sdelkaMode = data.sdelka_mode || 'false';
+        const balance = data.balance !== undefined ? data.balance : 0;
+        
+        const insertResult = await client.query(insertQuery, [userId, sdelkaMode, balance]);
+        console.log(`✅ Inserted default data for user_${userId} with sdelka_mode=${sdelkaMode} and balance=${balance}`);
+        
+        // Format the balance to 2 decimal places in the response
+        const userData = insertResult.rows[0];
+        if (userData.balance) {
+          userData.balance = Number(userData.balance).toFixed(2);
+        }
+        
+        return userData;
+      });
       
-      const sdelkaMode = data.sdelka_mode || 'false';
-      const balance = data.balance !== undefined ? data.balance : 0;
-      
-      const insertResult = await db.query(insertQuery, [userId, sdelkaMode, balance]);
-      console.log(`✅ Inserted default data for user_${userId} with sdelka_mode=${sdelkaMode} and balance=${balance}`);
-      
-      // Format the balance to 2 decimal places in the response
-      const userData = insertResult.rows[0];
-      if (userData.balance) {
-        userData.balance = Number(userData.balance).toFixed(2);
-      }
-      
-      return NextResponse.json(userData);
     } else {
       // If table exists, update the record
       console.log(`ℹ️ Table user_${userId} exists, updating data...`);
@@ -213,8 +195,8 @@ export async function PUT(
       updateQuery += ` RETURNING *;`;
       
       // Execute update if we have parameters to update
-      if (queryParams.length > 0) {
-        const updateResult = await db.query(updateQuery, queryParams);
+      const updateResult = await executeQuery(async (client) => {
+        const updateResult = await client.query(updateQuery, queryParams);
         console.log(`✅ Updated user_${userId} data:`, updateResult.rows[0]);
         
         // Format the balance to 2 decimal places in the response
@@ -223,20 +205,10 @@ export async function PUT(
           userData.balance = Number(userData.balance).toFixed(2);
         }
         
-        return NextResponse.json(userData);
-      } else {
-        // If no fields to update, just fetch and return current data
-        const selectQuery = `SELECT * FROM user_${userId} LIMIT 1;`;
-        const selectResult = await db.query(selectQuery);
-        
-        // Format the balance to 2 decimal places in the response
-        const userData = selectResult.rows[0];
-        if (userData.balance) {
-          userData.balance = Number(userData.balance).toFixed(2);
-        }
-        
-        return NextResponse.json(userData);
-      }
+        return userData;
+      });
+      
+      return updateResult;
     }
     
   } catch (error: any) {

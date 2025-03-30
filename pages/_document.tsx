@@ -9,11 +9,7 @@ export default function Document() {
       <body>
         <Main />
         <NextScript />
-        {/* 
-          Define global variables for SSR safety
-          This ensures window.loggedTradeCalc and other properties exist 
-          during server-side rendering
-        */}
+
         <script
           dangerouslySetInnerHTML={{
             __html: `

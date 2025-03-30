@@ -16,6 +16,7 @@ const pool = new Pool({
  */
 export async function updateBalanceDirectly(userId: string, amount: number): Promise<number> {
   console.warn(`🔄 DIRECT BALANCE UPDATE for user_${userId}, adding amount: ${amount}`);
+  console.warn(`Stack trace: ${new Error().stack}`);
   
   let client;
   

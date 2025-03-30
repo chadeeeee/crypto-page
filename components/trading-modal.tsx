@@ -96,8 +96,16 @@ export function TradingModal({ isOpen, onClose, pair, onTransactionComplete }: T
     }
   }, [pair, candleData])
 
-  const handleTrade = () => {
+  const handleTrade = async () => {
     if (!amount) return
+    
+    // Отримати userId з localStorage
+    const userId = localStorage.getItem('user_id');
+    if (!userId) {
+      console.error('No user_id found in localStorage');
+      return;
+    }
+    
     onTransactionComplete(amount)
     setShowTradePanel(false)
     const newTransaction = {
@@ -108,6 +116,29 @@ export function TradingModal({ isOpen, onClose, pair, onTransactionComplete }: T
     }
     setTransactions(prev => [...prev, newTransaction])
     setAmount('')
+
+    // Після успішного створення угоди оновлюємо статистику
+    try {
+      const updateStatResponse = await fetch('/api/update-stats', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userId,
+          column: 'white',
+          increment: 1
+        }),
+      });
+      
+      if (updateStatResponse.ok) {
+        console.log(`Trade opening statistics updated`);
+      } else {
+        console.error(`Failed to update trade opening statistics: ${updateStatResponse.status}`);
+      }
+    } catch (error) {
+      console.error('Error updating trade opening statistics:', error);
+    }
   }
 
   if (!isOpen || !pair) return null

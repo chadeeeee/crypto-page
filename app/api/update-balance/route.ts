@@ -1,33 +1,21 @@
 import { NextResponse } from "next/server";
-import { Pool } from 'pg';
-
-const pool = new Pool({
-  user: "btsetrade",
-  password: "btsetrade",
-  host: "78.27.236.56",
-  port: 5433,
-  database: "btsetrade",
-});
+import { PoolClient } from 'pg';
+import { pool } from '@/lib/db';
 
 export async function POST(request: Request) {
+  let client: PoolClient | null = null;
+  
   try {
-    // Добавляем логирование тела запроса для отладки
-    const requestBody = await request.json();
-    console.log("UPDATE BALANCE REQUEST BODY:", JSON.stringify(requestBody, null, 2));
-    
-    // Извлекаем параметры
-    const { user_id, amount, operation = 'update', trade_details = {} } = requestBody;
-    
-    // Проверяем корректность данных
+    const body = await request.json();
+    const { user_id, amount, operation = 'update', trade_details } = body;
+
     if (!user_id || amount === undefined) {
-      console.error("Missing required fields: user_id or amount");
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+      return NextResponse.json({ 
+        error: "Missing required fields", 
+        details: "user_id and amount are required" 
+      }, { status: 400 });
     }
-    
-    console.log(`Attempting to update balance for user ${user_id} with amount ${amount}`);
-    
-    let client;
-    
+
     try {
       client = await pool.connect();
       
@@ -41,13 +29,13 @@ export async function POST(request: Request) {
         const newBalance = currentBalance + parseFloat(amount);
         
         console.log(`
-========= BALANCE UPDATE ========= update balance
+========= BALANCE UPDATE =========
 User ID: ${user_id}
 Table: users
 Current Balance: ${currentBalance}
 Amount to Add: ${amount}
 New Balance: ${newBalance}
-Operation: ${operation || 'update'}
+Operation: ${operation}
 ==============================
         `);
         
@@ -58,9 +46,9 @@ Operation: ${operation || 'update'}
               updated_at = CURRENT_TIMESTAMP
           WHERE id = $2 OR user_id = $2
         `, [newBalance, user_id]);
-        
+
         // Додаємо логування деталей угоди
-        if (operation === 'trade_result') {
+        if (operation === 'trade_close' && trade_details) {
           console.log(`
 ========= TRADE DETAILS =========
 User ID: ${user_id}
@@ -71,132 +59,60 @@ Profit: ${trade_details.profit.toFixed(2)} USDT
 Final Amount: ${(trade_details.initial_amount + trade_details.profit).toFixed(2)} USDT
 ==============================
           `);
-        }
 
-        // Зберігаємо результат угоди в окрему таблицю
-        if (operation === 'trade_result') {
+          // Зберігаємо результат угоди в окрему таблицю логів
           await client.query(`
-            INSERT INTO trade_results (
-              user_id,
-              trade_type,
-              initial_amount,
-              profit,
-              is_win,
-              created_at
-            ) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+            CREATE TABLE IF NOT EXISTS trade_logs (
+              id SERIAL PRIMARY KEY,
+              user_id TEXT NOT NULL,
+              type TEXT NOT NULL,
+              amount NUMERIC NOT NULL,
+              profit NUMERIC NOT NULL,
+              balance_before NUMERIC NOT NULL,
+              balance_after NUMERIC NOT NULL,
+              operation TEXT NOT NULL,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+          `);
+
+          await client.query(`
+            INSERT INTO trade_logs (
+              user_id, type, amount, profit, 
+              balance_before, balance_after, operation
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
           `, [
             user_id,
             trade_details.type,
             trade_details.initial_amount,
             trade_details.profit,
-            trade_details.is_win
+            currentBalance,
+            newBalance,
+            operation
           ]);
         }
 
         return NextResponse.json({
           success: true,
           previousBalance: currentBalance,
-          amount: parseFloat(amount),
           newBalance: newBalance,
-          operation,
-          trade_details: operation === 'trade_result' ? trade_details : undefined
+          change: parseFloat(amount)
         });
+      } else {
+        return NextResponse.json({ 
+          error: "User not found",
+          details: `No user found with ID ${user_id}`
+        }, { status: 404 });
       }
-      
-      // Якщо користувача не знайдено в основній таблиці, перевіряємо його таблицю
-      const userTableName = `user_${user_id}`;
-      
-      // Перевіряємо наявність таблиці
-      const tableQuery = `
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_schema = 'public' 
-          AND table_name = $1
-        )
-      `;
-      
-      const tableExists = await client.query(tableQuery, [userTableName.toLowerCase()]);
-      
-      if (tableExists.rows[0].exists) {
-        // Перевіряємо наявність колонки 'balance'
-        const columnQuery = `
-          SELECT EXISTS (
-            SELECT FROM information_schema.columns 
-            WHERE table_name = $1 
-            AND column_name = 'balance'
-          )
-        `;
-        
-        const columnExists = await client.query(columnQuery, [userTableName.toLowerCase()]);
-        
-        if (columnExists.rows[0].exists) {
-          // Отримуємо поточний баланс
-          const balanceQuery = `SELECT balance FROM ${userTableName} LIMIT 1`;
-          const balanceResult = await client.query(balanceQuery);
-          
-          if (balanceResult.rows.length > 0) {
-            const currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
-            const newBalance = currentBalance + parseFloat(amount);
-            
-            console.log(`
-========= BALANCE UPDATE ========= update balance
-User ID: ${user_id}
-Table: ${userTableName}
-Current Balance: ${currentBalance}
-Amount to Add: ${amount}
-New Balance: ${newBalance}
-Operation: ${operation || 'update'}
-==============================
-            `);
-            
-            // Оновлюємо баланс
-            await client.query(`UPDATE ${userTableName} SET balance = $1`, [newBalance]);
-            
-            // Зберігаємо результат угоди в окрему таблицю
-            if (operation === 'trade_result') {
-              await client.query(`
-                INSERT INTO trade_results (
-                  user_id,
-                  trade_type,
-                  initial_amount,
-                  profit,
-                  is_win,
-                  created_at
-                ) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
-              `, [
-                user_id,
-                trade_details.type,
-                trade_details.initial_amount,
-                trade_details.profit,
-                trade_details.is_win
-              ]);
-            }
-
-            return NextResponse.json({
-              success: true,
-              previousBalance: currentBalance,
-              amount: parseFloat(amount),
-              newBalance: newBalance,
-              operation,
-              trade_details: operation === 'trade_result' ? trade_details : undefined
-            });
-          }
-        }
-      }
-      
-      // Якщо ми дійшли до цієї точки, це означає, що користувача не знайдено
-      return NextResponse.json({
-        error: "Користувача не знайдено",
-        user_id
-      }, { status: 404 });
     } finally {
-      if (client) client.release();
+      if (client) {
+        client.release();
+      }
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error updating balance:", error);
-    return NextResponse.json({
+    return NextResponse.json({ 
       error: "Database error",
-      message: error.message
+      details: error instanceof Error ? error.message : "Unknown error"
     }, { status: 500 });
   }
 } 
