@@ -879,7 +879,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   // Перевірка, чи ми на клієнті перед рендерингом
   if (!isClient) {
     // Можна повернути завантажувач або null
-    return <div className="min-h-screen bg-gray-100 flex items-center justify-center">Loading...</div>;
+    return <div className="min-h-screen bg-white flex items-center justify-center"></div>;
   }
 
   return (

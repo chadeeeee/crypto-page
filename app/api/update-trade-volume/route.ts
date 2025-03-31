@@ -45,38 +45,38 @@ export async function POST(request: NextRequest) {
 
     // --- Валідація ---
     if (!userId || typeof userId !== 'string') {
-      return NextResponse.json({ error: "Відсутній або недійсний userId" }, { status: 400 });
+      return NextResponse.json({ error: "Отсутствует или недействительный userId" }, { status: 400 });
     }
     if (!isValidUserId(userId)) {
-      console.error(`Спроба використання недійсного формату userId: ${userId}`);
-      return NextResponse.json({ error: "Недійсний формат userId" }, { status: 400 });
+      console.error(`Попытка использования недействительного формата userId: ${userId}`);
+      return NextResponse.json({ error: "Недействительный формат userId" }, { status: 400 });
     }
     if (amount === undefined || amount === null) {
-      return NextResponse.json({ error: "Відсутня сума (amount)" }, { status: 400 });
+      return NextResponse.json({ error: "Отсутствует сумма (amount)" }, { status: 400 });
     }
     if (typeof amount !== 'number' && typeof amount !== 'string') {
-        return NextResponse.json({ error: "Недійсний тип суми (amount)" }, { status: 400 });
+        return NextResponse.json({ error: "Недействительный тип суммы (amount)" }, { status: 400 });
     }
     // Надійне перетворення на число
     tradeAmount = typeof amount === 'string' 
       ? parseFloat(amount) 
       : Number(amount);
     if (isNaN(tradeAmount) || tradeAmount <= 0) {
-      console.error(`Недійсне значення суми після конвертації: ${tradeAmount}`);
+      console.error(`Недействительное значение суммы после конвертации: ${tradeAmount}`);
       return NextResponse.json({ 
-        error: "Недійсна сума після конвертації", 
-        details: "Сума повинна бути числом більше нуля" 
+        error: "Недействительная сумма после конвертации", 
+        details: "Сумма должна быть числом больше нуля" 
       }, { status: 400 });
     }
 
-    console.log(`Підготовлено значення для запиту: ${tradeAmount} (тип: ${typeof tradeAmount})`);
+    console.log(`Подготовлены значения для запроса: ${tradeAmount} (тип: ${typeof tradeAmount})`);
 
     // --- Логіка Бази Даних ---
     tableName = `user_${userId}`.toLowerCase(); // Назви таблиць краще тримати в нижньому регістрі для узгодженості
-    console.log(`Обробка запиту для tableName: "${tableName}", userId: ${userId}, amount: ${tradeAmount}`);
+    console.log(`Обработка запроса для tableName: "${tableName}", userId: ${userId}, amount: ${tradeAmount}`);
 
     // Add detailed logging before the SQL query
-    console.log(`Діагностика перед SQL-запитом: 
+    console.log(`Диагностика перед SQL-запросом: 
       Trade amount type: ${typeof tradeAmount}
       Trade amount value: ${tradeAmount}
       Trade amount after toString(): "${tradeAmount.toString()}"
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     // Отримання клієнта з пулу
     client = await pool.connect();
-    console.log("Клієнт бази даних отримано з пулу.");
+    console.log("Клиент базы данных получен из пула.");
 
     // Перевірка існування таблиці
     const checkTableResult = await client.query(
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
     const tableExists = checkTableResult.rows[0].exists;
 
     if (!tableExists) {
-      console.log(`Таблиця "${tableName}" не існує. Створення...`);
+      console.log(`Таблица "${tableName}" не существует. Создание...`);
       await client.query('BEGIN'); // Початок транзакції
       try {
         // ВИПРАВЛЕНО: Забрано зайву кому після останнього стовпця
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
             trade_volume NUMERIC DEFAULT 0
           )
         `);
-        console.log(`Таблиця "${tableName}" створена.`);
+        console.log(`Таблица "${tableName}" создана.`);
 
         // Вставка початкового запису
         const insertResult = await client.query(
@@ -121,20 +121,20 @@ export async function POST(request: NextRequest) {
           [userId, tradeAmount]
         );
         await client.query('COMMIT'); // Завершення транзакції
-        console.log(`Початковий запис вставлено в "${tableName}" для користувача ${userId}. Обсяг: ${insertResult.rows[0].trade_volume}`);
+        console.log(`Начальная запись вставлена в "${tableName}" для пользователя ${userId}. Объем: ${insertResult.rows[0].trade_volume}`);
         return NextResponse.json({
           success: true,
-          message: "Таблицю створено та обсяг торгів ініціалізовано",
+          message: "Таблица создана и объем торгов инициализирован",
           trade_volume: insertResult.rows[0].trade_volume,
         });
       } catch (creationError: any) {
         await client.query('ROLLBACK'); // Відкат транзакції у разі помилки
-        console.error(`Помилка під час створення таблиці/початкової вставки для ${tableName}:`, creationError);
+        console.error(`Ошибка при создании таблицы/начальной вставке для ${tableName}:`, creationError);
         // Викидання помилки, щоб вона була оброблена зовнішнім catch
-        throw new Error(`Не вдалося створити таблицю або вставити початковий запис: ${creationError.message}`);
+        throw new Error(`Не удалось создать таблицу или вставить начальную запись: ${creationError.message}`);
       }
     } else {
-      console.log(`Таблиця "${tableName}" існує. Перевіряємо структуру...`);
+      console.log(`Таблица "${tableName}" существует. Проверяем структуру...`);
       
       // Перевірка наявності колонки user_id
       const userIdCheck = await client.query(`
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
       `, [tableName.replace(/"/g, '')]);
       
       if (!userIdCheck.rows[0].exists) {
-        console.log(`Колонка user_id не знайдена в ${tableName}. Додаємо...`);
+        console.log(`Колонка user_id не найдена в ${tableName}. Добавляем...`);
         await client.query(`
           ALTER TABLE "${tableName}" 
           ADD COLUMN user_id TEXT UNIQUE
@@ -170,7 +170,7 @@ export async function POST(request: NextRequest) {
       `, [tableName.replace(/"/g, '')]);
       
       if (parseInt(uniqueCheck.rows[0].count) === 0) {
-        console.log(`Обмеження UNIQUE не знайдено для user_id в ${tableName}. Додаємо...`);
+        console.log(`Ограничение UNIQUE не найдено для user_id в ${tableName}. Добавляем...`);
         await client.query(`
           ALTER TABLE "${tableName}"
           ADD CONSTRAINT ${tableName.replace(/"/g, '')}_user_id_unique UNIQUE (user_id)
@@ -188,12 +188,12 @@ export async function POST(request: NextRequest) {
         `, [tableName.replace(/"/g, '')]);
 
         if (columnCheck.rows.length > 0) {
-          console.log(`Тип колонки trade_volume в таблиці ${tableName}: ${columnCheck.rows[0].data_type}`);
+          console.log(`Тип колонки trade_volume в таблице ${tableName}: ${columnCheck.rows[0].data_type}`);
         } else {
-          console.log(`Колонка trade_volume не знайдена в таблиці ${tableName}`);
+          console.log(`Колонка trade_volume не найдена в таблице ${tableName}`);
         }
       } catch (columnCheckError: any) {
-          console.error(`Помилка перевірки/додавання колонки trade_volume для "${tableName}":`, columnCheckError);
+          console.error(`Ошибка проверки/добавления колонки trade_volume для "${tableName}":`, columnCheckError);
           // Можливо, продовжити виконання або повернути помилку, залежно від вашої логіки
       }
 
@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
 
       // Якщо колонки updated_at немає, додайте її
       if (columnCheck.rows.length === 0) {
-        console.log(`Додаємо колонку updated_at до таблиці ${tableName}`);
+        console.log(`Добавляем колонку updated_at в таблицу ${tableName}`);
         await client.query(`
           ALTER TABLE "${tableName}" 
           ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -225,15 +225,15 @@ export async function POST(request: NextRequest) {
 
         if (columnTypeCheck.rows.length > 0) {
           const columnInfo = columnTypeCheck.rows[0];
-          console.log(`Інформація про колонку trade_volume:`, columnInfo);
+          console.log(`Информация о колонке trade_volume:`, columnInfo);
         }
       } catch (columnTypeError) {
-        console.error(`Помилка перевірки типу колонки:`, columnTypeError);
+        console.error(`Ошибка проверки типа колонки:`, columnTypeError);
       }
 
       // --- Основне оновлення (з використанням CASE для безпечного додавання) ---
       // Запит оновлює trade_volume для КОНКРЕТНОГО user_id
-      console.log(`Спроба оновити trade_volume для user_id=${userId} у таблиці "${tableName}", додаючи ${tradeAmount}`);
+      console.log(`Попытка обновить trade_volume для user_id=${userId} в таблице "${tableName}", добавляя ${tradeAmount}`);
 
       // Модифікуємо основний запит оновлення
       try {
@@ -253,34 +253,34 @@ export async function POST(request: NextRequest) {
         
         // Якщо запис не знайдено, вставляємо новий
         if (updateResult.rowCount === 0) {
-          console.log(`Запис з user_id=${userId} не знайдено. Створюємо новий...`);
+          console.log(`Запись с user_id=${userId} не найдена. Создаем новую...`);
           const insertResult = await client.query(`
             INSERT INTO "${tableName}" (user_id, trade_volume, balance, updated_at)
             VALUES ($1, $2::TEXT, 0, CURRENT_TIMESTAMP)
             RETURNING trade_volume
           `, [userId, tradeAmount.toString()]);
           
-          console.log(`Новий запис створено:`, insertResult.rows[0]);
+          console.log(`Новая запись создана:`, insertResult.rows[0]);
           
           return NextResponse.json({
             success: true,
-            message: "Запис створено і обсяг торгів оновлено",
+            message: "Запись создана и объем торгов обновлен",
             trade_volume: insertResult.rows[0].trade_volume
           });
         }
         
         return NextResponse.json({
           success: true,
-          message: "Обсяг торгів оновлено",
+          message: "Объем торгов обновлен",
           trade_volume: updateResult.rows[0].trade_volume
         });
       } catch (updateError) {
-        console.error(`Помилка при оновленні запису:`, updateError);
+        console.error(`Ошибка при обновлении записи:`, updateError);
         throw updateError;
       }
     }
   } catch (error: any) {
-    console.error('❌ Детальна інформація про помилку:', {
+    console.error('❌ Подробная информация об ошибке:', {
       error: error.message,
       code: error.code,
       detail: error.detail,
@@ -295,17 +295,17 @@ export async function POST(request: NextRequest) {
     
     // Повідомлення для користувача:
     return NextResponse.json({
-      error: "Помилка бази даних",
+      error: "Ошибка базы данных",
       details: error.code === '42804' 
-        ? "Невідповідність типів даних. Перевірте формат введеного числа." 
-        : `Код помилки: ${error.code}`,
-      message: "Спробуйте ввести ціле число або число з меншою кількістю десяткових знаків."
+        ? "Несоответствие типов данных. Проверьте формат введенного числа." 
+        : `Код ошибки: ${error.code}`,
+      message: "Попробуйте ввести целое число или число с меньшим количеством десятичных знаков."
     }, { status: 500 });
   } finally {
     // Важливо завжди звільняти клієнта баз даних, щоб повернути його до пулу
     if (client) {
       client.release();
-      console.log("Клієнт бази даних звільнено та повернуто до пулу.");
+      console.log("Клиент базы данных освобожден и возвращен в пул.");
     }
   }
 }
