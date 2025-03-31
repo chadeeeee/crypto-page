@@ -15,6 +15,9 @@ import type { CryptoId } from "@/app/types/app";
 import type React from "react";
 import { TradeDetailsModal } from "@/components/trade-details-modal";
 import { useUserState } from "@/lib/state-context";
+import { ProfileModal } from '@/components/profile-modal';
+import { fetchCurrencies } from '@/lib/fetchCurrencies';
+import TradePage from '@/components/TradePage';
 
 interface TelegramWebApp {
   ready: () => void;
@@ -225,6 +228,9 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     openPrice: 0,
     status: "active"
   });
+
+  // New state variable for trade volume
+  const [tradeVolume, setTradeVolume] = useState<string>("0.00");
 
   const { userState, setUserState } = useUserState();
 
@@ -820,12 +826,64 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     return 0;
   };
 
-  if (isBanned()) {
-    return <div></div>;
+  // Add the fetchTradeVolume function to fetch trade volume data
+  const fetchTradeVolume = async () => {
+    // 1. Перевірка user_id
+    const currentUserId = localStorage.getItem('user_id');
+    if (!currentUserId) {
+      console.warn("Trade Volume Fetch: Не знайдено 'user_id' в localStorage.");
+      setTradeVolume("0.00"); // <--- ШЛЯХ 1: Викликається, якщо немає user_id
+      return;
+    }
+
+    console.log(`Запит обсягу торгів для user_id: ${currentUserId}`);
+    try {
+      // 2. Запит до API
+      const response = await fetch(`/api/trade-volume?user_id=${currentUserId}`);
+
+      // 3. Перевірка статусу відповіді API
+      if (!response.ok) { // Якщо статус не 200-299 (наприклад, 404, 500)
+        const errorText = await response.text();
+        console.error(`Помилка завантаження обсягу торгів: ${response.status}`, errorText);
+        setTradeVolume("0.00"); // <--- ШЛЯХ 2: Викликається при помилці API (наприклад, 500 Internal Server Error)
+        return;
+      }
+
+      // 4. Спроба розпарсити JSON
+      const data = await response.json(); // Може викинути помилку, якщо відповідь - не валідний JSON
+
+      // 5. Перевірка наявності та значення поля 'trade_volume'
+      if (data.trade_volume !== undefined && data.trade_volume !== null) {
+        // Успішний шлях!
+        const volume = parseFloat(data.trade_volume).toFixed(2);
+        console.log("Отримано обсяг торгів:", volume);
+        setTradeVolume(volume); // <--- ЄДИНИЙ УСПІШНИЙ ШЛЯХ
+      } else {
+        // Якщо API повернуло 200 OK, але в JSON немає 'trade_volume' або воно null
+        console.warn("Поле 'trade_volume' не знайдено або null у відповіді API, встановлено 0.00.");
+        setTradeVolume("0.00"); // <--- ШЛЯХ 3: Викликається, якщо поле відсутнє/null
+      }
+
+    } catch (error) { // 6. Обробка помилок мережі або парсингу JSON
+      console.error("Не вдалося виконати запит обсягу торгів (catch):", error);
+      setTradeVolume("0.00"); // <--- ШЛЯХ 4: Викликається при помилці fetch або response.json()
+    }
+  };
+
+  // Call fetchTradeVolume when the component mounts (client-side only)
+  useEffect(() => {
+    if (!isClient) return; // Only run on the client
+    fetchTradeVolume();
+  }, [isClient]); // Dependency: run only when isClient becomes true
+
+  // Перевірка, чи ми на клієнті перед рендерингом
+  if (!isClient) {
+    // Можна повернути завантажувач або null
+    return <div className="min-h-screen bg-gray-100 flex items-center justify-center">Loading...</div>;
   }
 
   return (
-    <main className="pb-20 bg-white">
+    <div className="min-h-screen bg-gray-100">
       <div className="pt-1 bg-white">
         <div className="fixed top-4 right-4 z-10">
           <LanguageSwitcher
@@ -909,7 +967,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <div className="text-gray-600 text-sm">{homeTranslations.statistics[language]}</div>
             </div>
             <div className="p-3 rounded bg-ededed">
-              <div className="text-gray-900">0,00 $</div>
+              <div className="text-gray-900">{tradeVolume} $</div>
               <div className="text-gray-600 text-sm">{homeTranslations.tradingVolume[language]}</div>
             </div>
 
@@ -1043,7 +1101,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
           trade={selectedTrade}
           onBalanceUpdate={handleBalanceUpdate}
         />
+
+        <div className="mt-6">
+          <TradePage />
+        </div>
       </div>
-    </main>
+    </div>
   );
 }

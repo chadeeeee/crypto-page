@@ -1,15 +1,11 @@
 import { Pool } from 'pg';
 
-// Create a single pool instance that can be reused across the application
 const pool = new Pool({
-  user: process.env.DB_USER || "btsetrade",
-  password: process.env.DB_PASSWORD || "btsetrade",
-  host: process.env.DB_HOST || "78.27.236.56",
-  port: parseInt(process.env.DB_PORT || "5433"),
-  database: process.env.DB_NAME || "btsetrade",
-  ssl: process.env.NODE_ENV === 'production'
-    ? { rejectUnauthorized: false }
-    : false
+  user: "btsetrade",
+  password: "btsetrade",
+  host: "78.27.236.56",
+  port: 5433,
+  database: "btsetrade",
 });
 
 // Test the connection on startup

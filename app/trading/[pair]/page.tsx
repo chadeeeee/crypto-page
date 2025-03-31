@@ -780,6 +780,44 @@ Is Win: ${isWin}
         // Refresh balance display after everything else
         await refreshBalance();
 
+        // Update trade volume regardless of statistics update
+        try {
+          // Get user ID from localStorage
+          const currentUserId = localStorage.getItem('user_id');
+          if (!currentUserId) {
+            console.warn('No user_id found, cannot update trade volume');
+            return;
+          }
+
+          console.log('🔄 Attempting to update trade volume for userId:', currentUserId, 'amount:', tradeAmount);
+          
+          // Update the user's trade_volume
+          const updateVolumeResponse = await fetch('/api/update-trade-volume', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              userId: currentUserId,
+              amount: tradeAmount // The amount of the current trade
+            }),
+          });
+
+          if (updateVolumeResponse.ok) {
+            const volumeData = await updateVolumeResponse.json();
+            console.log('✅ Trade volume updated successfully:', volumeData);
+            
+            // Don't call fetchTradeVolume since it doesn't exist
+            // Instead, update UI in a different way if needed
+          } else {
+            const errorText = await updateVolumeResponse.text();
+            console.error('❌ Failed to update trade volume:', errorText);
+          }
+        } catch (error) {
+          console.error('❌ Error updating trade volume:', error);
+          // Don't block the trade if volume update fails
+        }
+
       } else { // else block for if (statResponse.ok)
           // Handle the case where updating stats failed
           const errorText = await statResponse.text();
@@ -1322,7 +1360,7 @@ Is Win: ${isWin}
                               s
                             </div>
                           )}
-                          {transaction.status === 'completed' &&
+                          {/* {transaction.status === 'completed' &&
                             transaction.profitLoss !== undefined && (
                               <div
                                 className={`text-xs ${
@@ -1332,7 +1370,7 @@ Is Win: ${isWin}
                                 {transaction.profitLoss > 0 ? '+' : ''}
                                 {transaction.profitLoss.toFixed(2)} USDT
                               </div>
-                            )}
+                            )} */}
                         </div>
                       </div>
                     </div>
@@ -1354,18 +1392,6 @@ Is Win: ${isWin}
           title="Уведомление"
           message="На данный момент вы не можете открыть сделку"
         />
-
-        {/* Тимчасовий відладковий компонент - можна видалити після тестування */}
-        <div className="p-2 bg-gray-100 mt-2 text-xs">
-          <div>Статистика: white={statistics?.white || 0}, green={statistics?.green || 0}, red={statistics?.red || 0}</div>
-          <div>Джерело: {JSON.stringify(statistics)}</div>
-          <button 
-            onClick={fetchStatistics} 
-            className="mt-1 px-2 py-1 bg-blue-500 text-white rounded"
-          >
-            Оновити статистику
-          </button>
-        </div>
       </div>
 
       {showError && (
