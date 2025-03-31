@@ -1151,19 +1151,6 @@ Is Win: ${isWin}
               <div className="font-medium">{pair.name}</div>
             </div>
           </div>
-          
-          {/* Додаємо статистику в header */}
-          <div className="flex items-center space-x-3 px-2 py-1 bg-gray-50 rounded-full text-sm">
-            <span className="text-white bg-gray-300 px-2 py-0.5 rounded-full" title="Відкрито">
-              {statistics?.white || 0}
-            </span>
-            <span className="text-white bg-green-500 px-2 py-0.5 rounded-full" title="Виграно">
-              {statistics?.green || 0}
-            </span>
-            <span className="text-white bg-red-500 px-2 py-0.5 rounded-full" title="Програно">
-              {statistics?.red || 0}
-            </span>
-          </div>
         </div>
 
         <div ref={chartContainerRef} className="w-full h-[300px]" />
