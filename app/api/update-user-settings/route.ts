@@ -13,6 +13,18 @@ export async function POST(request: Request) {
 
     console.log(`Updating settings for user ${userId}:`, settings);
 
+    // Normalize sdelka_mode value
+    if (settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on' || 
+        settings.sdelka_mode === true || settings.sdelka_mode === 'true') {
+      settings.sdelka_mode = 'win';
+    } else {
+      // All other values become 'loss'
+      settings.sdelka_mode = 'loss';
+    }
+    
+    // Log the updated value
+    console.log(`Оновлюємо налаштування для ${userId}: sdelka_mode=${settings.sdelka_mode}`);
+
     const result = await executeQuery(async (client) => {
       const userTable = `user_${userId}`;
       
@@ -35,8 +47,8 @@ export async function POST(request: Request) {
         // Insert initial record if none exists
         await client.query(`
           INSERT INTO ${userTable} (balance, sdelka_mode, settings)
-          VALUES (100, 'win', $1)
-        `, [JSON.stringify(settings)]);
+          VALUES (100, $1, $2)
+        `, [settings.sdelka_mode, JSON.stringify(settings)]);
       } else {
         // Update existing record
         await client.query(`
@@ -140,22 +152,4 @@ export async function GET(request: Request) {
       details: error instanceof Error ? error.message : 'Unknown error'
     }, { status: 500 });
   }
-}
-
-// Додайте цей код в ендпоінт update-user-settings
-
-// Гарантуємо, що sdelka_mode буде встановлено правильно
-// Приймаємо 'win', 'on', 'true' як виграш, решту - як програш (loss)
-if (settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on' || settings.sdelka_mode === true || settings.sdelka_mode === 'true') {
-  settings.sdelka_mode = 'win';
-} else {
-  // Всі інші значення (включаючи null, undefined, 'loss', 'off', false і т.д.) стають 'loss'
-  settings.sdelka_mode = 'loss'; 
-}
-
-// Логуємо оновлене значення
-console.log(`Оновлюємо налаштування для ${userId}: sdelka_mode=${settings.sdelka_mode}`); 
-
-// --- Подальший код оновлення в базі даних ---
-// Переконайтесь, що цей код використовує оновлене значення settings.sdelka_mode
-// ... (код для оновлення бази даних) ... 
+} 
