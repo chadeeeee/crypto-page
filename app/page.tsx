@@ -298,27 +298,12 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     return () => clearInterval(statsInterval);
   }, [tableName, userId]);
 
-  const fetchBalance = async () => {
-    try {
-      const currentUserId = userId || localStorage.getItem('user_id');
-      if (!currentUserId) { return; }
-      const response = await fetch(`/api/balance?user_id=${currentUserId}`);
-      const data = await response.json();
-      if (response.ok) {
-        const newBalance = data.balance ? parseFloat(data.balance).toFixed(2) : "0.00";
-        setTotalBalance(newBalance);
-      } else {
-        console.error("Error fetching balance:", data.error);
-      }
-    } catch (error) {
-      console.error("Failed to fetch balance:", error);
-    }
-  };
-
   const fetchCryptoBalances = async () => {
     const currentUserId = localStorage.getItem('user_id');
     if (!currentUserId || currentUserId === "0" || currentUserId === "default") {
       setCryptos(prev => prev.map(c => ({ ...c, balance: 0 })));
+      setCurrencies(prev => prev.map(c => ({ ...c, balance: "0.00" })));
+      setTotalBalance("0.00");
       return;
     }
 
@@ -332,23 +317,28 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error fetching crypto balances! status: ${response.status}`);
+        throw new Error(`HTTP error fetching balances! status: ${response.status}`);
       }
 
-      const balancesData = await response.json();
-      console.log("Отримано баланси:", balancesData);
+      const responseData = await response.json();
+      console.log("Отримано дані балансів:", responseData);
 
-      // Оновлення криптовалют
+      if (!responseData || typeof responseData.balances !== 'object' || typeof responseData.totalRubBalance !== 'number') {
+          console.error("Неправильна структура даних від API:", responseData);
+          throw new Error("Invalid data structure received from API");
+      }
+
+      const balancesData = responseData.balances;
+      const totalRubValue = responseData.totalRubBalance;
+
+      setTotalBalance(totalRubValue.toFixed(2));
+
       setCryptos(prevCryptos => {
         return prevCryptos.map(crypto => {
           const balanceKey = Object.keys(balancesData).find(
-            key => key.toUpperCase() === crypto.id.toUpperCase() || 
-                  (crypto.id === "NOTCOIN" && key.toUpperCase() === "NOTCOIN") ||
-                  (crypto.id === "NOT" && key.toUpperCase() === "NOTCOIN")
+            key => key.toUpperCase() === crypto.id.toUpperCase()
           );
-          
           const balanceFromApi = balanceKey ? balancesData[balanceKey] : undefined;
-          
           return {
             ...crypto,
             balance: balanceFromApi !== undefined ? Number(balanceFromApi) : (crypto.balance || 0),
@@ -356,39 +346,37 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         });
       });
 
-      // Оновлення фіатних валют
       setCurrencies(prevCurrencies => {
         return prevCurrencies.map(currency => {
           const balanceKey = Object.keys(balancesData).find(
             key => key.toUpperCase() === currency.id.toUpperCase()
           );
-          
-          if (balanceKey) {
-            console.log(`Found balance for ${currency.id}: ${balancesData[balanceKey]}`);
-          }
-          
+           const balanceFromApi = balanceKey ? balancesData[balanceKey] : undefined;
+           if (balanceKey) {
+               console.log(`Оновлено баланс для ${currency.id}: ${balanceFromApi}`);
+           }
           return {
             ...currency,
-            balance: balanceKey ? balancesData[balanceKey].toString() : currency.balance || "0.00"
+            balance: balanceFromApi !== undefined ? balanceFromApi.toString() : (currency.balance || "0.00"),
           };
         });
       });
 
     } catch (error) {
-      console.error("Failed to fetch crypto balances:", error);
+      console.error("Помилка отримання балансів:", error);
       setCryptos(prev => prev.map(c => ({ ...c, balance: 0 })));
+      setCurrencies(prev => prev.map(c => ({ ...c, balance: "0.00" })));
+      setTotalBalance("0.00");
     }
   };
 
   useEffect(() => {
     if (!isClient) return;
-    fetchBalance();
     fetchCryptoBalances();
 
     const balanceCheckInterval = setInterval(() => {
-        fetchBalance();
         fetchCryptoBalances();
-    }, 10000);
+    }, 15000);
 
     return () => clearInterval(balanceCheckInterval);
   }, [isClient, userId]);
@@ -421,7 +409,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         setIsWithdrawalAllowed(parsedParams.withdrawal_allowed ?? true);
       }
       
-      // Set initial userId from localStorage if not already set by storedParams
       const localUserId = localStorage.getItem("user_id");
       if (localUserId && userId === "0") {
         setUserId(localUserId);
@@ -451,7 +438,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     const verificationHiddenFromClient = urlParams["verification_hidden"] === "true" || localStorage.getItem("verification_hidden") === "true";
     const withdrawalAllowedFromClient = urlParams["withdrawal_allowed"] !== "false" && localStorage.getItem("withdrawal_allowed") !== "false";
 
-    // Only update state if it's different or coming from URL params
     if (urlParams["user_id"] || userId === "0") setUserId(userIdFromClient);
     if (urlParams["verification"]) setIsVerified(verificationStatusFromClient);
     if (urlParams["trading_enabled"]) setIsTradingEnabled(tradingEnabledFromClient);
@@ -467,7 +453,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       withdrawal_allowed: withdrawalAllowedFromClient,
     };
     localStorage.setItem("appParams", JSON.stringify(paramsToSave));
-    // Always update localStorage with the most definitive values
     localStorage.setItem("user_id", userIdFromClient);
     localStorage.setItem("verification", verificationStatusFromClient.toString());
     localStorage.setItem("trading_enabled", tradingEnabledFromClient.toString());
@@ -489,20 +474,16 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       try {
         const parsedCurrencies: Partial<Currency>[] = JSON.parse(savedCurrencies);
         
-        // Замість фільтрації за DEFAULT_VISIBLE, використовуємо всі збережені валюти
         const currencies = parsedCurrencies
-          .filter(c => c.id && c.isVisible) // Беремо тільки видимі валюти
+          .filter(c => c.id && c.isVisible)
           .map(saved => {
-            // Для відомих валют, використовуємо повну інформацію + збережені дані
             if (INITIAL_CURRENCIES.some(ic => ic.id === saved.id)) {
               const full = getFullCurrencyData(saved.id as CurrencyId);
               return { ...full, ...saved };
             }
-            // Для нових валют використовуємо тільки збережені дані
             return saved as Currency;
           });
         
-        // Переконуємося, що DEFAULT_VISIBLE валюти завжди присутні
         DEFAULT_VISIBLE.forEach(id => {
           if (!currencies.some(c => c.id === id)) {
             currencies.push(getFullCurrencyData(id));
@@ -518,26 +499,21 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       setCurrencies(INITIAL_CURRENCIES.map(base => getFullCurrencyData(base.id)));
     }
 
-    // Аналогічно для криптовалют
     const savedCryptos = localStorage.getItem("cryptos");
     if (savedCryptos) {
       try {
         const parsedCryptos: Partial<Crypto>[] = JSON.parse(savedCryptos);
         
-        // Використовуємо всі збережені криптовалюти, а не тільки DEFAULT_VISIBLE_CRYPTO
         const cryptos = parsedCryptos
-          .filter(c => c.id && c.isVisible) // Беремо тільки видимі
+          .filter(c => c.id && c.isVisible)
           .map(saved => {
-            // Для відомих криптовалют
             if (INITIAL_CRYPTOS.some(ic => ic.id === saved.id)) {
               const full = getFullCryptoData(saved.id as CryptoId);
               return { ...full, ...saved, balance: 0 };
             }
-            // Для нових криптовалют
             return { ...saved, balance: 0 } as Crypto;
           });
         
-        // Переконуємося, що DEFAULT_VISIBLE_CRYPTO завжди присутні
         DEFAULT_VISIBLE_CRYPTO.forEach(id => {
           if (!cryptos.some(c => c.id === id)) {
             cryptos.push(getFullCryptoData(id));
@@ -591,7 +567,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   };
 
   const handleBalanceUpdate = () => {
-    fetchBalance();
     fetchCryptoBalances();
   };
 
@@ -631,7 +606,6 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   const refreshAllData = async () => {
     try {
-      await fetchBalance();
       await fetchCryptoBalances();
       
       const res = await fetch(`/api/stat?table=${encodeURIComponent(tableName)}&t=${Date.now()}`, {
@@ -732,7 +706,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             <div suppressHydrationWarning className="text-sm text-gray-700">
               {homeTranslations.totalBalance[language]}
             </div>
-            <div className="text-2xl font-bold text-black">{totalBalance}$</div>
+            <div className="text-2xl font-bold text-black">{totalBalance} ₽</div>
             
             <div className="flex justify-center gap-8 mt-4">
               <button 
@@ -822,7 +796,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
                         <div className="text-sm text-gray-600">{currency.rate}</div>
                       </div>
                     </div>
-                    <div className="text-gray-900">{`${currency.balance}${currency.symbol}`}</div>
+                    <div className="text-gray-900">{`${parseFloat(currency.balance || "0").toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency.symbol}`}</div>
                   </div>
                 ))}
             </div>

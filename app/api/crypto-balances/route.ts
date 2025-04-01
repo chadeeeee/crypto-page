@@ -13,11 +13,54 @@ const db = pgp({
     database: "btsetrade",
 });
 
-// Розширений список всіх доступних криптовалют та фіатних валют (SUI видалено)
-const AVAILABLE_CRYPTOS = [
-  'btc', 'eth', 'usdt', 'ton', 'usdc', 'bnb', 'sol', 'doge', 
-  'ada', 'trx', 'dot', 'link', 'ltc', 'uni', 'etc', 'apt', 
-  'fil', 'render', 'atom', 'op', 'grt', 'aave', 'notcoin', 
+// --- Курси Валют (ЗАГЛУШКИ!) ---
+// ВАЖЛИВО: Ці курси статичні. Для реальної роботи їх треба отримувати
+// з зовнішнього API (наприклад, CoinGecko для крипти, API Центробанку для фіату).
+const PLACEHOLDER_RATES_TO_RUB = {
+    // Криптовалюти -> USD -> RUB (приклад: 1 BTC = 65000 USD, 1 USD = 90 RUB)
+    BTC: 65000 * 90,
+    ETH: 3500 * 90,
+    USDT: 1 * 90, // Стейблкоїни до USD, потім до RUB
+    TON: 7.5 * 90,
+    USDC: 1 * 90,
+    BNB: 600 * 90,
+    SOL: 170 * 90,
+    DOGE: 0.15 * 90,
+    ADA: 0.45 * 90,
+    TRX: 0.12 * 90,
+    DOT: 7 * 90,
+    LINK: 18 * 90,
+    LTC: 80 * 90,
+    UNI: 10 * 90,
+    ETC: 25 * 90,
+    APT: 9 * 90,
+    FIL: 5.5 * 90,
+    RENDER: 10 * 90,
+    ATOM: 8.5 * 90,
+    OP: 2.5 * 90,
+    GRT: 0.3 * 90,
+    AAVE: 90 * 90,
+    NOTCOIN: 0.02 * 90,
+    // Фіат -> RUB
+    BYN: 28,  // 1 BYN = 28 RUB (приклад)
+    KZT: 0.20, // 1 KZT = 0.20 RUB (приклад)
+    PIN: 1,    // Заглушка, припустимо 1:1 до RUB
+    RUB: 1,    // 1 RUB = 1 RUB
+};
+
+// Функція для отримання курсу до RUB (використовує заглушки)
+async function getRateToRub(currency: string): Promise<number> {
+    const upperCurrency = currency.toUpperCase();
+    // !!! В реальному додатку тут має бути логіка запиту до API курсів !!!
+    return PLACEHOLDER_RATES_TO_RUB[upperCurrency] || 0;
+}
+// -----------------------------------
+
+// Список всіх валют (крипто + фіат), які ми обробляємо
+const ALL_CURRENCIES = [
+  'btc', 'eth', 'usdt', 'ton', 'usdc', 'bnb', 'sol', 'doge',
+  'ada', 'trx', 'dot', 'link', 'ltc', 'uni', 'etc', 'apt',
+  'fil', 'render', 'atom', 'op', 'grt', 'aave', 'notcoin',
   'byn', 'kzt', 'pin', 'rub'
 ];
 
@@ -25,161 +68,103 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('user_id');
-    
+
     if (!userId) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
-    
+
     const tableName = `balances_${userId}`;
     console.log(`Fetching balances for user ${userId} from table ${tableName}`);
-    
+
     try {
-      // Виконуємо запит з використанням pg-promise
+      // Отримуємо всі дані з рядка користувача
       const result = await db.query(
         `SELECT * FROM "${tableName}" LIMIT 1`
       );
-      
-      // Виводимо в консоль всі дані з таблиці
+
       console.log(`Raw DB result for ${tableName}:`, JSON.stringify(result, null, 2));
-      
-      if (result && result.length > 0) {
-        console.log('Available columns in the table:', Object.keys(result[0]));
-        // Виводимо всі значення
-        Object.entries(result[0]).forEach(([key, value]) => {
-          console.log(`Column: ${key}, Value: ${value}, Type: ${typeof value}`);
-        });
-      } else {
-        console.log(`No results found for table ${tableName}`);
-      }
-      
-      // Об'єкт для зберігання балансів
+
       const balances: Record<string, number> = {};
-      
-      // Спочатку заповнюємо всі балансі нулями
-      AVAILABLE_CRYPTOS.forEach(crypto => {
-        balances[crypto.toUpperCase()] = 0;
+      let totalRubBalance = 0;
+
+      // Ініціалізуємо всі відомі баланси нулями
+      ALL_CURRENCIES.forEach(currency => {
+        balances[currency.toUpperCase()] = 0;
       });
-      
-      // Якщо знайдено дані, оновлюємо баланси
+
       if (result && result.length > 0) {
         const userData = result[0];
-        
-        // Проходимо по всіх полях об'єкта і додаємо їх до балансів
+        console.log('Available columns in the table:', Object.keys(userData));
+
+        // Обробляємо кожну колонку з БД
         for (const [column, value] of Object.entries(userData)) {
-          // Пропускаємо SUI
-          if (column.toLowerCase() === 'sui') continue;
-          
-          if (value !== null && value !== undefined) {
+          const upperColumn = column.toUpperCase();
+          // Перевіряємо, чи це відома валюта і чи є значення
+          if (ALL_CURRENCIES.includes(column.toLowerCase()) && value !== null && value !== undefined) {
             try {
               const balance = parseFloat(value.toString());
               if (!isNaN(balance)) {
-                balances[column.toUpperCase()] = balance;
-                console.log(`Set balance for ${column.toUpperCase()} = ${balance}`);
+                // Зберігаємо індивідуальний баланс
+                balances[upperColumn] = balance;
+                console.log(`Set balance for ${upperColumn} = ${balance}`);
+
+                // Отримуємо курс до RUB і додаємо до загальної суми
+                const rate = await getRateToRub(upperColumn);
+                const rubValue = balance * rate;
+                totalRubBalance += rubValue;
+                console.log(`Rate for ${upperColumn}: ${rate} RUB. Value: ${rubValue} RUB`);
               }
             } catch (e) {
               console.error(`Error parsing value for ${column}:`, e);
             }
           }
         }
+      } else {
+         console.log(`No results found for table ${tableName}`);
       }
-      
-      // Спеціальний лог для NOTCOIN
-      console.log(`NOTCOIN check - exists in result: ${result && result.length > 0 && 'notcoin' in result[0]}`);
-      console.log(`NOTCOIN value before explicit set: ${balances['NOTCOIN']}`);
-      
-      // Переконуємося, що NOTCOIN включений явно
-      if (!result || !result.length || result[0].notcoin === undefined) {
-        console.log("Adding default NOTCOIN balance");
-        balances['NOTCOIN'] = 0;
-      }
-      
-      console.log('Final balances object:', balances);
-      return NextResponse.json(balances);
+
+       // Переконуємося, що NOTCOIN (та інші очікувані) є у відповіді, навіть якщо 0
+      ALL_CURRENCIES.forEach(currency => {
+          const upperCurrency = currency.toUpperCase();
+          if (!(upperCurrency in balances)) {
+              balances[upperCurrency] = 0;
+              console.log(`Ensured ${upperCurrency} exists with balance 0`);
+          }
+      });
+
+
+      console.log('Final individual balances:', balances);
+      console.log('Total RUB Balance:', totalRubBalance);
+
+      // Повертаємо об'єкт з індивідуальними балансами та загальною сумою в RUB
+      return NextResponse.json({
+        balances: balances,
+        totalRubBalance: totalRubBalance
+      });
+
     } catch (dbError) {
+      // Обробка помилок бази даних
       console.error(`Database error for ${tableName}:`, dbError);
-      
-      // Спробуємо більш гнучкий підхід - виконати запит до таблиці щоб дізнатися які колонки доступні
-      try {
-        const tableInfo = await db.query(
-          `SELECT column_name FROM information_schema.columns 
-           WHERE table_name = '${tableName.replace(/[^a-zA-Z0-9_]/g, '')}'`
-        );
-        
-        console.log(`Table schema for ${tableName}:`, tableInfo);
-        
-        const availableColumns = tableInfo.map((col: {column_name: string}) => col.column_name);
-        // Фільтруємо SUI
-        const filteredColumns = availableColumns.filter(col => col.toLowerCase() !== 'sui');
-        console.log('Available columns from schema (without SUI):', filteredColumns);
-        
-        const safeColumns = filteredColumns.length > 0 ? filteredColumns.join(', ') : '*';
-        
-        const safeResult = await db.query(
-          `SELECT ${safeColumns} FROM "${tableName}" LIMIT 1`
-        );
-        
-        console.log(`Safe query result:`, safeResult);
-        
-        const fallbackBalances: Record<string, number> = {};
-        
-        // Заповнюємо всі можливі валюти нулями
-        AVAILABLE_CRYPTOS.forEach(crypto => {
-          fallbackBalances[crypto.toUpperCase()] = 0;
-        });
-        
-        // Додаємо наявні баланси
-        if (safeResult && safeResult.length > 0) {
-          const userData = safeResult[0];
-          
-          filteredColumns.forEach((column: string) => {
-            if (userData[column] !== undefined && userData[column] !== null) {
-              try {
-                const balance = parseFloat(userData[column].toString());
-                if (!isNaN(balance)) {
-                  fallbackBalances[column.toUpperCase()] = balance;
-                  console.log(`Safe query: set balance for ${column.toUpperCase()} = ${balance}`);
-                }
-              } catch (e) {
-                console.error(`Error parsing value for ${column}:`, e);
-              }
-            }
-          });
-        }
-        
-        // Переконуємося, що NOTCOIN включений явно
-        console.log(`NOTCOIN fallback value before explicit set: ${fallbackBalances['NOTCOIN']}`);
-        fallbackBalances['NOTCOIN'] = fallbackBalances['NOTCOIN'] || 0;
-        
-        console.log('Final fallback balances:', fallbackBalances);
-        return NextResponse.json(fallbackBalances);
-      } catch (schemaError) {
-        console.error('Error getting table schema:', schemaError);
-      }
+      const fallbackBalances: Record<string, number> = {};
+      ALL_CURRENCIES.forEach(currency => {
+          fallbackBalances[currency.toUpperCase()] = 0;
+      });
+      // Повертаємо нульові баланси при помилці
+      return NextResponse.json({
+          balances: fallbackBalances,
+          totalRubBalance: 0
+      });
     }
-    
-    // Якщо все пішло не так, повертаємо пусті баланси
-    const emptyBalances: Record<string, number> = {};
-    AVAILABLE_CRYPTOS.forEach(crypto => {
-      emptyBalances[crypto.toUpperCase()] = 0;
-    });
-    
-    // Переконуємося, що NOTCOIN включений явно
-    emptyBalances['NOTCOIN'] = 0;
-    
-    console.log('Returning empty balances as last resort:', emptyBalances);
-    return NextResponse.json(emptyBalances);
   } catch (error) {
+    // Загальна обробка помилок
     console.error('Error in crypto-balances API:', error);
-    
-    // Повертаємо запасну відповідь з усіма нульовими балансами
     const fallbackBalances: Record<string, number> = {};
-    AVAILABLE_CRYPTOS.forEach(crypto => {
-      fallbackBalances[crypto.toUpperCase()] = 0;
+     ALL_CURRENCIES.forEach(currency => {
+         fallbackBalances[currency.toUpperCase()] = 0;
+     });
+    return NextResponse.json({
+        balances: fallbackBalances,
+        totalRubBalance: 0
     });
-    
-    // Переконуємося, що NOTCOIN включений явно
-    fallbackBalances['NOTCOIN'] = 0;
-    
-    return NextResponse.json(fallbackBalances);
   }
 } 
