@@ -21,7 +21,6 @@ export type CryptoId =
   | "FIL"
   | "RENDER"
   | "ATOM"
-  | "SUI"
   | "OP"
   | "GRT"
   | "AAVE"

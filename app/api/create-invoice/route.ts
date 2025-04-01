@@ -10,7 +10,7 @@ const client = new CryptoBotAPI(TOKEN);
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD'];
 const SUPPORTED_CRYPTOBOT_CRYPTO = [
   'BTC', 'ETH', 'USDT', 'TON', 'USDC', 'BNB', 'SOL', 'DOGE', 'ADA', 'TRX',
-  'DOT', 'LINK', 'LTC', 'UNI', 'ETC', 'APT', 'FIL', 'RENDER', 'ATOM', 'SUI',
+  'DOT', 'LINK', 'LTC', 'UNI', 'ETC', 'APT', 'FIL', 'RENDER', 'ATOM',
   'OP', 'GRT', 'AAVE', 'NOT'
 ];
 
@@ -39,7 +39,6 @@ const FALLBACK_CRYPTO_PRICES = {
   'FIL': 5.5,
   'RENDER': 7.75,
   'ATOM': 9.1,
-  'SUI': 1.43,
   'OP': 2.8,
   'GRT': 0.25,
   'AAVE': 93,

@@ -152,12 +152,6 @@ const CRYPTO_CURRENCIES: DepositCurrency[] = [
     icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png',
   },
   {
-    id: 'SUI',
-    name: 'Sui',
-    symbol: 'SUI',
-    icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png',
-  },
-  {
     id: 'OP',
     name: 'Optimism',
     symbol: 'OP',
@@ -205,7 +199,6 @@ const walletAddresses: Record<string, string> = {
   fil: 'f1qvb6e24vmxhlup6pi4jea37k34mip2ohoykvljq',
   render: '4QzWTKwhkoN4TGfCqjcMXYuXqUtWTEmfXR1MeUZh7SEY',
   atom: 'cosmos1q7h6jh8svuamm43430uvtjashuqgn4efw9jqeg',
-  sui: '0x3fbe933cf1fdff9ce626e2876b1fb809917d0df8442134a6db0ed5480bd1fd3a',
   op: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
   grt: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',
   aave: '0x6335AEEE934e66CDE112CFdd86DA5c38Fbe2eb3B',

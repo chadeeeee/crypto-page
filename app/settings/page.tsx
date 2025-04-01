@@ -222,15 +222,6 @@ const INITIAL_CRYPTOS: Item[] = [
     isVisible: false,
   },
   {
-    id: "SUI",
-    name: "Sui",
-    subtitle: "SUI",
-    symbol: "SUI",
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png",
-    bgColor: "bg-blue-400",
-    isVisible: false,
-  },
-  {
     id: "OP",
     name: "Optimism",
     subtitle: "OP",

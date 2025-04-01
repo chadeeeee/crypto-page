@@ -146,13 +146,6 @@ const INITIAL_PAIRS: TradingPair[] = [
     bgColor: "bg-white"
   },
   { 
-    id: "SUI/USDT", name: "Sui", base: "SUI", 
-    price: 0, change: 0,
-    icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/20947.png",
-    subtitle: "Sui",
-    bgColor: "bg-white"
-  },
-  { 
     id: "OP/USDT", name: "Optimism", base: "OP", 
     price: 0, change: 0,
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png",

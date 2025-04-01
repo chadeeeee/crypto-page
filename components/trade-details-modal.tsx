@@ -203,76 +203,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
             </div>
           </div>
         </div>
-        
-        {/* {trade && trade.status === 'completed' && (
-          <div className="flex space-x-2 mt-4">
-            <button
-              onClick={() => {
-                const userId = localStorage.getItem('user_id');
-                if (!userId) {
-                  alert('Не вдалося знайти user_id');
-                  return;
-                }
-                
-                fetch(`/api/fix-trade`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                  },
-                  body: JSON.stringify({
-                    userId,
-                    tradeId: trade.id
-                  }),
-                })
-                .then(response => response.json())
-                .then(data => {
-                  alert(`Угоду виправлено: ${JSON.stringify(data)}`);
-                  if (onBalanceUpdate) {
-                    onBalanceUpdate();
-                  }
-                })
-                .catch(err => {
-                  alert(`Помилка: ${err.message}`);
-                });
-              }}
-              className="px-4 py-2 bg-blue-500 text-white rounded"
-            >
-              Виправити результат угоди
-            </button>
-            
-            <button
-              onClick={() => {
-                const userId = localStorage.getItem('user_id');
-                if (!userId) {
-                  alert('Не вдалося знайти user_id');
-                  return;
-                }
-                
-                fetch(`/api/FORCE-fix-all`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                  },
-                  body: JSON.stringify({ userId }),
-                })
-                .then(response => response.json())
-                .then(data => {
-                  alert(`Всі угоди виправлено і баланс оновлено: ${JSON.stringify(data)}`);
-                  if (onBalanceUpdate) {
-                    onBalanceUpdate();
-                  }
-                  onClose(); // Закриваємо модальне вікно
-                })
-                .catch(err => {
-                  alert(`Помилка: ${err.message}`);
-                });
-              }}
-              className="px-4 py-2 bg-red-500 text-white rounded"
-            >
-              Перерахувати баланс
-            </button>
-          </div>
-        )} */}
+
       </div>
     </div>
   );

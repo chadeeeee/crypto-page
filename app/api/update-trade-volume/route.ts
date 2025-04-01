@@ -1,7 +1,7 @@
 // /app/api/update-trade-volume/route.ts (або ваш відповідний шлях)
 
 import { NextRequest, NextResponse } from 'next/server';
-import { Pool, Client, PoolClient } from 'pg';
+import { Pool, PoolClient } from 'pg';
 
 
 const pool = new Pool({
@@ -24,7 +24,7 @@ function isValidUserId(userId: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
-  let client: PoolClient | null = null; // Використовуємо PoolClient для роботи з пулом
+  let client: PoolClient | null = null;
   let userId: string | null = null;
   let amount: number | string | undefined = undefined;
   let tradeAmount: number | undefined = undefined;
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Отсутствует или недействительный userId" }, { status: 400 });
     }
     if (!isValidUserId(userId)) {
-      console.error(`Попытка использования недействительного формата userId: ${userId}`);
+      console.error(`Недействительный формат userId: ${userId}`);
       return NextResponse.json({ error: "Недействительный формат userId" }, { status: 400 });
     }
     if (amount === undefined || amount === null) {
@@ -62,9 +62,9 @@ export async function POST(request: NextRequest) {
       ? parseFloat(amount) 
       : Number(amount);
     if (isNaN(tradeAmount) || tradeAmount <= 0) {
-      console.error(`Недействительное значение суммы после конвертации: ${tradeAmount}`);
+      console.error(`Недействительное значение суммы: ${tradeAmount}`);
       return NextResponse.json({ 
-        error: "Недействительная сумма после конвертации", 
+        error: "Недействительная сумма", 
         details: "Сумма должна быть числом больше нуля" 
       }, { status: 400 });
     }
@@ -72,8 +72,8 @@ export async function POST(request: NextRequest) {
     console.log(`Подготовлены значения для запроса: ${tradeAmount} (тип: ${typeof tradeAmount})`);
 
     // --- Логіка Бази Даних ---
-    tableName = `user_${userId}`.toLowerCase(); // Назви таблиць краще тримати в нижньому регістрі для узгодженості
-    console.log(`Обработка запроса для tableName: "${tableName}", userId: ${userId}, amount: ${tradeAmount}`);
+    tableName = `user_${userId}`;
+    console.log(`Обработка запроса для таблицы: "${tableName}", userId: ${userId}, amount: ${tradeAmount}`);
 
     // Add detailed logging before the SQL query
     console.log(`Диагностика перед SQL-запросом: 
@@ -94,212 +94,142 @@ export async function POST(request: NextRequest) {
          SELECT FROM information_schema.tables
          WHERE table_schema = 'public' AND table_name = $1
        )`,
-       [tableName]
+       [tableName.toLowerCase()]
     );
     const tableExists = checkTableResult.rows[0].exists;
 
     if (!tableExists) {
       console.log(`Таблица "${tableName}" не существует. Создание...`);
-      await client.query('BEGIN'); // Початок транзакції
-      try {
-        // ВИПРАВЛЕНО: Забрано зайву кому після останнього стовпця
-        await client.query(`
-          CREATE TABLE "${tableName}" (
-            id SERIAL PRIMARY KEY,
-            user_id TEXT NOT NULL UNIQUE, -- Додано UNIQUE для user_id в межах таблиці
-            balance NUMERIC DEFAULT 0,
-            trade_volume NUMERIC DEFAULT 0
-          )
-        `);
-        console.log(`Таблица "${tableName}" создана.`);
-
-        // Вставка початкового запису
-        const insertResult = await client.query(
-          `INSERT INTO "${tableName}" (user_id, balance, trade_volume)
-           VALUES ($1, 0, CAST($2 AS NUMERIC))
-           RETURNING trade_volume`,
-          [userId, tradeAmount]
-        );
-        await client.query('COMMIT'); // Завершення транзакції
-        console.log(`Начальная запись вставлена в "${tableName}" для пользователя ${userId}. Объем: ${insertResult.rows[0].trade_volume}`);
-        return NextResponse.json({
-          success: true,
-          message: "Таблица создана и объем торгов инициализирован",
-          trade_volume: insertResult.rows[0].trade_volume,
-        });
-      } catch (creationError: any) {
-        await client.query('ROLLBACK'); // Відкат транзакції у разі помилки
-        console.error(`Ошибка при создании таблицы/начальной вставке для ${tableName}:`, creationError);
-        // Викидання помилки, щоб вона була оброблена зовнішнім catch
-        throw new Error(`Не удалось создать таблицу или вставить начальную запись: ${creationError.message}`);
-      }
-    } else {
-      console.log(`Таблица "${tableName}" существует. Проверяем структуру...`);
       
-      // Перевірка наявності колонки user_id
-      const userIdCheck = await client.query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.columns 
-          WHERE table_name = $1 
-          AND column_name = 'user_id'
+      // Создаем таблицу согласно предоставленной структуре
+      await client.query(`
+        CREATE TABLE "${tableName}" (
+          id SERIAL PRIMARY KEY,
+          user_id TEXT,
+          join_date TEXT DEFAULT now()::text,
+          first_name TEXT DEFAULT 'Unknown',
+          username TEXT DEFAULT 'Unknown',
+          banned BOOLEAN DEFAULT false,
+          trading_enabled BOOLEAN DEFAULT true,
+          verification_hidden BOOLEAN DEFAULT false,
+          withdrawal_allowed BOOLEAN DEFAULT true,
+          auto_deposit BOOLEAN DEFAULT false,
+          verified BOOLEAN DEFAULT false,
+          balance NUMERIC DEFAULT 0, 
+          sdelka_mode TEXT DEFAULT 'off',
+          trade_volume TEXT DEFAULT '0.00'
         )
-      `, [tableName.replace(/"/g, '')]);
+      `);
       
-      if (!userIdCheck.rows[0].exists) {
-        console.log(`Колонка user_id не найдена в ${tableName}. Добавляем...`);
-        await client.query(`
-          ALTER TABLE "${tableName}" 
-          ADD COLUMN user_id TEXT UNIQUE
-        `);
-        
-        // Заповнюємо значення user_id для існуючих записів
-        await client.query(`
-          UPDATE "${tableName}"
-          SET user_id = $1
-          WHERE user_id IS NULL
-          LIMIT 1
-        `, [userId]);
-      }
+      // Добавляем запись пользователя
+      await client.query(`
+        INSERT INTO "${tableName}" (user_id, trade_volume)
+        VALUES ($1, $2)
+      `, [userId, tradeAmount.toString()]);
       
-      // Перевірка наявності обмеження UNIQUE для user_id
-      const uniqueCheck = await client.query(`
-        SELECT COUNT(*) FROM information_schema.table_constraints
-        WHERE table_name = $1
-        AND constraint_type = 'UNIQUE'
-        AND constraint_name LIKE '%user_id%'
-      `, [tableName.replace(/"/g, '')]);
+      console.log(`Таблица "${tableName}" создана и инициализирована для пользователя ${userId}.`);
       
-      if (parseInt(uniqueCheck.rows[0].count) === 0) {
-        console.log(`Ограничение UNIQUE не найдено для user_id в ${tableName}. Добавляем...`);
-        await client.query(`
-          ALTER TABLE "${tableName}"
-          ADD CONSTRAINT ${tableName.replace(/"/g, '')}_user_id_unique UNIQUE (user_id)
-        `);
-      }
-
-      // --- Необов'язково, але рекомендовано: Перевірка/Додавання стовпця ---
-      // Це допомагає, якщо схема могла бути змінена вручну або некоректно створена
-      try {
-        const columnCheck = await client.query(`
-          SELECT data_type 
-          FROM information_schema.columns 
-          WHERE table_name = $1 
-          AND column_name = 'trade_volume'
-        `, [tableName.replace(/"/g, '')]);
-
-        if (columnCheck.rows.length > 0) {
-          console.log(`Тип колонки trade_volume в таблице ${tableName}: ${columnCheck.rows[0].data_type}`);
-        } else {
-          console.log(`Колонка trade_volume не найдена в таблице ${tableName}`);
-        }
-      } catch (columnCheckError: any) {
-          console.error(`Ошибка проверки/добавления колонки trade_volume для "${tableName}":`, columnCheckError);
-          // Можливо, продовжити виконання або повернути помилку, залежно від вашої логіки
-      }
-
-      // Перевірте наявність колонки updated_at
+      return NextResponse.json({
+        success: true,
+        message: "Таблица создана и объем торгов инициализирован",
+        trade_volume: tradeAmount.toString()
+      });
+    } else {
+      // Проверяем наличие колонки trade_volume
       const columnCheck = await client.query(`
-        SELECT column_name 
+        SELECT column_name, data_type 
         FROM information_schema.columns 
         WHERE table_name = $1 
-        AND column_name = 'updated_at'
-      `, [tableName.replace(/"/g, '')]);
-
-      // Якщо колонки updated_at немає, додайте її
+        AND column_name = 'trade_volume'
+      `, [tableName.toLowerCase()]);
+      
       if (columnCheck.rows.length === 0) {
-        console.log(`Добавляем колонку updated_at в таблицу ${tableName}`);
+        console.log(`Колонка trade_volume не найдена в ${tableName}. Добавляем...`);
         await client.query(`
           ALTER TABLE "${tableName}" 
-          ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ADD COLUMN trade_volume TEXT DEFAULT '0.00'
         `);
-      }
-
-      // Перевірка і модифікація типу колонки trade_volume, якщо потрібно
-      try {
-        const columnTypeCheck = await client.query(`
-          SELECT data_type
-          FROM information_schema.columns 
-          WHERE table_name = $1 
-          AND column_name = 'trade_volume'
-        `, [tableName.replace(/"/g, '')]);
-
-        if (columnTypeCheck.rows.length > 0) {
-          const columnInfo = columnTypeCheck.rows[0];
-          console.log(`Информация о колонке trade_volume:`, columnInfo);
+      } else if (columnCheck.rows[0].data_type !== 'text') {
+        console.log(`Колонка trade_volume имеет тип ${columnCheck.rows[0].data_type}, а должна быть TEXT. Изменяем...`);
+        
+        try {
+          await client.query(`
+            ALTER TABLE "${tableName}" 
+            ALTER COLUMN trade_volume TYPE TEXT USING trade_volume::text
+          `);
+        } catch (error) {
+          console.error(`Ошибка при изменении типа колонки:`, error);
         }
-      } catch (columnTypeError) {
-        console.error(`Ошибка проверки типа колонки:`, columnTypeError);
       }
-
-      // --- Основне оновлення (з використанням CASE для безпечного додавання) ---
-      // Запит оновлює trade_volume для КОНКРЕТНОГО user_id
-      console.log(`Попытка обновить trade_volume для user_id=${userId} в таблице "${tableName}", добавляя ${tradeAmount}`);
-
-      // Модифікуємо основний запит оновлення
-      try {
-        // Оновлюємо або вставляємо запис, обробляючи trade_volume як text
-        const updateResult = await client.query(`
-          UPDATE "${tableName}" 
-          SET trade_volume = CASE
-            WHEN trade_volume IS NULL THEN $1::TEXT
-            ELSE (COALESCE(trade_volume, '0')::NUMERIC + $1::NUMERIC)::TEXT
-          END,
-          updated_at = CURRENT_TIMESTAMP
-          WHERE user_id = $2
+      
+      // Обновляем значение trade_volume
+      const getTradeVolumeResult = await client.query(`
+        SELECT trade_volume FROM "${tableName}" 
+        WHERE user_id = $1
+      `, [userId]);
+      
+      let currentTradeVolume = '0.00';
+      let newTradeVolume = tradeAmount.toString();
+      
+      if (getTradeVolumeResult.rows.length > 0 && getTradeVolumeResult.rows[0].trade_volume) {
+        try {
+          currentTradeVolume = getTradeVolumeResult.rows[0].trade_volume;
+          const currentValue = parseFloat(currentTradeVolume) || 0;
+          newTradeVolume = (currentValue + tradeAmount).toString();
+        } catch (error) {
+          console.error(`Ошибка при парсинге текущего значения ${currentTradeVolume}:`, error);
+        }
+      }
+      
+      const updateResult = await client.query(`
+        UPDATE "${tableName}" 
+        SET trade_volume = $1
+        WHERE user_id = $2
+        RETURNING trade_volume
+      `, [newTradeVolume, userId]);
+      
+      // Если записи с таким user_id нет, создаем новую
+      if (updateResult.rowCount === 0) {
+        console.log(`Запись с user_id=${userId} не найдена. Создаем новую...`);
+        
+        const insertResult = await client.query(`
+          INSERT INTO "${tableName}" (user_id, trade_volume)
+          VALUES ($1, $2)
           RETURNING trade_volume
-        `, [tradeAmount.toString(), userId]);
+        `, [userId, newTradeVolume]);
         
-        console.log(`Результат UPDATE для "${tableName}" (user_id=${userId}):`, updateResult);
-        
-        // Якщо запис не знайдено, вставляємо новий
-        if (updateResult.rowCount === 0) {
-          console.log(`Запись с user_id=${userId} не найдена. Создаем новую...`);
-          const insertResult = await client.query(`
-            INSERT INTO "${tableName}" (user_id, trade_volume, balance, updated_at)
-            VALUES ($1, $2::TEXT, 0, CURRENT_TIMESTAMP)
-            RETURNING trade_volume
-          `, [userId, tradeAmount.toString()]);
-          
-          console.log(`Новая запись создана:`, insertResult.rows[0]);
-          
-          return NextResponse.json({
-            success: true,
-            message: "Запись создана и объем торгов обновлен",
-            trade_volume: insertResult.rows[0].trade_volume
-          });
-        }
+        console.log(`Создана новая запись с trade_volume=${insertResult.rows[0].trade_volume}`);
         
         return NextResponse.json({
           success: true,
-          message: "Объем торгов обновлен",
-          trade_volume: updateResult.rows[0].trade_volume
+          message: "Создана новая запись и обновлен объем торгов",
+          trade_volume: insertResult.rows[0].trade_volume
         });
-      } catch (updateError) {
-        console.error(`Ошибка при обновлении записи:`, updateError);
-        throw updateError;
       }
+      
+      console.log(`Обновлен trade_volume: ${currentTradeVolume} -> ${updateResult.rows[0].trade_volume}`);
+      
+      return NextResponse.json({
+        success: true,
+        message: "Объем торгов успешно обновлен",
+        trade_volume: updateResult.rows[0].trade_volume
+      });
     }
   } catch (error: any) {
-    console.error('❌ Подробная информация об ошибке:', {
+    console.error('❌ Ошибка при обновлении объема торгов:', {
       error: error.message,
       code: error.code,
       detail: error.detail,
-      sqlState: error.sqlState,
-      hint: error.hint,
       userInput: {
         userId,
-        originalAmount: amount,
-        parsedAmount: tradeAmount
+        amount
       }
     });
     
-    // Повідомлення для користувача:
     return NextResponse.json({
       error: "Ошибка базы данных",
-      details: error.code === '42804' 
-        ? "Несоответствие типов данных. Проверьте формат введенного числа." 
-        : `Код ошибки: ${error.code}`,
-      message: "Попробуйте ввести целое число или число с меньшим количеством десятичных знаков."
+      details: `Код ошибки: ${error.code || 'неизвестный'}`,
+      message: error.message || "Произошла ошибка при обновлении объема торгов"
     }, { status: 500 });
   } finally {
     // Важливо завжди звільняти клієнта баз даних, щоб повернути його до пулу
