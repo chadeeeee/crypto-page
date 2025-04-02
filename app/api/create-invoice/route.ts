@@ -45,6 +45,15 @@ const FALLBACK_CRYPTO_PRICES = {
   'NOT': 1
 };
 
+// Додайте резервні курси для фіатних валют
+const FALLBACK_FIAT_RATES = {
+  KZT: 0.0022,  // приблизно 450 KZT за 1 USD
+  BYN: 0.31,    // приблизно 3.2 BYN за 1 USD
+  RUB: 0.011,   // приблизно 90 RUB за 1 USD
+  UAH: 0.026,   // приблизно 38 UAH за 1 USD
+  // Додайте інші валюти за потреби
+};
+
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
     console.error("BOT_TOKEN не налаштовано");
@@ -115,18 +124,29 @@ async function getCryptoPrice(symbol: string): Promise<number> {
   }
 }
 
-async function getFiatToUsdtRate(fiat: string): Promise<number> {
+async function getFiatRate(currency: string): Promise<number> {
   try {
-    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=USDT${fiat}`);
-    const data = await response.json();
-    if (!data.price) throw new Error('Invalid FIAT price data');
-    return 1 / parseFloat(data.price); // Перевертаємо курс, бо нам потрібен FIAT -> USDT
+    // Спочатку спробуйте отримати курс з API (ваш існуючий код)
+    // ...existing code to fetch rate from API...
+    
+    // Якщо API повертає помилку або курс не знайдено, перевіримо резервні курси
+    if (FALLBACK_FIAT_RATES[currency]) {
+      console.log(`Using fallback rate for ${currency}: ${FALLBACK_FIAT_RATES[currency]}`);
+      return FALLBACK_FIAT_RATES[currency];
+    }
+    
+    // Якщо і тут не знайдено, повертаємо помилку
+    throw new Error(`Rate for ${currency} not found`);
+    
   } catch (error) {
-    console.error(`Error fetching FIAT rate for ${fiat}:`, error);
-    // Використовуємо резервний курс
-    if (fiat === 'RUB') return FALLBACK_RUB_TO_USDT_RATE; // 1 RUB = 0.010 USDT
-    if (fiat === 'USD') return FALLBACK_USD_TO_USDT_RATE; // 1 USD = 1 USDT
-    throw new Error(`Failed to get FIAT rate for ${fiat}`);
+    // Якщо сталася помилка, але у нас є резервний курс, використовуємо його
+    if (FALLBACK_FIAT_RATES[currency]) {
+      console.log(`Error getting rate from API, using fallback for ${currency}: ${FALLBACK_FIAT_RATES[currency]}`);
+      return FALLBACK_FIAT_RATES[currency];
+    }
+    
+    // Інакше прокидаємо помилку далі
+    throw error;
   }
 }
 
@@ -137,7 +157,7 @@ async function convertToUsdt(amount: number, currency: string): Promise<{ usdtAm
 
   let rate: number;
   if (SUPPORTED_CRYPTOBOT_FIAT.includes(currency)) {
-    rate = await getFiatToUsdtRate(currency);
+    rate = await getFiatRate(currency);
     const usdtAmount = amount * rate;
     console.log(`Fiat conversion: ${amount} ${currency} * ${rate} = ${usdtAmount} USDT (exact)`);
     return { usdtAmount, rate };

@@ -299,74 +299,46 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
   }, [tableName, userId]);
 
   const fetchCryptoBalances = async () => {
-    const currentUserId = localStorage.getItem('user_id');
-    if (!currentUserId || currentUserId === "0" || currentUserId === "default") {
-      setCryptos(prev => prev.map(c => ({ ...c, balance: 0 })));
-      setCurrencies(prev => prev.map(c => ({ ...c, balance: "0.00" })));
-      setTotalBalance("0.00");
-      return;
-    }
-
     try {
-      const response = await fetch(`/api/crypto-balances?user_id=${currentUserId}&t=${Date.now()}`, {
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0'
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error fetching balances! status: ${response.status}`);
-      }
-
-      const responseData = await response.json();
-      console.log("Отримано дані балансів:", responseData);
-
-      if (!responseData || typeof responseData.balances !== 'object' || typeof responseData.totalUsdtBalance !== 'number') {
-          console.error("Неправильна структура даних від API:", responseData);
-          throw new Error("Invalid data structure received from API");
-      }
-
-      const balancesData = responseData.balances;
-      const totalUsdtValue = responseData.totalUsdtBalance;
-
-      setTotalBalance(totalUsdtValue.toFixed(2));
-
-      setCryptos(prevCryptos => {
-        return prevCryptos.map(crypto => {
-          const balanceKey = Object.keys(balancesData).find(
-            key => key.toUpperCase() === crypto.id.toUpperCase()
-          );
-          const balanceFromApi = balanceKey ? balancesData[balanceKey] : undefined;
-          return {
-            ...crypto,
-            balance: balanceFromApi !== undefined ? Number(balanceFromApi) : (crypto.balance || 0),
-          };
+      const response = await fetch(`/api/crypto-balances?user_id=${userId}`);
+      const data = await response.json();
+      
+      console.log("API response:", data);
+      
+      if (data.balances && Array.isArray(data.balances)) {
+        setCryptos(prev => {
+          const updatedCryptos = prev.map(crypto => {
+            const balanceData = data.balances.find(
+              (b: any) => b.asset?.toUpperCase() === crypto.id.toUpperCase()
+            );
+            return {
+              ...crypto,
+              balance: balanceData ? parseFloat(balanceData.balance) : 0,
+            };
+          });
+          
+          console.log("Updated cryptos with balances:", updatedCryptos);
+          return updatedCryptos;
         });
-      });
-
-      setCurrencies(prevCurrencies => {
-        return prevCurrencies.map(currency => {
-          const balanceKey = Object.keys(balancesData).find(
-            key => key.toUpperCase() === currency.id.toUpperCase()
-          );
-           const balanceFromApi = balanceKey ? balancesData[balanceKey] : undefined;
-           if (balanceKey) {
-               console.log(`Оновлено баланс для ${currency.id}: ${balanceFromApi}`);
-           }
-          return {
-            ...currency,
-            balance: balanceFromApi !== undefined ? balanceFromApi.toString() : (currency.balance || "0.00"),
-          };
+      } else if (data.balances && typeof data.balances === 'object') {
+        setCryptos(prev => {
+          const updatedCryptos = prev.map(crypto => {
+            const balance = data.balances[crypto.id.toLowerCase()] || 
+                           data.balances[crypto.id] || 
+                           0;
+            
+            return {
+              ...crypto,
+              balance: typeof balance === 'number' ? balance : parseFloat(balance) || 0,
+            };
+          });
+          
+          console.log("Updated cryptos with balances (object format):", updatedCryptos);
+          return updatedCryptos;
         });
-      });
-
+      }
     } catch (error) {
-      console.error("Помилка отримання балансів:", error);
-      setCryptos(prev => prev.map(c => ({ ...c, balance: 0 })));
-      setCurrencies(prev => prev.map(c => ({ ...c, balance: "0.00" })));
-      setTotalBalance("0.00");
+      console.error("Error fetching balances:", error);
     }
   };
 
@@ -688,6 +660,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
     return <div className="min-h-screen bg-white flex items-center justify-center"></div>; 
   }
 
+  console.log("Passing cryptos to TradePage:", JSON.stringify(cryptos));
+
   return (
     <div className="min-h-screen bg-gray-100">
       <div className="pt-1 bg-white">
@@ -883,7 +857,11 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         />
 
         <div className="mt-6">
-          <TradePage />
+          <TradePage 
+            initialCryptos={cryptos}
+            currencies={currencies}
+            userId={userId}
+          />
         </div>
       </div>
     </div>
