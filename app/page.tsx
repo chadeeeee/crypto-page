@@ -323,15 +323,15 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
       const responseData = await response.json();
       console.log("Отримано дані балансів:", responseData);
 
-      if (!responseData || typeof responseData.balances !== 'object' || typeof responseData.totalRubBalance !== 'number') {
+      if (!responseData || typeof responseData.balances !== 'object' || typeof responseData.totalUsdtBalance !== 'number') {
           console.error("Неправильна структура даних від API:", responseData);
           throw new Error("Invalid data structure received from API");
       }
 
       const balancesData = responseData.balances;
-      const totalRubValue = responseData.totalRubBalance;
+      const totalUsdtValue = responseData.totalUsdtBalance;
 
-      setTotalBalance(totalRubValue.toFixed(2));
+      setTotalBalance(totalUsdtValue.toFixed(2));
 
       setCryptos(prevCryptos => {
         return prevCryptos.map(crypto => {
@@ -706,7 +706,7 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
             <div suppressHydrationWarning className="text-sm text-gray-700">
               {homeTranslations.totalBalance[language]}
             </div>
-            <div className="text-2xl font-bold text-black">{totalBalance} ₽</div>
+            <div className="text-2xl font-bold text-black">{totalBalance}$</div>
             
             <div className="flex justify-center gap-8 mt-4">
               <button 

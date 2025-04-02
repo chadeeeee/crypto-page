@@ -13,50 +13,27 @@ const db = pgp({
     database: "btsetrade",
 });
 
-// --- Курси Валют (ЗАГЛУШКИ!) ---
-// ВАЖЛИВО: Ці курси статичні. Для реальної роботи їх треба отримувати
-// з зовнішнього API (наприклад, CoinGecko для крипти, API Центробанку для фіату).
-const PLACEHOLDER_RATES_TO_RUB = {
-    // Криптовалюти -> USD -> RUB (приклад: 1 BTC = 65000 USD, 1 USD = 90 RUB)
-    BTC: 65000 * 90,
-    ETH: 3500 * 90,
-    USDT: 1 * 90, // Стейблкоїни до USD, потім до RUB
-    TON: 7.5 * 90,
-    USDC: 1 * 90,
-    BNB: 600 * 90,
-    SOL: 170 * 90,
-    DOGE: 0.15 * 90,
-    ADA: 0.45 * 90,
-    TRX: 0.12 * 90,
-    DOT: 7 * 90,
-    LINK: 18 * 90,
-    LTC: 80 * 90,
-    UNI: 10 * 90,
-    ETC: 25 * 90,
-    APT: 9 * 90,
-    FIL: 5.5 * 90,
-    RENDER: 10 * 90,
-    ATOM: 8.5 * 90,
-    OP: 2.5 * 90,
-    GRT: 0.3 * 90,
-    AAVE: 90 * 90,
-    NOTCOIN: 0.02 * 90,
-    // Фіат -> RUB
-    BYN: 28,  // 1 BYN = 28 RUB (приклад)
-    KZT: 0.20, // 1 KZT = 0.20 RUB (приклад)
-    PIN: 1,    // Заглушка, припустимо 1:1 до RUB
-    RUB: 1,    // 1 RUB = 1 RUB
+// --- Курси Валют до USDT (ЗАГЛУШКИ!) ---
+// Додаємо індексну сигнатуру для виправлення помилки лінтера
+const PLACEHOLDER_RATES_TO_USDT: { [key: string]: number } = {
+    // Криптовалюти -> USDT (~USD)
+    BTC: 65000, ETH: 3500, USDT: 1, TON: 7.5, USDC: 1,
+    BNB: 600, SOL: 170, DOGE: 0.15, ADA: 0.45, TRX: 0.12,
+    DOT: 7, LINK: 18, LTC: 80, UNI: 10, ETC: 25, APT: 9,
+    FIL: 5.5, RENDER: 10, ATOM: 8.5, OP: 2.5, GRT: 0.3,
+    AAVE: 90, NOTCOIN: 0.02,
+    // Фіат -> USDT (~USD)
+    RUB: 1 / 90, BYN: 28 / 90, KZT: 0.20 / 90, PIN: 1 / 90,
 };
 
-// Функція для отримання курсу до RUB (використовує заглушки)
-async function getRateToRub(currency: string): Promise<number> {
+// Функція для отримання курсу до USDT (використовує заглушки)
+async function getRateToUsdt(currency: string): Promise<number> {
     const upperCurrency = currency.toUpperCase();
     // !!! В реальному додатку тут має бути логіка запиту до API курсів !!!
-    return PLACEHOLDER_RATES_TO_RUB[upperCurrency] || 0;
+    return PLACEHOLDER_RATES_TO_USDT[upperCurrency] || 0;
 }
 // -----------------------------------
 
-// Список всіх валют (крипто + фіат), які ми обробляємо
 const ALL_CURRENCIES = [
   'btc', 'eth', 'usdt', 'ton', 'usdc', 'bnb', 'sol', 'doge',
   'ada', 'trx', 'dot', 'link', 'ltc', 'uni', 'etc', 'apt',
@@ -64,7 +41,21 @@ const ALL_CURRENCIES = [
   'byn', 'kzt', 'pin', 'rub'
 ];
 
+// Helper function to create a fallback response
+const createFallbackResponse = () => {
+    const fallbackBalances: Record<string, number> = {};
+    ALL_CURRENCIES.forEach(currency => {
+        fallbackBalances[currency.toUpperCase()] = 0;
+    });
+    // Повертаємо totalUsdtBalance
+    return NextResponse.json({
+        balances: fallbackBalances,
+        totalUsdtBalance: 0
+    });
+};
+
 export async function GET(request: Request) {
+  // --- Main Try Block ---
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('user_id');
@@ -73,98 +64,121 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
-    const tableName = `balances_${userId}`;
-    console.log(`Fetching balances for user ${userId} from table ${tableName}`);
+    // Назви таблиць
+    const balancesTableName = `balances_${userId}`;
+    const userTableName = `user_${userId}`; // Назва таблиці користувача
 
+    console.log(`Fetching balances for user ${userId} from tables ${balancesTableName} and ${userTableName}`);
+
+    // --- Inner Try-Catch for DB Operations ---
     try {
-      // Отримуємо всі дані з рядка користувача
-      const result = await db.query(
-        `SELECT * FROM "${tableName}" LIMIT 1`
-      );
+      // 1. Отримуємо баланси з таблиці balances_{userId}
+      let balancesResult: any[] = []; // Змінено тип для гнучкості
+      try {
+        balancesResult = await db.query(
+          `SELECT * FROM "${balancesTableName}" LIMIT 1`
+        );
+         console.log(`Raw DB result from ${balancesTableName}:`, JSON.stringify(balancesResult, null, 2));
+      } catch (err: any) { // Явна типізація помилки
+          if (err.code === '42P01') { // Код помилки PostgreSQL "undefined_table"
+              console.log(`Table ${balancesTableName} not found, assuming zero balances.`);
+              balancesResult = []; // Вважаємо результат порожнім
+          } else {
+              throw err; // Перекидаємо інші помилки БД
+          }
+      }
 
-      console.log(`Raw DB result for ${tableName}:`, JSON.stringify(result, null, 2));
 
-      const balances: Record<string, number> = {};
-      let totalRubBalance = 0;
+      const individualBalances: Record<string, number> = {};
+      let totalUsdtFromBalances = 0;
 
-      // Ініціалізуємо всі відомі баланси нулями
+      // Ініціалізуємо
       ALL_CURRENCIES.forEach(currency => {
-        balances[currency.toUpperCase()] = 0;
+        individualBalances[currency.toUpperCase()] = 0;
       });
 
-      if (result && result.length > 0) {
-        const userData = result[0];
-        console.log('Available columns in the table:', Object.keys(userData));
-
-        // Обробляємо кожну колонку з БД
+      // Розрахунок суми з balances_{userId}
+      if (balancesResult && balancesResult.length > 0) {
+        const userData = balancesResult[0];
         for (const [column, value] of Object.entries(userData)) {
           const upperColumn = column.toUpperCase();
-          // Перевіряємо, чи це відома валюта і чи є значення
           if (ALL_CURRENCIES.includes(column.toLowerCase()) && value !== null && value !== undefined) {
             try {
               const balance = parseFloat(value.toString());
               if (!isNaN(balance)) {
-                // Зберігаємо індивідуальний баланс
-                balances[upperColumn] = balance;
-                console.log(`Set balance for ${upperColumn} = ${balance}`);
-
-                // Отримуємо курс до RUB і додаємо до загальної суми
-                const rate = await getRateToRub(upperColumn);
-                const rubValue = balance * rate;
-                totalRubBalance += rubValue;
-                console.log(`Rate for ${upperColumn}: ${rate} RUB. Value: ${rubValue} RUB`);
+                individualBalances[upperColumn] = balance;
+                const rate = await getRateToUsdt(upperColumn);
+                totalUsdtFromBalances += balance * rate;
               }
-            } catch (e) {
-              console.error(`Error parsing value for ${column}:`, e);
-            }
+            } catch (e) { /* обробка помилки парсингу */ }
           }
         }
-      } else {
-         console.log(`No results found for table ${tableName}`);
       }
 
-       // Переконуємося, що NOTCOIN (та інші очікувані) є у відповіді, навіть якщо 0
+      // 2. Отримуємо баланс з таблиці user_{userId}
+      let userBalanceResult: any[] = []; // Змінено тип
+      let userSpecificBalance = 0;
+      try {
+          // Припускаємо, що колонка з ID називається 'user_id'
+          userBalanceResult = await db.query(
+            `SELECT balance FROM "${userTableName}" WHERE user_id = $1 LIMIT 1`, [userId] // Використовуємо параметризований запит
+          );
+          console.log(`Raw DB result from ${userTableName}:`, JSON.stringify(userBalanceResult, null, 2));
+
+          if (userBalanceResult && userBalanceResult.length > 0 && userBalanceResult[0].balance !== null) {
+              userSpecificBalance = parseFloat(userBalanceResult[0].balance.toString());
+              if (isNaN(userSpecificBalance)) {
+                  userSpecificBalance = 0; // Якщо не число, вважаємо 0
+                  console.warn(`Invalid balance value found in ${userTableName} for user ${userId}`);
+              }
+          } else {
+             console.log(`No specific balance found in ${userTableName} for user ${userId}.`);
+          }
+      } catch (err: any) { // Явна типізація
+          if (err.code === '42P01') { // Таблиця не знайдена
+              console.log(`Table ${userTableName} not found, assuming zero specific balance.`);
+              userSpecificBalance = 0;
+          } else if (err.code === '42703') { // Колонка 'balance' або 'user_id' не знайдена
+              console.warn(`Column 'balance' or 'user_id' might be missing in ${userTableName}. Assuming zero specific balance.`);
+              userSpecificBalance = 0;
+          }
+           else {
+              console.error(`Error querying ${userTableName}:`, err); // Логуємо інші помилки
+              userSpecificBalance = 0; // При інших помилках також вважаємо 0
+          }
+      }
+
+      // 3. Розраховуємо фінальний загальний баланс
+      const finalTotalUsdtBalance = totalUsdtFromBalances + userSpecificBalance;
+
+      console.log('Total USDT from Balances Table:', totalUsdtFromBalances);
+      console.log('Specific USDT from User Table:', userSpecificBalance);
+      console.log('Final Total USDT Balance:', finalTotalUsdtBalance);
+
+       // Переконуємося, що всі валюти є у відповіді
       ALL_CURRENCIES.forEach(currency => {
           const upperCurrency = currency.toUpperCase();
-          if (!(upperCurrency in balances)) {
-              balances[upperCurrency] = 0;
-              console.log(`Ensured ${upperCurrency} exists with balance 0`);
+          if (!(upperCurrency in individualBalances)) {
+              individualBalances[upperCurrency] = 0;
           }
       });
 
-
-      console.log('Final individual balances:', balances);
-      console.log('Total RUB Balance:', totalRubBalance);
-
-      // Повертаємо об'єкт з індивідуальними балансами та загальною сумою в RUB
       return NextResponse.json({
-        balances: balances,
-        totalRubBalance: totalRubBalance
+        balances: individualBalances,
+        totalUsdtBalance: finalTotalUsdtBalance // Повертаємо комбіновану суму
       });
 
     } catch (dbError) {
-      // Обробка помилок бази даних
-      console.error(`Database error for ${tableName}:`, dbError);
-      const fallbackBalances: Record<string, number> = {};
-      ALL_CURRENCIES.forEach(currency => {
-          fallbackBalances[currency.toUpperCase()] = 0;
-      });
-      // Повертаємо нульові баланси при помилці
-      return NextResponse.json({
-          balances: fallbackBalances,
-          totalRubBalance: 0
-      });
+      // Обробка інших помилок БД, які могли виникнути до/після запитів
+      console.error(`Unexpected Database related error for user ${userId}:`, dbError);
+      return createFallbackResponse();
     }
+    // --- Inner Try-Catch Ends ---
+
+  // --- Main Catch Block ---
   } catch (error) {
-    // Загальна обробка помилок
-    console.error('Error in crypto-balances API:', error);
-    const fallbackBalances: Record<string, number> = {};
-     ALL_CURRENCIES.forEach(currency => {
-         fallbackBalances[currency.toUpperCase()] = 0;
-     });
-    return NextResponse.json({
-        balances: fallbackBalances,
-        totalRubBalance: 0
-    });
+    console.error('Unexpected error in crypto-balances API:', error);
+    return createFallbackResponse(); // Використовуємо хелпер
   }
-} 
+  // --- Main Catch Block Ends ---
+} // Function GET ends 

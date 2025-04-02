@@ -21,7 +21,6 @@ Timestamp: ${new Date().toISOString()}
     const result = await executeQuery(async (client) => {
       const userTable = `user_${user_id}`;
       
-      // Перевіряємо чи існує таблиця
       const tableExists = await client.query(`
         SELECT EXISTS (
           SELECT FROM information_schema.tables 
@@ -29,7 +28,6 @@ Timestamp: ${new Date().toISOString()}
         )
       `, [userTable.toLowerCase()]);
       
-      // Якщо таблиця не існує, створюємо її
       if (!tableExists.rows[0].exists) {
         await client.query(`
           CREATE TABLE ${userTable} (
@@ -40,14 +38,12 @@ Timestamp: ${new Date().toISOString()}
           )
         `);
         
-        // Додаємо перший запис
         await client.query(`
           INSERT INTO ${userTable} (balance, sdelka_mode)
           VALUES (0, 'win')
         `);
       }
       
-      // Отримуємо поточний баланс
       const balanceResult = await client.query(`
         SELECT balance FROM ${userTable}
         WHERE id = (SELECT MIN(id) FROM ${userTable})
@@ -58,14 +54,12 @@ Timestamp: ${new Date().toISOString()}
       if (balanceResult.rows.length > 0) {
         currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
       } else {
-        // Створюємо запис, якщо не існує
         await client.query(`
           INSERT INTO ${userTable} (balance, sdelka_mode)
           VALUES (0, 'win')
         `);
       }
       
-      // Розраховуємо новий баланс
       const parsedAmount = parseFloat(amount);
       const newBalance = currentBalance + parsedAmount;
       
@@ -80,18 +74,15 @@ Operation: ${operation || 'update'}
 ==============================
       `);
       
-      // Оновлюємо баланс в таблиці - ВАЖЛИВО: використовуємо MIN(id), а не id = 1
       await client.query(`
         UPDATE ${userTable}
         SET balance = $1
         WHERE id = (SELECT MIN(id) FROM ${userTable})
       `, [newBalance]);
       
-      // Оновлюємо статистику, якщо це закриття сделки
       if (operation === 'trade_close_expired' && parsedAmount !== 0) {
         const statTable = `stat_${user_id}`;
         
-        // Перевіряємо чи існує таблиця статистики
         const statTableExists = await client.query(`
           SELECT EXISTS (
             SELECT FROM information_schema.tables 
@@ -99,7 +90,6 @@ Operation: ${operation || 'update'}
           )
         `, [statTable.toLowerCase()]);
         
-        // Якщо таблиця не існує, створюємо її
         if (!statTableExists.rows[0].exists) {
           await client.query(`
             CREATE TABLE ${statTable} (
@@ -111,14 +101,12 @@ Operation: ${operation || 'update'}
             )
           `);
           
-          // Додаємо перший запис
           await client.query(`
             INSERT INTO ${statTable} (white, red, green)
             VALUES (0, 0, 0)
           `);
         }
         
-        // Оновлюємо white (зменшуємо) і green або red (збільшуємо)
         const column = parsedAmount > 0 ? 'green' : 'red';
         
         await client.query(`
@@ -129,11 +117,9 @@ Operation: ${operation || 'update'}
         `);
       }
       
-      // Якщо відкриття угоди, збільшуємо white
       if (operation === 'trade_open') {
         const statTable = `stat_${user_id}`;
         
-        // Перевіряємо чи існує таблиця статистики
         const statTableExists = await client.query(`
           SELECT EXISTS (
             SELECT FROM information_schema.tables 
@@ -141,7 +127,6 @@ Operation: ${operation || 'update'}
           )
         `, [statTable.toLowerCase()]);
         
-        // Якщо таблиця не існує, створюємо її
         if (!statTableExists.rows[0].exists) {
           await client.query(`
             CREATE TABLE ${statTable} (
@@ -153,14 +138,12 @@ Operation: ${operation || 'update'}
             )
           `);
           
-          // Додаємо перший запис
           await client.query(`
             INSERT INTO ${statTable} (white, red, green)
             VALUES (0, 0, 0)
           `);
         }
         
-        // Збільшуємо white
         await client.query(`
           UPDATE ${statTable}
           SET white = white + 1
