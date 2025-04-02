@@ -1,6 +1,6 @@
 'use client'; // Необхідно для використання хуків useState, useEffect та обробників подій
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,53 +18,55 @@ interface TradePageProps {
 export default function TradePage({ currencies = [], initialCryptos = [], userId = "" }: TradePageProps) {
   console.log("TradePage RENDERED. Received cryptos:", initialCryptos);
 
-  // Починаємо з 'USDT', якщо він є видимим, інакше 'BTC' або перший видимий
-  const initialAsset = useMemo(() => {
-      if (!initialCryptos || initialCryptos.length === 0) {
-          return "USDT"; // Дефолтне значення, якщо немає даних
-      }
-      
-      const usdt = initialCryptos.find(c => c.id === 'USDT' && c.isVisible);
-      if (usdt) return usdt.id;
-      const btc = initialCryptos.find(c => c.id === 'BTC' && c.isVisible);
-      if (btc) return btc.id;
-      const firstVisible = initialCryptos.find(c => c.isVisible);
-      return firstVisible?.id ?? "BTC"; // Запасний варіант
-  }, [initialCryptos]); // Перераховуємо тільки при зміні initialCryptos
+  // Звичайна функція замість useMemo для знаходження початкового активу
+  const getInitialAsset = () => {
+    if (!initialCryptos || initialCryptos.length === 0) {
+      return "USDT";
+    }
+    const usdt = initialCryptos.find(c => c.id === 'USDT' && c.isVisible);
+    if (usdt) return usdt.id;
+    const btc = initialCryptos.find(c => c.id === 'BTC' && c.isVisible);
+    if (btc) return btc.id;
+    const firstVisible = initialCryptos.find(c => c.isVisible);
+    return firstVisible?.id ?? "BTC";
+  };
+  
+  // Отримуємо початковий актив через виклик функції
+  const initialAsset = getInitialAsset();
 
   const [selectedAsset, setSelectedAsset] = useState<CryptoId>(initialAsset);
   const [tradeAmount, setTradeAmount] = useState('');
   const [tradeDirection, setTradeDirection] = useState<'buy' | 'sell'>('buy');
   const [isLoading, setIsLoading] = useState(false);
   
-  // Ініціалізуємо локальний стан з дефолтним значенням
+  // Ініціалізуємо локальний стан за допомогою початкових даних
   const [cryptos, setCryptos] = useState<Crypto[]>(initialCryptos || []);
 
-  // Оновлюємо selectedAsset, якщо initialAsset змінився (наприклад, після завантаження даних)
   useEffect(() => {
-      setSelectedAsset(initialAsset);
-  }, [initialAsset]);
-
-  // Оновлюємо стан при зміні пропсів з перевіркою на undefined
-  useEffect(() => {
-      if (initialCryptos) {
-          setCryptos(initialCryptos);
-      }
+    setSelectedAsset(getInitialAsset());
   }, [initialCryptos]);
 
-  // Використовуємо useMemo для оптимізації пошуку балансу
-  const currentBalance = useMemo(() => {
+  // Оновлюємо стан при зміні пропсів
+  useEffect(() => {
+    if (initialCryptos && initialCryptos.length > 0) {
+      setCryptos(initialCryptos);
+    }
+  }, [initialCryptos]);
+
+  // Розрахунок балансу напряму, без useMemo
+  const getCurrentBalance = () => {
     console.log(`Calculating balance for: ${selectedAsset}`);
-    console.log("Current cryptos array:", cryptos); // Показуємо масив, в якому шукаємо
-    const assetData = cryptos.find(c => c.id.toUpperCase() === selectedAsset.toUpperCase()); // Пошук без урахування регістру
+    console.log("Current cryptos array:", cryptos);
+    const assetData = cryptos.find(c => c.id.toUpperCase() === selectedAsset.toUpperCase());
     console.log(`Found asset data for ${selectedAsset}:`, assetData);
     return assetData?.balance ?? 0;
-  }, [cryptos, selectedAsset]); // Перераховуємо тільки при зміні cryptos або selectedAsset
+  };
+  
+  // Отримуємо поточний баланс виклику функції
+  const currentBalance = getCurrentBalance();
 
-  const availableAssets: Crypto[] = useMemo(() => {
-      console.log("Filtering available assets from:", cryptos);
-      return cryptos.filter(c => c.isVisible);
-  }, [cryptos]); // Перераховуємо тільки при зміні cryptos
+  // Відфільтровані активи, які видно на екрані
+  const availableAssets = cryptos.filter(c => c.isVisible);
 
   console.log("Current selected asset:", selectedAsset);
   console.log("Calculated currentBalance:", currentBalance);
@@ -114,21 +116,23 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
 
   // Логуємо зміни пропсів
   useEffect(() => {
-      console.log("TradePage Props Updated - initialCryptos:", initialCryptos);
+    console.log("TradePage Props Updated - initialCryptos:", initialCryptos);
   }, [initialCryptos]);
 
   // Логуємо зміни вибраного активу та балансу
   useEffect(() => {
-      console.log(`Selected asset changed to: ${selectedAsset}. Recalculated Balance: ${currentBalance}`);
-  }, [selectedAsset, currentBalance]);
+    console.log(`Selected asset changed to: ${selectedAsset}. Recalculated Balance: ${getCurrentBalance()}`);
+  }, [selectedAsset, cryptos]);
 
   // Додаємо запит на отримання актуальних балансів
   useEffect(() => {
-    if (typeof window !== 'undefined' && userId && cryptos && cryptos.length > 0) {
+    if (typeof window !== 'undefined' && userId) {
+      console.log(`🔄 Запит балансів для користувача ${userId} та активу ${selectedAsset}`);
+      
       fetch(`/api/crypto-balances?user_id=${userId}`)
         .then(response => response.json())
         .then(data => {
-          console.log("TradePage directly fetched balances:", data);
+          console.log("📊 Отримані дані балансів:", data);
           
           if (data.balances && Array.isArray(data.balances)) {
             // Створюємо копію поточного стану для оновлення
@@ -141,21 +145,37 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
               );
               
               if (assetIndex !== -1) {
+                const balanceValue = parseFloat(balanceItem.balance) || 0;
+                const usdtValue = parseFloat(balanceItem.usdtEquivalent) || 0;
+                
+                console.log(`💰 Баланс ${balanceItem.asset}: ${balanceValue} (${usdtValue} USDT)`);
+                
                 updatedCryptos[assetIndex] = {
                   ...updatedCryptos[assetIndex],
-                  balance: parseFloat(balanceItem.balance) || 0
+                  balance: balanceValue,
+                  usdtEquivalent: usdtValue
                 };
               }
             });
             
             // Оновлюємо стан з новими балансами
             setCryptos(updatedCryptos);
-            console.log("Updated cryptos with fresh balances:", updatedCryptos);
+            
+            // Відразу перевіряємо поточний вибраний актив
+            const selectedCrypto = updatedCryptos.find(
+              c => c.id.toUpperCase() === selectedAsset.toUpperCase()
+            );
+            
+            if (selectedCrypto) {
+              console.log(`✅ Поточний баланс ${selectedAsset}: ${selectedCrypto.balance}`);
+            } else {
+              console.log(`❌ Не знайдено баланс для активу ${selectedAsset}`);
+            }
           }
         })
         .catch(error => console.error("Error fetching in TradePage:", error));
     }
-  }, [userId, cryptos.length]); // Додаємо cryptos.length щоб не створювати нескінченний цикл
+  }, [userId, selectedAsset]); // Змінено залежності, щоб запит відбувався при зміні активу
 
   return (
     <div className="p-4 bg-white rounded-lg shadow space-y-4">
@@ -179,9 +199,17 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
         </SelectContent>
       </Select>
 
-       {/* Відображення балансу */}
-       <div className="text-sm text-gray-600">
-         Available: {currentBalance.toLocaleString(undefined, { maximumFractionDigits: 8 })} {selectedAsset}
+       {/* Відображення балансу з більшою видимістю */}
+       <div className="p-3 rounded bg-blue-50 border border-blue-100">
+         <div className="text-sm text-gray-500">Available Balance:</div>
+         <div className="text-lg font-medium">
+           {currentBalance.toLocaleString(undefined, { maximumFractionDigits: 8 })} {selectedAsset}
+         </div>
+         {cryptos.find(c => c.id === selectedAsset)?.usdtEquivalent && (
+           <div className="text-sm text-green-600">
+             ≈ ${(cryptos.find(c => c.id === selectedAsset)?.usdtEquivalent || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+           </div>
+         )}
        </div>
 
       {/* Сума угоди */}

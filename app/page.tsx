@@ -239,6 +239,8 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   const { userState, setUserState } = useUserState();
 
+  const [rawBalanceData, setRawBalanceData] = useState({});
+
   const fetchAllStats = async () => {
     const currentUserId = userId || localStorage.getItem('user_id') || "default";
     const currentTableName = `stat_${currentUserId}`;
@@ -300,58 +302,70 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
 
   const fetchCryptoBalances = async () => {
     try {
+      // Отримуємо userId з localStorage
+      const userId = typeof window !== 'undefined' 
+        ? localStorage.getItem('user_id') 
+        : '';
+      
+      console.log("Запит балансів для user_id:", userId);
+      
+      if (!userId) {
+        console.warn("User ID не знайдено в localStorage");
+        return;
+      }
+
+      // Виконуємо запит до API з user_id
       const response = await fetch(`/api/crypto-balances?user_id=${userId}`);
       const data = await response.json();
       
-      console.log("API response:", data);
+      console.log("API відповідь:", data);
       
+      // Перевіряємо наявність даних
+      if (!data) {
+        console.warn("API відповідь порожня");
+        return;
+      }
+      
+      // Оновлюємо загальний баланс USDT
+      setTotalBalance(parseFloat(data.totalUsdtBalance || "0").toFixed(2));
+      
+      // Оновлюємо стан криптовалют з новими балансами
       if (data.balances && Array.isArray(data.balances)) {
         setCryptos(prev => {
           const updatedCryptos = prev.map(crypto => {
+            // Шукаємо відповідний баланс
             const balanceData = data.balances.find(
-              (b: any) => b.asset?.toUpperCase() === crypto.id.toUpperCase()
+              (b: any) => b.asset.toUpperCase() === crypto.id.toUpperCase()
             );
+            
+            // Оновлюємо дані криптовалюти
             return {
               ...crypto,
               balance: balanceData ? parseFloat(balanceData.balance) : 0,
+              usdtEquivalent: balanceData ? parseFloat(balanceData.usdtEquivalent) : 0
             };
           });
           
-          console.log("Updated cryptos with balances:", updatedCryptos);
-          return updatedCryptos;
-        });
-      } else if (data.balances && typeof data.balances === 'object') {
-        setCryptos(prev => {
-          const updatedCryptos = prev.map(crypto => {
-            const balance = data.balances[crypto.id.toLowerCase()] || 
-                           data.balances[crypto.id] || 
-                           0;
-            
-            return {
-              ...crypto,
-              balance: typeof balance === 'number' ? balance : parseFloat(balance) || 0,
-            };
-          });
-          
-          console.log("Updated cryptos with balances (object format):", updatedCryptos);
+          console.log("Оновлені криптовалюти з балансами:", updatedCryptos);
           return updatedCryptos;
         });
       }
+
+      // Додаємо блок відображення сирих даних з таблиці
+      setRawBalanceData(data.rawData || {});
+      
     } catch (error) {
-      console.error("Error fetching balances:", error);
+      console.error("Помилка отримання балансів:", error);
     }
   };
 
   useEffect(() => {
-    if (!isClient) return;
     fetchCryptoBalances();
-
-    const balanceCheckInterval = setInterval(() => {
-        fetchCryptoBalances();
-    }, 15000);
-
-    return () => clearInterval(balanceCheckInterval);
-  }, [isClient, userId]);
+    
+    // Оновлюємо кожні 30 секунд
+    const intervalId = setInterval(fetchCryptoBalances, 30000);
+    return () => clearInterval(intervalId);
+  }, []);
 
   const isBanned = () => {
     const urlParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
@@ -805,8 +819,13 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
                         <div className="text-sm text-gray-600">${crypto.price?.toFixed(2) || "0.00"}</div>
                       </div>
                     </div>
-                    <div className="text-gray-900">
-                      {crypto.balance?.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 8 }) || 0}
+                    <div className="text-right">
+                      <div className="text-gray-900">
+                        {crypto.balance?.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 8 }) || 0}
+                      </div>
+                      <div className="text-sm text-gray-600">
+                        ≈ ${crypto.usdtEquivalent?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || "0.00"}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -818,6 +837,33 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
               <Settings2 className="w-5 h-5" />
               <span className="text-sm">{homeTranslations.settings[language]}</span>
             </Link>
+          </div>
+
+          <div className="space-y-3 mt-6">
+            <div className="text-sm text-blue-500/80">Баланси з бази даних</div>
+            <div className="space-y-2">
+              {cryptos
+                .filter(crypto => crypto.balance > 0) // Показуємо тільки з ненульовими балансами
+                .map((crypto) => (
+                  <div key={`raw-${crypto.id}`} className="flex items-center justify-between p-3 rounded bg-gray-100">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${crypto.bgColor || 'bg-blue-500'} text-xl font-medium ${crypto.textColor || 'text-white'}`}>
+                        {crypto.symbol.substring(0, 1)}
+                      </div>
+                      <div>
+                        <div className="font-medium">{crypto.id}</div>
+                        <div className="text-sm text-gray-500">Конвертовано в USDT</div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-medium">{crypto.balance.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 8 })}</div>
+                      <div className="text-green-600 text-sm">
+                        {(crypto.usdtEquivalent || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
           </div>
         </div>
 
@@ -857,11 +903,45 @@ export default function Home({ searchParams }: { searchParams: { [key: string]: 
         />
 
         <div className="mt-6">
-          <TradePage 
-            initialCryptos={cryptos}
-            currencies={currencies}
-            userId={userId}
-          />
+          <h2 className="text-xl font-bold mb-3">Ваш баланс: ${totalBalance}</h2>
+          
+          <div className="space-y-3">
+            {cryptos
+              .filter(crypto => crypto.isVisible)
+              .map(crypto => (
+                <div key={crypto.id} className="flex items-center justify-between p-3 rounded bg-gray-50">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center ${crypto.bgColor || 'bg-blue-500'}`}>
+                      <span className={`text-lg font-medium ${crypto.textColor || 'text-white'}`}>{crypto.symbol}</span>
+                    </div>
+                    <div>
+                      <div className="font-medium">{crypto.name}</div>
+                      <div className="text-sm text-gray-500">{crypto.id}</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-medium">{crypto.balance.toLocaleString(undefined, { maximumFractionDigits: 8 })}</div>
+                    <div className="text-sm text-green-600">
+                      ≈ ${crypto.usdtEquivalent?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+          
+          <div className="mt-8 p-4 bg-gray-100 rounded-lg">
+            <h3 className="text-lg font-semibold mb-3">Дані з таблиці balances_{userId}</h3>
+            <div className="space-y-2">
+              {Object.entries(rawBalanceData)
+                .filter(([column, value]) => value !== null && !['id', 'created_at'].includes(column))
+                .map(([column, value]) => (
+                  <div key={column} className="flex justify-between py-1 border-b">
+                    <span className="font-medium">{column.toUpperCase()}:</span>
+                    <span>{value}</span>
+                  </div>
+                ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

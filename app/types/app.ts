@@ -111,6 +111,8 @@ export interface Crypto {
   textColor: string
   icon: string
   isVisible: boolean
+  subtitle?: string
+  usdtEquivalent?: number
 }
 
 export interface ExchangeModalProps {
