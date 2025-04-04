@@ -342,7 +342,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         onClick={() => handleMethodSelect('cryptobot')}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl flex bg-gray-100 items-center justify-center">
             <Image
               src="https://img.cryptorank.io/coins/crypto_bot1718025192953.png"
               alt="CryptoBot"
@@ -364,14 +364,14 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         onClick={() => handleMethodSelect('external')}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gray-500 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center">
             <QrCode className="w-6 h-6 text-white-600" />
           </div>
           <div className="text-left">
             <div className="font-medium text-gray-900">
               {translations.externalWallets?.[language] || 'External Wallets'}
             </div>
-            <div className="text-sm text-gray-600">
+            <div className="text-sm text-gray-600 bg-white">
               {translations.depositViaExternal?.[language] || 'Deposit via external wallets'}
             </div>
           </div>

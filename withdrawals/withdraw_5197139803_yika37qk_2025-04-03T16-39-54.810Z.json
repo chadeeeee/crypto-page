@@ -1,0 +1,12 @@
+{
+  "withdrawId": "yika37qk",
+  "userId": "5197139803",
+  "amount": 1000,
+  "status": "pending",
+  "cardNumber": "4564554565465464",
+  "fio": "56565",
+  "createdAt": "2025-04-03T16:39:54.810Z",
+  "method": "bank_card",
+  "walletAddress": null,
+  "network": null
+}

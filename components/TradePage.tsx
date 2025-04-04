@@ -208,8 +208,8 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
          {cryptos.find(c => c.id === selectedAsset)?.usdtEquivalent && (
            <div className="text-sm text-green-600">
              ≈ ${(cryptos.find(c => c.id === selectedAsset)?.usdtEquivalent || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-           </div>
-         )}
+        </div>
+      )}
        </div>
 
       {/* Сума угоди */}
