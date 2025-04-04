@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import pgPromise from 'pg-promise';
 
+export const dynamic = 'force-dynamic';
+
 // Ініціалізація pg-promise
 const pgp = pgPromise();
 

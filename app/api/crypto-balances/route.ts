@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Pool } from 'pg';
 
+export const dynamic = 'force-dynamic'; // Вказуємо Next.js, що маршрут динамічний
+
 // Конфігурація підключення до БД
 const dbConfig = {
   user: "btsetrade",
@@ -88,8 +90,9 @@ async function getPrice(symbol: string): Promise<number> {
 
 export async function GET(request: Request) {
   let client;
+  let url: URL | null = null; // Оголошуємо url тут
   try {
-    const url = new URL(request.url);
+    url = new URL(request.url); // Присвоюємо значення всередині try
     const userId = url.searchParams.get('user_id');
     if (!userId) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
