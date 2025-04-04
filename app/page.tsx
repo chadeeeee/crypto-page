@@ -378,8 +378,17 @@ export default function Home({
         return
       }
 
-      // Оновлюємо загальний баланс USDT
-      setTotalBalance(parseFloat(data.totalUsdtBalance || '0').toFixed(2))
+      // --- ДОДАЙТЕ ЦЕ ЛОГУВАННЯ ---
+      console.log("------------------------------------------");
+      console.log("RAW BALANCE DATA RECEIVED FROM API:");
+      console.log("From user_{userId}.balance (as 'usdt'):", data.rawData?.usdt);
+      console.log("From balances_{userId} table:", data.rawData);
+      console.log("------------------------------------------");
+      // --- КІНЕЦЬ ЛОГУВАННЯ ---
+
+      if (data && data.totalUsdtBalance !== undefined) {
+        setTotalBalance(data.totalUsdtBalance);
+      }
 
       // Оновлюємо стан криптовалют з новими балансами
       if (data.balances && Array.isArray(data.balances)) {
