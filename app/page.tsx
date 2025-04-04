@@ -965,7 +965,7 @@ export default function Home({
           </div>
 
           <div className="space-y-3 mt-6">
-            
+            <div className="text-sm text-blue-500/80"></div>
           </div>
         </div>
 
