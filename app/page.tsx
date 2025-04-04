@@ -965,46 +965,7 @@ export default function Home({
           </div>
 
           <div className="space-y-3 mt-6">
-            <div className="text-sm text-blue-500/80">Баланси з бази даних</div>
-            <div className="space-y-2">
-              {cryptos
-                .filter((crypto) => crypto.balance > 0) // Показуємо тільки з ненульовими балансами
-                .map((crypto) => (
-                  <div
-                    key={`raw-${crypto.id}`}
-                    className="flex items-center justify-between p-3 rounded bg-gray-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${
-                          crypto.bgColor || 'bg-blue-500'
-                        } text-xl font-medium ${crypto.textColor || 'text-white'}`}
-                      >
-                        {crypto.symbol.substring(0, 1)}
-                      </div>
-                      <div>
-                        <div className="font-medium">{crypto.id}</div>
-                        <div className="text-sm text-gray-500">Конвертовано в USDT</div>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-medium">
-                        {crypto.balance.toLocaleString('en-US', {
-                          minimumFractionDigits: 0,
-                          maximumFractionDigits: 8,
-                        })}
-                      </div>
-                      <div className="text-green-600 text-sm">
-                        {(crypto.usdtEquivalent || 0).toLocaleString('en-US', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{' '}
-                        $
-                      </div>
-                    </div>
-                  </div>
-                ))}
-            </div>
+            
           </div>
         </div>
 
