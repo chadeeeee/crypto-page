@@ -52,49 +52,45 @@ export async function POST(request: Request) {
     await executeQuery(async (client) => {
       const userTransactionsTable = `transactions_${userId}`;
       
-      // Створюємо таблицю, якщо не існує
+      // Створюємо таблицю, якщо не існує - відповідно до реальної структури
       await client.query(`
         CREATE TABLE IF NOT EXISTS ${userTransactionsTable} (
-          id TEXT PRIMARY KEY,
-          crypto_name TEXT,
-          amount NUMERIC,
+          id SERIAL PRIMARY KEY,
           type TEXT,
-          status TEXT DEFAULT 'active',
-          open_price NUMERIC,
-          close_price NUMERIC,
-          timestamp BIGINT,
-          expiry_time BIGINT, 
-          balance_updated BOOLEAN DEFAULT false,
+          amount TEXT,
+          created_at BIGINT,
+          expiry_time BIGINT,
+          status TEXT,
           preliminary_result TEXT,
-          profit_loss NUMERIC
+          profit_loss NUMERIC,
+          balance_updated BOOLEAN,
+          pair TEXT
         )
       `);
       
-      // Створюємо нову угоду
+      // Створюємо нову угоду - використовуємо точні назви колонок з бази даних
       await client.query(`
         INSERT INTO ${userTransactionsTable} (
-          id, 
-          crypto_name, 
-          amount, 
-          type, 
-          open_price, 
-          timestamp, 
+          type,
+          amount,
+          created_at,
           expiry_time,
+          status,
           preliminary_result,
           profit_loss,
-          status
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          balance_updated,
+          pair
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `, [
-        tradeId,
-        cryptoName,
-        numericAmount,
         tradeType,
-        openPrice || 0,
+        numericAmount.toString(),
         now,
         expiryTime,
+        'active',
         isWin ? 'win' : 'loss',
-        profitLoss, // Вже визначено правильно: позитивне для win, негативне для loss
-        'active'
+        profitLoss,
+        false,
+        cryptoName
       ]);
       
       // Оновлюємо баланс користувача (віднімаємо суму угоди)
@@ -113,21 +109,28 @@ export async function POST(request: Request) {
           white INTEGER DEFAULT 0,
           red INTEGER DEFAULT 0,
           green INTEGER DEFAULT 0,
-          updated_at TIMESTAMP DEFAULT NOW()
+          last_updated TIMESTAMP DEFAULT NOW()
         )
       `);
       
-      await client.query(`
-        INSERT INTO ${statsTable} (white, red, green)
-        VALUES (0, 0, 0)
-        ON CONFLICT (id) DO NOTHING
-        WHERE NOT EXISTS (SELECT 1 FROM ${statsTable})
+      // Check if any rows exist in the stats table
+      const existingStatsResult = await client.query(`
+        SELECT COUNT(*) FROM ${statsTable}
       `);
       
+      // If no rows exist, insert the initial row
+      if (parseInt(existingStatsResult.rows[0].count) === 0) {
+        await client.query(`
+          INSERT INTO ${statsTable} (white, red, green)
+          VALUES (0, 0, 0)
+        `);
+      }
+      
+      // Update the stats
       await client.query(`
         UPDATE ${statsTable}
         SET white = white + 1,
-            updated_at = NOW()
+            last_updated = NOW()
         WHERE id = (SELECT MIN(id) FROM ${statsTable})
       `);
     });
