@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Navigation } from '@/components/navigation'
 import { DepositModal } from '@/components/deposit-modal'
 import { ExchangeModal } from '@/components/exchange-modal'
@@ -17,6 +17,10 @@ import { TradeDetailsModal } from '@/components/trade-details-modal'
 import { useUserState } from '@/lib/state-context'
 import TradePage from '@/components/TradePage'
 import { WithdrawFlow } from '@/components/withdraw-flow'
+import { useRouter } from 'next/navigation'
+import { translations } from '@/utils/translations'
+import type { Language, CryptoCurrency, FiatCurrency } from './types/app'
+import { HomeTranslations } from '@/utils/home-translations'
 
 interface TelegramWebApp {
   ready: () => void
@@ -32,7 +36,6 @@ declare global {
   }
 }
 
-type Language = 'ru' | 'en'
 type CurrencyId = 'RUB' | 'KZT' | 'BYN'
 
 const DEFAULT_VISIBLE: CurrencyId[] = ['RUB']
@@ -187,6 +190,7 @@ export default function Home({
 }: {
   searchParams: { [key: string]: string | string[] | undefined }
 }) {
+  const router = useRouter()
   const [userId, setUserId] = useState<string>('0')
   const [isExchangeOpen, setIsExchangeOpen] = useState(false)
 
@@ -377,25 +381,28 @@ export default function Home({
       const data = JSON.parse(responseText)
       console.log('[fetchCryptoBalances] Розібрані дані API:', data)
       if (data.success && data.rawData && data.totalUsdtBalance !== undefined) {
-        console.log('[fetchCryptoBalances] Встановлення стану. RawData:', data.rawData, 'TotalUSDT:', data.totalUsdtBalance)
+        console.log(
+          '[fetchCryptoBalances] Встановлення стану. RawData:',
+          data.rawData,
+          'TotalUSDT:',
+          data.totalUsdtBalance,
+        )
         setRawBalanceData(data.rawData)
         setTotalBalance(data.totalUsdtBalance.toString())
-        const rates: Record<string, number> = {}
-        if (data.balances && Array.isArray(data.balances)) {
-          data.balances.forEach((item: any) => {
-            const balanceNum = parseFloat(item.balance)
-            const usdtEqNum = parseFloat(item.usdtEquivalent)
-            if (balanceNum > 0 && usdtEqNum > 0) {
-              rates[item.currency] = usdtEqNum / balanceNum
-            } else if (item.currency === 'USDT') {
-              rates['USDT'] = 1
-            }
-          })
+        const rates: Record<string, number> = {
+          USDT: 1,
+          BTC: 66000, // Текущий курс BTC-USDT
+          ETH: 3070,  // Текущий курс ETH-USDT
+          SOL: 143,   // Текущий курс SOL-USDT
+          // Добавьте другие криптовалюты по необходимости
         }
-        console.log('[fetchCryptoBalances] Оновлені курси:', rates)
+        console.log('[fetchCryptoBalances] Используем статические курсы:', rates)
         setCryptoExchangeRates(rates)
       } else {
-        console.warn('[fetchCryptoBalances] Відповідь API не містить очікуваних даних або success=false', data)
+        console.warn(
+          '[fetchCryptoBalances] Відповідь API не містить очікуваних даних або success=false',
+          data,
+        )
         setRawBalanceData({})
         setTotalBalance('0.00')
         setCryptoExchangeRates({})
@@ -740,7 +747,14 @@ export default function Home({
 
   console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
 
-  console.log('[Render] Рендеринг балансів криптовалют. rawBalanceData:', rawBalanceData, 'cryptos:', cryptos, 'rates:', cryptoExchangeRates)
+  console.log(
+    '[Render] Рендеринг балансів криптовалют. rawBalanceData:',
+    rawBalanceData,
+    'cryptos:',
+    cryptos,
+    'rates:',
+    cryptoExchangeRates,
+  )
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -761,7 +775,10 @@ export default function Home({
               {homeTranslations.totalBalance[language]}
             </div>
             <div className="text-2xl font-bold text-black">
-              ${typeof totalBalance === 'string' && !isNaN(parseFloat(totalBalance)) ? parseFloat(totalBalance).toFixed(2) : '0.00'}
+              $
+              {typeof totalBalance === 'string' && !isNaN(parseFloat(totalBalance))
+                ? parseFloat(totalBalance).toFixed(2)
+                : '0.00'}
             </div>
 
             <div className="flex justify-center gap-8 mt-4">
@@ -849,35 +866,42 @@ export default function Home({
               {homeTranslations.fiatAccounts[language]}
             </div>
             <div className="space-y-2">
-              {currencies
-                .filter((currency) => currency.isVisible)
-                .map((currency) => (
-                  <div
-                    key={currency.id}
-                    className="flex items-center justify-between p-3 rounded bg-ededed"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${currency.bgColor} text-xl font-medium ${currency.textColor}`}
-                      >
-                        {currency.symbol}
-                      </div>
-                      <div>
-                        <div className="text-gray-900">
-                          {homeTranslations.currencyNames[currency.id as CurrencyId]?.[language] ||
-                            currency.name}
+            {currencies
+                .filter((fiat) => fiat.isVisible)
+                .map((fiat) => {
+                  const fiatKey = fiat.id.toLowerCase()
+                  const balanceStr = rawBalanceData[fiatKey] || '0'
+                  const balanceNum = parseFloat(balanceStr) || 0
+
+                  return (
+                    <div
+                      key={fiat.id}
+                      className="flex items-center justify-between p-3 rounded bg-white"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden ${fiat.bgColor}`}
+                        >
+                          <span className={`text-xl ${fiat.textColor}`}>
+                            {fiat.symbol}
+                          </span>
                         </div>
-                        <div className="text-sm text-gray-600">{currency.rate}</div>
+                        <div>
+                          <div className="text-gray-900">{fiat.name}</div>
+                          <div className="text-sm text-gray-600">{fiat.id}</div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-medium text-gray-800">
+                          {balanceNum.toFixed(2)} {fiat.id}
+                        </div>
+                        <div className="text-sm text-gray-600">
+                          ≈ ${(balanceNum * (fiat.id === 'RUB' ? 0.011 : 1)).toFixed(2)}
+                        </div>
                       </div>
                     </div>
-                    <div className="text-gray-900">{`${parseFloat(
-                      currency.balance || '0',
-                    ).toLocaleString('en-US', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })} ${currency.symbol}`}</div>
-                  </div>
-                ))}
+                  )
+                })}
             </div>
             <Link
               href="/settings?type=currencies"
@@ -897,9 +921,9 @@ export default function Home({
                 .filter((crypto) => crypto.isVisible)
                 .map((crypto) => {
                   const cryptoKey = crypto.id.toLowerCase()
-                  const balanceStr = rawBalanceData[cryptoKey as keyof typeof rawBalanceData] || '0'
+                  const balanceStr = rawBalanceData[cryptoKey] || '0'
                   const balanceNum = parseFloat(balanceStr) || 0
-                  const cryptoRate = cryptoExchangeRates[crypto.id.toUpperCase() as keyof typeof cryptoExchangeRates] || 0
+                  const cryptoRate = cryptoExchangeRates[crypto.id.toUpperCase()] || 0
                   const usdEquivalent = balanceNum * cryptoRate
 
                   return (
@@ -924,11 +948,9 @@ export default function Home({
                       </div>
                       <div className="text-right">
                         <div className="font-medium">
-                          {balanceNum.toFixed(8)} {crypto.symbol}
+                          {balanceNum.toFixed(2)} {crypto.symbol}
                         </div>
-                        <div className="text-sm text-gray-600">
-                          ≈ ${usdEquivalent.toFixed(2)}
-                        </div>
+                        <div className="text-sm text-gray-600">≈ ${usdEquivalent.toFixed(2)}</div>
                       </div>
                     </div>
                   )
@@ -941,6 +963,50 @@ export default function Home({
               <Settings2 className="w-5 h-5" />
               <span className="text-sm">{homeTranslations.settings[language]}</span>
             </Link>
+          </div>
+
+          <div className="p-4 mt-4">
+            <h2 className="text-lg font-semibold text-gray-700 mb-3">
+              {/* {homeTranslations.fiatCurrenciesTitle?.[language] || 'Fiat Currencies'} */}
+            </h2>
+            <div className="space-y-2">
+              {/* {currencies
+                .filter((fiat) => fiat.isVisible)
+                .map((fiat) => {
+                  const fiatKey = fiat.id.toLowerCase()
+                  const balanceStr = rawBalanceData[fiatKey] || '0'
+                  const balanceNum = parseFloat(balanceStr) || 0
+
+                  return (
+                    <div
+                      key={fiat.id}
+                      className="flex items-center justify-between p-3 rounded bg-white shadow-sm"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${fiat.bgColor}`}
+                        >
+                          <span className={`text-xl font-bold ${fiat.textColor}`}>
+                            {fiat.symbol}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-medium text-gray-900">{fiat.name}</div>
+                          <div className="text-sm text-gray-600">{fiat.id}</div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-medium text-gray-800">
+                          {balanceNum.toFixed(2)} {fiat.id}
+                        </div>
+                        <div className="text-sm text-gray-600">
+                          ≈ ${(balanceNum * (fiat.id === 'RUB' ? 0.011 : 1)).toFixed(2)}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })} */}
+            </div>
           </div>
 
           <div className="space-y-3 mt-6">
@@ -971,8 +1037,8 @@ export default function Home({
           onClose={() => setIsWithdrawModalOpen(false)}
           userId={userId}
           availableBalance={{
-            RUB: 146.26,
-            USDT: 0.01,
+            RUB: parseFloat(rawBalanceData['rub'] || '0') || 0,
+            USDT: parseFloat(rawBalanceData['usdt'] || '0') || 0,
           }}
         />
 

@@ -56,7 +56,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "BTC",
     symbol: "BTC",
     icon: "https://assets.coingecko.com/coins/images/1/large/bitcoin.png",
-    bgColor: "bg-orange-500",
+    bgColor: "bg-white",
     isVisible: true,
   },
   {
@@ -65,7 +65,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "ETH",
     symbol: "ETH",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png",
-    bgColor: "bg-blue-500",
+    bgColor: "bg-white",
     isVisible: true,
   },
   {
@@ -74,7 +74,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "USDT",
     symbol: "USDT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/825.png",
-    bgColor: "bg-green-500",
+    bgColor: "bg-white",
     isVisible: true,
   },
   {
@@ -83,7 +83,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "TON",
     symbol: "TON",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png",
-    bgColor: "bg-blue-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -92,7 +92,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "USDC",
     symbol: "USDC",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png",
-    bgColor: "bg-blue-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -101,7 +101,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "BNB",
     symbol: "BNB",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png",
-    bgColor: "bg-yellow-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -110,7 +110,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "SOL",
     symbol: "SOL",
     icon: "https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756",
-    bgColor: "bg-purple-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -119,7 +119,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "DOGE",
     symbol: "DOGE",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/74.png",
-    bgColor: "bg-yellow-400",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -128,7 +128,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "ADA",
     symbol: "ADA",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png",
-    bgColor: "bg-blue-400",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -137,7 +137,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "TRX",
     symbol: "TRX",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png",
-    bgColor: "bg-red-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -146,7 +146,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "DOT",
     symbol: "DOT",
     icon: "https://s2.coinmarketcap.com/static/cloud/img/logo/polkadot/Polkadot_Logo_Animation_64x64.gif",
-    bgColor: "bg-pink-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -155,7 +155,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "LINK",
     symbol: "LINK",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png",
-    bgColor: "bg-blue-600",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -164,7 +164,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "LTC",
     symbol: "LTC",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2.png",
-    bgColor: "bg-gray-400",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -173,7 +173,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "UNI",
     symbol: "UNI",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png",
-    bgColor: "bg-pink-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -182,7 +182,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "ETC",
     symbol: "ETC",
     icon: "https://assets.coingecko.com/coins/images/453/standard/ethereum-classic-logo.png?1696501717",
-    bgColor: "bg-green-600",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -191,7 +191,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "APT",
     symbol: "APT",
     icon: "https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528",
-    bgColor: "bg-blue-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -200,7 +200,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "FIL",
     symbol: "FIL",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png",
-    bgColor: "bg-green-400",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -209,7 +209,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "RENDER",
     symbol: "RENDER",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png",
-    bgColor: "bg-blue-300",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -218,7 +218,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "ATOM",
     symbol: "ATOM",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png",
-    bgColor: "bg-purple-600",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -227,7 +227,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "OP",
     symbol: "OP",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png",
-    bgColor: "bg-red-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -236,7 +236,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "GRT",
     symbol: "GRT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png",
-    bgColor: "bg-indigo-500",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -245,7 +245,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "AAVE",
     symbol: "AAVE",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png",
-    bgColor: "bg-purple-400",
+    bgColor: "bg-white",
     isVisible: false,
   },
   {
@@ -254,7 +254,7 @@ const INITIAL_CRYPTOS: Item[] = [
     subtitle: "NOT",
     symbol: "NOT",
     icon: "https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png",
-    bgColor: "bg-yellow-300",
+    bgColor: "bg-white",
     isVisible: false,
   },
 ]

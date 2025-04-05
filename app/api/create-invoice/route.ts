@@ -379,9 +379,9 @@ export async function POST(req: Request) {
         // Формуємо повідомлення
         let userMessage;
         if (Math.abs(numericAmount - actualAmount) >= 1) {
-          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы пополняете <code>${formattedActual} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         } else {
-          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+          userMessage = `Вы пополняете <code>${formattedActual} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
         
         // Відправка повідомлення
