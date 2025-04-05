@@ -303,9 +303,10 @@ export async function GET(request: Request) {
 
 
     return NextResponse.json({
+      success: true,
+      rawData: rawDataFromDb,
       totalUsdtBalance: totalUsdtBalance.toFixed(2),
       balances: processedBalances,
-      rawData: rawDataFromDb,
     });
 
   } catch (error: any) {

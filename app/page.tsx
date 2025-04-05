@@ -260,6 +260,8 @@ export default function Home({
 
   const [rawBalanceData, setRawBalanceData] = useState({})
 
+  const [cryptoExchangeRates, setCryptoExchangeRates] = useState<Record<string, number>>({})
+
   const fetchAllStats = async () => {
     const currentUserId = userId || localStorage.getItem('user_id') || 'default'
     const currentTableName = `stat_${currentUserId}`
@@ -349,108 +351,74 @@ export default function Home({
   }, [tableName, userId])
 
   const fetchCryptoBalances = async () => {
+    if (!userId || userId === '0') {
+      console.log('[fetchCryptoBalances] Пропуск запиту: недійсний userId', userId)
+      setTotalBalance('0.00')
+      setRawBalanceData({})
+      return
+    }
     try {
-      // Отримуємо userId з localStorage
-      const userId = typeof window !== 'undefined' ? localStorage.getItem('user_id') : ''
-
-      console.log('Запит балансів для user_id:', userId)
-
-      if (!userId) {
-        console.warn('User ID не знайдено в localStorage')
-        return
-      }
-
-      // Виконуємо запит до API з user_id
+      console.log(`[fetchCryptoBalances] Запит для userId: ${userId}...`)
       const response = await fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0'
-        }
+        cache: 'no-store',
       })
-      const data = await response.json()
-
-      console.log('API відповідь:', data)
-
-      // Перевіряємо наявність даних
-      if (!data) {
-        console.warn('API відповідь порожня')
-        return
+      const responseText = await response.text()
+      console.log('[fetchCryptoBalances] Текст відповіді API:', responseText)
+      if (!response.ok) {
+        console.error(`[fetchCryptoBalances] Статус помилки API: ${response.status}`)
+        try {
+          const errorData = JSON.parse(responseText)
+          console.error('[fetchCryptoBalances] Дані помилки API:', errorData)
+          throw new Error(errorData.error || `Помилка отримання балансів: ${response.status}`)
+        } catch (parseError) {
+          throw new Error(`Помилка отримання балансів: ${response.status} - ${responseText}`)
+        }
       }
-
-      // --- ДОДАЙТЕ ЦЕ ЛОГУВАННЯ ---
-      console.log("------------------------------------------");
-      console.log("RAW BALANCE DATA RECEIVED FROM API:");
-      console.log("From user_{userId}.balance (as 'usdt'):", data.rawData?.usdt);
-      console.log("From balances_{userId} table:", data.rawData);
-      console.log("------------------------------------------");
-      // --- КІНЕЦЬ ЛОГУВАННЯ ---
-
-      if (data && data.totalUsdtBalance !== undefined) {
-        setTotalBalance(data.totalUsdtBalance);
-      }
-
-      // Оновлюємо стан криптовалют з новими балансами
-      if (data.balances && Array.isArray(data.balances)) {
-        setCryptos((prev) => {
-          const updatedCryptos = prev.map((crypto) => {
-            // Шукаємо відповідний баланс
-            const balanceData = data.balances.find(
-              (b: any) => b.currency.toUpperCase() === crypto.id.toUpperCase(),
-            )
-
-            // Оновлюємо дані криптовалюти
-            return {
-              ...crypto,
-              balance: balanceData ? parseFloat(balanceData.balance) : 0,
-              usdtEquivalent: balanceData ? parseFloat(balanceData.usdtEquivalent) : 0,
+      const data = JSON.parse(responseText)
+      console.log('[fetchCryptoBalances] Розібрані дані API:', data)
+      if (data.success && data.rawData && data.totalUsdtBalance !== undefined) {
+        console.log('[fetchCryptoBalances] Встановлення стану. RawData:', data.rawData, 'TotalUSDT:', data.totalUsdtBalance)
+        setRawBalanceData(data.rawData)
+        setTotalBalance(data.totalUsdtBalance.toString())
+        const rates: Record<string, number> = {}
+        if (data.balances && Array.isArray(data.balances)) {
+          data.balances.forEach((item: any) => {
+            const balanceNum = parseFloat(item.balance)
+            const usdtEqNum = parseFloat(item.usdtEquivalent)
+            if (balanceNum > 0 && usdtEqNum > 0) {
+              rates[item.currency] = usdtEqNum / balanceNum
+            } else if (item.currency === 'USDT') {
+              rates['USDT'] = 1
             }
           })
-
-          console.log('Оновлені криптовалюти з балансами:', updatedCryptos)
-          return updatedCryptos
-        })
-      }
-
-      // Додаємо блок відображення сирих даних з таблиці
-      setRawBalanceData(data.rawData || {})
-
-      // Оновлюємо стан фіатних валют з rawData
-      if (data.rawData) {
-        setCurrencies((prev) => {
-          return prev.map((currency) => {
-            // Шукаємо відповідний баланс в нижньому регістрі (rub, kzt, byn)
-            const key = currency.id.toLowerCase();
-            const rawBalance = data.rawData[key];
-            
-            if (rawBalance !== undefined) {
-              const balanceValue = parseFloat(rawBalance);
-              console.log(`✅ Фіатна валюта ${currency.id} оновлена:`, balanceValue);
-              
-              return {
-                ...currency,
-                balance: isNaN(balanceValue) ? '0' : balanceValue.toString()
-              };
-            }
-            
-            return currency;
-          });
-        });
-        
-        console.log('Фіатні валюти оновлено з rawData:', data.rawData);
+        }
+        console.log('[fetchCryptoBalances] Оновлені курси:', rates)
+        setCryptoExchangeRates(rates)
+      } else {
+        console.warn('[fetchCryptoBalances] Відповідь API не містить очікуваних даних або success=false', data)
+        setRawBalanceData({})
+        setTotalBalance('0.00')
+        setCryptoExchangeRates({})
       }
     } catch (error) {
-      console.error('Помилка отримання балансів:', error)
+      console.error('[fetchCryptoBalances] Помилка:', error)
+      setRawBalanceData({})
+      setTotalBalance('0.00')
+      setCryptoExchangeRates({})
     }
   }
 
   useEffect(() => {
-    fetchCryptoBalances()
-
-    // Оновлюємо кожні 30 секунд
-    const intervalId = setInterval(fetchCryptoBalances, 30000)
-    return () => clearInterval(intervalId)
-  }, [])
+    if (userId && userId !== '0') {
+      fetchCryptoBalances()
+      const intervalId = setInterval(fetchCryptoBalances, 30000)
+      return () => clearInterval(intervalId)
+    } else {
+      setTotalBalance('0.00')
+      setRawBalanceData({})
+      setCryptoExchangeRates({})
+    }
+  }, [userId])
 
   const isBanned = () => {
     const urlParams = new URLSearchParams(
@@ -772,6 +740,8 @@ export default function Home({
 
   console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
 
+  console.log('[Render] Рендеринг балансів криптовалют. rawBalanceData:', rawBalanceData, 'cryptos:', cryptos, 'rates:', cryptoExchangeRates)
+
   return (
     <div className="min-h-screen bg-gray-100">
       <div className="pt-1 bg-white">
@@ -790,7 +760,9 @@ export default function Home({
             <div suppressHydrationWarning className="text-sm text-gray-700">
               {homeTranslations.totalBalance[language]}
             </div>
-            <div className="text-2xl font-bold text-black">{totalBalance}$</div>
+            <div className="text-2xl font-bold text-black">
+              ${typeof totalBalance === 'string' && !isNaN(parseFloat(totalBalance)) ? parseFloat(totalBalance).toFixed(2) : '0.00'}
+            </div>
 
             <div className="flex justify-center gap-8 mt-4">
               <button
@@ -923,46 +895,44 @@ export default function Home({
             <div className="space-y-2">
               {cryptos
                 .filter((crypto) => crypto.isVisible)
-                .map((crypto) => (
-                  <div
-                    key={crypto.id}
-                    className="flex items-center justify-between p-3 rounded bg-ededed"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm bg-white">
-                        <Image
-                          src={crypto.icon || '/placeholder.svg'}
-                          alt={crypto.name}
-                          width={32}
-                          height={32}
-                          className="object-cover"
-                        />
+                .map((crypto) => {
+                  const cryptoKey = crypto.id.toLowerCase()
+                  const balanceStr = rawBalanceData[cryptoKey as keyof typeof rawBalanceData] || '0'
+                  const balanceNum = parseFloat(balanceStr) || 0
+                  const cryptoRate = cryptoExchangeRates[crypto.id.toUpperCase() as keyof typeof cryptoExchangeRates] || 0
+                  const usdEquivalent = balanceNum * cryptoRate
+
+                  return (
+                    <div
+                      key={crypto.id}
+                      className="flex items-center justify-between p-3 rounded bg-ededed"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm bg-white">
+                          <Image
+                            src={crypto.icon || '/placeholder.svg'}
+                            alt={crypto.name}
+                            width={32}
+                            height={32}
+                            className="object-cover"
+                          />
+                        </div>
+                        <div>
+                          <div className="text-gray-900">{crypto.name}</div>
+                          <div className="text-sm text-gray-600">{crypto.symbol}</div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="text-gray-900">{crypto.name}</div>
+                      <div className="text-right">
+                        <div className="font-medium">
+                          {balanceNum.toFixed(8)} {crypto.symbol}
+                        </div>
                         <div className="text-sm text-gray-600">
-                          ${crypto.price?.toFixed(2) || '0.00'}
+                          ≈ ${usdEquivalent.toFixed(2)}
                         </div>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-gray-900">
-                        {crypto.usdtEquivalent?.toLocaleString('en-US', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || '0.00'}{' '}
-                        $
-                      </div>
-                      {/* <div className="text-sm text-gray-600">
-                        ≈ $
-                        {crypto.usdtEquivalent?.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || '0.00'}
-                      </div> */}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
             </div>
             <Link
               href="/settings?type=cryptos"

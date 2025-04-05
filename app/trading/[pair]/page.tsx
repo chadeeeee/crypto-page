@@ -35,6 +35,7 @@ interface Transaction {
   balanceAfter?: number
   timeToClose?: number // in seconds
   profitLoss?: number
+  duration?: string
 }
 
 const DURATION_MAP = {
@@ -99,7 +100,6 @@ export default function TradingPairPage() {
     if (effectiveUserId) {
       setUserId(effectiveUserId)
       localStorage.setItem('user_id', effectiveUserId)
-      console.log('Using user_id:', effectiveUserId)
     } else {
       console.warn('No user_id found in any source')
     }
@@ -127,13 +127,14 @@ export default function TradingPairPage() {
   const [statistics, setStatistics] = useState<any>(null)
   const [sdelkaMode, setSdelkaMode] = useState<string>('off')
   const [rubBalance, setRubBalance] = useState(0)
+  const [remainingTimes, setRemainingTimes] = useState<Record<string, number>>({})
+  const timerIntervalRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     const storedParams = localStorage.getItem('appParams')
     if (storedParams) {
       const parsedParams = JSON.parse(storedParams)
       setIsTradingEnabled(parsedParams.trading_enabled ?? true)
-      console.log('Trading enabled from localStorage:', parsedParams.trading_enabled)
     }
   }, [])
 
@@ -350,20 +351,106 @@ export default function TradingPairPage() {
     }
   };
 
+  // --- useEffect для таймера зворотного відліку ---
   useEffect(() => {
-    let intervalId: NodeJS.Timeout
-    let isFirstLoad = true // Додаємо флаг першого завантаження
+    const updateRemainingTimes = () => {
+      setRemainingTimes(prevTimes => {
+        const newTimes: Record<string, number> = {};
+        let hasActiveTrades = false;
+
+        transactions.forEach(trade => {
+          if (trade.status === 'active' && trade.expiryTime) {
+            const remaining = Math.max(0, Math.ceil((trade.expiryTime - Date.now()) / 1000));
+            newTimes[trade.id] = remaining;
+            if (remaining > 0) {
+              hasActiveTrades = true;
+              // !!! ДОДАНО ЛОГ КАПСОМ !!!
+              console.log(`%%% TRADE ${trade.id}: ${remaining}s REMAINING %%%`);
+            }
+          }
+        });
+
+        if (!hasActiveTrades && timerIntervalRef.current) {
+          console.log('[Countdown Timer] No active trades left. Clearing interval.');
+          clearInterval(timerIntervalRef.current);
+          timerIntervalRef.current = null;
+        }
+        return newTimes;
+      });
+    };
+
+    const activeTradesExist = transactions.some(trade => trade.status === 'active' && trade.expiryTime);
+
+    if (activeTradesExist && !timerIntervalRef.current) {
+      console.log('[Countdown Timer] Active trades found. Starting interval.');
+      updateRemainingTimes();
+      timerIntervalRef.current = setInterval(updateRemainingTimes, 1000);
+    } else if (!activeTradesExist && timerIntervalRef.current) {
+      console.log('[Countdown Timer] No active trades found, but interval exists. Clearing interval.');
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+      setRemainingTimes({});
+    }
+
+    return () => {
+      if (timerIntervalRef.current) {
+        console.log('[Countdown Timer] Component unmounting. Clearing interval.');
+        clearInterval(timerIntervalRef.current);
+        timerIntervalRef.current = null;
+      }
+    };
+  }, [transactions]);
+
+  // --- useEffect for Updating Expired Trades ---
+  useEffect(() => {
+    let intervalId: NodeJS.Timeout | undefined;
 
     const updateExpiredTrades = async () => {
-      if (!userId) return;
+      // ЛОГ 1: Перевіряємо, чи функція взагалі викликається інтервалом
+      console.log(`[updateExpiredTrades] Running check cycle at ${new Date().toISOString()}`);
+
+      // Отримуємо актуальний стан транзакцій всередині функції
+      const currentTransactions = transactions;
+
+      if (!userId) {
+        console.log('[updateExpiredTrades] Exiting: userId is not available.');
+        return;
+      }
+      if (!currentTransactions || currentTransactions.length === 0) {
+         console.log('[updateExpiredTrades] Exiting: No transactions in current state.');
+         return;
+      }
 
       const now = Date.now();
-      const expiredTrades = transactions.filter(
-        (trade) => trade.status === 'active' && now >= trade.expiryTime,
+      // ЛОГ 2: Показуємо поточний стан транзакцій ПЕРЕД фільтрацією
+      console.log(`[updateExpiredTrades] Current Time (ms): ${now}`);
+      console.log(`[updateExpiredTrades] Checking ${currentTransactions.length} transactions:`,
+         JSON.stringify(currentTransactions.map(t => ({ id: t.id, status: t.status, expiry: t.expiryTime, diff: t.expiryTime ? t.expiryTime - now : 'N/A' })), null, 2)
       );
 
-      if (expiredTrades.length === 0) return;
+      const expiredTrades = currentTransactions.filter((trade) => {
+          const isActive = trade.status === 'active';
+          // Додаємо перевірку, що expiryTime - це число і не NaN
+          const hasValidExpiry = trade.expiryTime && typeof trade.expiryTime === 'number' && !isNaN(trade.expiryTime);
+          const isExpired = hasValidExpiry && now >= trade.expiryTime;
 
+          // Розкоментуйте для дуже детального логування фільтрації
+          // console.log(`  - Filtering Trade ID: ${trade.id}, Status: ${trade.status}, Active? ${isActive}, Expiry: ${trade.expiryTime}, ValidExpiry? ${hasValidExpiry}, Now>=Expiry? ${isExpired}`);
+
+          if (isActive && !hasValidExpiry) {
+             console.warn(`[updateExpiredTrades] Trade ID ${trade.id} is active but has invalid expiryTime: ${trade.expiryTime}`);
+          }
+          return isActive && isExpired;
+      });
+
+      // ЛОГ 3: Показуємо, скільки угод знайдено для закриття
+      console.log(`[updateExpiredTrades] Found ${expiredTrades.length} active trades ready for closing.`);
+
+      if (expiredTrades.length === 0) {
+        return; // Виходимо, якщо немає чого закривати
+      }
+
+      // Отримуємо режим угоди ОДИН раз перед циклом
       let currentSdelkaMode = 'win'; // Default
       try {
         const userRes = await fetch(`/api/user/${userId}?t=${Date.now()}`);
@@ -371,108 +458,135 @@ export default function TradingPairPage() {
           const userData = await userRes.json();
           currentSdelkaMode = userData.sdelka_mode || 'win';
           console.log(`[updateExpiredTrades] Fetched sdelka_mode for ${userId}: ${currentSdelkaMode}`);
+        } else {
+           console.warn(`[updateExpiredTrades] Failed to fetch sdelka_mode for ${userId}. Using default: ${currentSdelkaMode}`);
         }
       } catch (err) {
         console.error(`[updateExpiredTrades] Error fetching sdelka_mode for ${userId}:`, err);
       }
 
-      console.log(`[Trade Closing] Checking ${expiredTrades.length} expired trades at ${new Date().toISOString()}`);
+      console.log(`[Trade Closing Process] Starting loop for ${expiredTrades.length} trades...`);
+      let balanceChanged = false; // Прапорець, чи викликався API балансу
 
+      // Обробляємо кожну прострочену угоду
+      // Використання Promise.all тут може бути складним через послідовність оновлення стану
+      // Давайте обробимо послідовно для більшої ясності
       for (const trade of expiredTrades) {
-        const amount = parseFloat(trade.amount);
-        const isWin = currentSdelkaMode === 'win';
-        const profitPercent = 0.8;
+          const currentBalanceBeforeClose = userBalance; // Баланс перед обробкою *цієї* угоди
+          const amount = parseFloat(trade.amount);
+          const isWin = currentSdelkaMode === 'win';
+          const profitPercent = 0.8;
+          const profit = isWin ? amount * profitPercent : -amount;
+          const amountToAddOnWin = isWin ? amount + profit : 0;
 
-        // Розраховуємо прибуток
-        const profit = isWin ? amount * profitPercent : -amount;
-        
-        // При виграші додаємо початкову ставку + прибуток
-        // При програші нічого не додаємо, тому що ставка вже була списана
-        const amountToAdd = isWin ? (amount + profit) : 0;
-        
-        console.log(`
-========= TRADE CLOSING CHECK =========
-Trade ID: ${trade.id}
-User ID: ${userId}
-Timestamp: ${new Date().toISOString()}
-Current Sdelka Mode: ${currentSdelkaMode}
-Is Win? ${isWin}
-Initial Amount: ${amount}
-Profit Percent: ${profitPercent}
-Calculated Profit/Loss: ${profit}
-Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
-=====================================
-        `);
+          // !!! ЛОГ ПЕРЕД ОБРОБКОЮ КАПСОМ !!!
+          console.log(`>>> PROCESSING CLOSURE FOR TRADE ID: ${trade.id} <<<`);
 
-        // Перевірка перед викликом API балансу
-        if (amountToAdd > 0) {
-          console.log(`[Trade Closing] Trade ${trade.id} is a WIN. Attempting to add ${amountToAdd} to balance...`);
-          // ... існуючий код fetch('/api/user-balance', ...) ...
-        } else {
-          console.log(`[Trade Closing] Trade ${trade.id} is a LOSS. No balance update needed (amountToAdd is 0).`);
-          // Переконуємось, що оновлення статусу угоди відбувається навіть при програші
           try {
-             const patchResponse = await fetch('/api/transactions', {
-               method: 'PATCH',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({
-                 userId,
-                 transactionId: trade.id,
-                 updates: {
-                   status: 'completed',
-                   preliminaryResult: 'loss', // Встановлюємо loss напряму
-                   profitLoss: profit, // Записуємо від'ємний profit
-                   balanceUpdated: false // Встановлюємо false, бо API балансу не викликалось
-                 }
-               })
-             });
-             if (!patchResponse.ok) {
-                console.error(`[Trade Closing] Failed to update LOSS trade ${trade.id} status: ${await patchResponse.text()}`);
-             } else {
-                console.log(`[Trade Closing] Successfully updated LOSS trade ${trade.id} status.`);
-             }
-             // Оновлюємо локальний стан для програшної угоди
-              setTransactions(prev => prev.map(t =>
-                t.id === trade.id
-                  ? {
+              // 1. Оновлюємо статус транзакції в БД
+              console.log(`[Trade Closing] Updating transaction ${trade.id} status API...`);
+              const patchResponse = await fetch('/api/transactions', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                      userId,
+                      transactionId: trade.id,
+                      updates: {
+                          status: 'completed',
+                          preliminaryResult: isWin ? 'win' : 'loss',
+                          profitLoss: profit,
+                          balanceUpdated: isWin // true тільки якщо виграш
+                      }
+                  })
+              });
+              if (!patchResponse.ok) {
+                  console.error(`[Trade Closing] Failed to update trade ${trade.id} status API: ${await patchResponse.text()}`);
+                  // Можна продовжити, щоб хоча б оновити локальний стан, або return;
+              } else {
+                  console.log(`[Trade Closing] Successfully updated trade ${trade.id} status via API.`);
+              }
+
+              // 2. Оновлюємо баланс в БД (тільки якщо виграш)
+              if (isWin) {
+                  balanceChanged = true; // Позначаємо, що баланс потенційно змінився
+                  console.log(`[Trade Closing] WIN: Attempting to add ${amountToAddOnWin} to balance API for trade ${trade.id}...`);
+                  try {
+                      const balanceWinResponse = await fetch('/api/user-balance', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                              userId,
+                              amount: amountToAddOnWin, // Додаємо ставку + прибуток
+                              operation: 'trade_close_win',
+                              trade_details: { type: trade.type, initial_amount: amount, is_win: true, profit: profit }
+                          })
+                      });
+                      if (!balanceWinResponse.ok) {
+                          console.error(`[Trade Closing] WIN: Failed to update balance API for trade ${trade.id}: ${await balanceWinResponse.text()}`);
+                      } else {
+                          const balanceWinData = await balanceWinResponse.json();
+                          console.log(`[Trade Closing] WIN: Balance update API call successful for trade ${trade.id}. API Response New Balance: ${balanceWinData.newBalance}`);
+                          // НЕ оновлюємо setUserBalance тут, чекаємо фінального refreshBalance
+                      }
+                  } catch (balanceError) {
+                      console.error(`[Trade Closing] WIN: Error calling balance API for trade ${trade.id}:`, balanceError);
+                  }
+              } else {
+                  console.log(`[Trade Closing] LOSS: No balance API call needed for trade ${trade.id}.`);
+              }
+
+              // 3. Оновлюємо ЛОКАЛЬНИЙ стан транзакції + ЛОГ КАПСОМ ПІСЛЯ ОБРОБКИ
+              setTransactions(prevTransactions => prevTransactions.map(t =>
+                  t.id === trade.id ? {
                       ...t,
                       status: 'completed',
-                      preliminaryResult: 'loss',
+                      preliminaryResult: isWin ? 'win' : 'loss',
                       profitLoss: profit,
-                      balanceUpdated: false // Оновлюємо і тут
-                    }
-                  : t
+                      balanceUpdated: isWin
+                  } : t
               ));
+              // !!! ОСЬ ЦЕЙ ЛОГ ВІДПОВІДАЄ ЗА ПОВІДОМЛЕННЯ ПРО ЗАКРИТТЯ !!!
+              console.log(`*** TRADE ${trade.id} CLOSED! RESULT: ${isWin ? 'WIN' : 'LOSS'} (${profit.toFixed(2)} USDT) ***`);
 
-              // Можливо, варто викликати refreshBalance навіть при програші,
-              // щоб UI точно відповідав стану БД, хоча сам баланс не мав змінитися
-              await refreshBalance();
-
-
-          } catch (error) {
-             console.error(`[Trade Closing] Error updating LOSS trade ${trade.id} status:`, error);
+          } catch (updateError) {
+              console.error(`[Trade Closing] Error during update process for trade ${trade.id}:`, updateError);
+              // !!! ДОДАНО ЛОГ ПРО ПОМИЛКУ ЗАКРИТТЯ !!!
+              console.error(`!!! FAILED TO FULLY PROCESS CLOSURE FOR TRADE ID: ${trade.id} !!!`);
           }
-        } // Кінець блоку else (для програшної угоди)
-      }
-    };
+      } // Кінець циклу for
 
-    // Встановлюємо інтервал з невеликою затримкою
+      // Оновлюємо баланс ОДИН раз після обробки ВСІХ угод, ЯКЩО були угоди для обробки
+      if (balanceChanged) {
+          const balanceBeforeRefresh = userBalance; // Баланс ПІСЛЯ циклу, АЛЕ ДО фінального оновлення
+          console.log(`[Trade Closing] Finished processing loop & API calls potentially changed balance. Balance BEFORE final refresh: ${balanceBeforeRefresh} USDT. Refreshing now...`);
+          await refreshBalance(); // Цей виклик оновить UI остаточним балансом з БД
+          console.log(`[Trade Closing] refreshBalance() called after loop. Check internal logs of refreshBalance for the final value.`);
+      } else {
+          console.log("[Trade Closing] Finished processing loop. No balance-changing operations were attempted. Skipping final balance refresh.");
+           // Навіть якщо баланс не змінювався, можливо статус угод змінився, оновимо транзакції
+           console.log("[Trade Closing] Refreshing transactions list after processing losses...");
+           loadTransactions(); // Перезавантажимо список, щоб відобразити 'completed' статус
+      }
+
+    }; // Кінець updateExpiredTrades
+
+    // --- Налаштування та очищення інтервалу ---
     if (userId) {
-      // Додаємо затримку перед встановленням інтервалу
-      const timeoutId = setTimeout(() => {
-        intervalId = setInterval(updateExpiredTrades, 3000) // Збільшуємо інтервал
-      }, 2000)
+      console.log(`[useEffect] Setting up trade closing interval for userId: ${userId}`);
+      // Запускаємо одразу, а потім за інтервалом
+      updateExpiredTrades();
+      intervalId = setInterval(updateExpiredTrades, 3000); // Перевіряємо кожні 3 секунди
 
+      // Функція очищення при розмонтуванні або зміні userId
       return () => {
-        if (intervalId) clearInterval(intervalId)
-        clearTimeout(timeoutId)
-      }
+        console.log(`[useEffect] Clearing trade closing interval for userId: ${userId}`);
+        if (intervalId) clearInterval(intervalId);
+      };
     }
+    // Немає else, бо якщо немає userId, інтервал не створюється
 
-    return () => {
-      if (intervalId) clearInterval(intervalId)
-    }
-  }, [userId]) // ВАЖЛИВО: видаляємо transactions і pair?.name з залежностей
+  // Залежність ТІЛЬКИ від userId. Функція updateExpiredTrades використовує стан transactions всередині себе.
+  }, [userId]);
 
   const tradesToDisplay = showActiveOnly
     ? transactions.filter((trade) => trade.status === 'active')
@@ -485,10 +599,11 @@ Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
         return;
       }
 
-      console.log(`[TradingPage] Fetching comprehensive balance for ${userId} using /api/crypto-balances`);
+      // ЗМІНЕНО ЕНДПОІНТ
+      console.log(`[TradingPage] Fetching primary trading balance for ${userId} using /api/user-trading-balance`);
       try {
-        // Викликаємо /api/crypto-balances замість /api/balance
-        const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+        // ВИКЛИКАЄМО НОВИЙ ЕНДПОІНТ
+        const response = await fetch(`/api/user-trading-balance?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             Pragma: 'no-cache',
@@ -497,77 +612,84 @@ Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
         });
         const data = await response.json();
 
-        if (!response.ok || data.error) {
-          throw new Error(data.error || `Failed to fetch crypto balances: ${response.statusText}`);
+        // ОНОВЛЕНО ЛОГУВАННЯ ВІДПОВІДІ
+        console.log('[TradingPage Fetch Balance] API Response (/api/user-trading-balance):', JSON.stringify(data, null, 2));
+
+        if (!response.ok || data.error || !data.success) {
+          throw new Error(data.error || `Failed to fetch primary trading balance: ${response.statusText}`);
         }
 
-        // Використовуємо totalUsdtBalance з відповіді
-        const totalBalance = data.totalUsdtBalance?.toString() || '0';
-        setUserBalance(totalBalance);
-        console.log('[TradingPage] Total USDT equivalent balance set to:', totalBalance);
+        // ВИКОРИСТОВУЄМО ПОЛЕ 'balance' З ВІДПОВІДІ
+        const tradingBalance = data.balance?.toString() || '0';
+        console.log('[TradingPage Fetch Balance] Extracted primary balance for state:', tradingBalance);
+
+        setUserBalance(tradingBalance);
+        console.log('[TradingPage Fetch Balance] State `userBalance` (for trading) set to:', tradingBalance);
 
       } catch (error) {
-        console.error('[TradingPage] Failed to fetch comprehensive balance:', error);
+        console.error('[TradingPage] Failed to fetch primary trading balance:', error);
         setShowError(true);
-        // Встановлюємо помилку АБО можна встановити баланс 0
-        setBalanceError('Ошибка при получении общего баланса');
-         setUserBalance('0'); // Встановлюємо 0 при помилці
+        setBalanceError('Ошибка при получении торгового баланса');
+         setUserBalance('0');
       }
     };
 
     if (userId) {
       fetchUserBalance();
     }
-  }, [userId]); // Залежність тільки від userId
+  }, [userId]);
 
   const refreshBalance = async (): Promise<number> => {
-    const currentUserId = userId || localStorage.getItem('user_id'); // Додаємо резервне отримання ID
+    const currentUserId = userId || localStorage.getItem('user_id');
 
     if (!currentUserId) {
       console.warn('[TradingPage] No userId available for balance refresh');
       return 0;
     }
 
-    console.log(`[TradingPage] Refreshing comprehensive balance for ${currentUserId} using /api/crypto-balances`);
+    // ЗМІНЕНО ЕНДПОІНТ
+    console.log(`[TradingPage] Refreshing primary trading balance for ${currentUserId} using /api/user-trading-balance`);
     try {
-      // Викликаємо /api/crypto-balances
+      // ВИКЛИКАЄМО НОВИЙ ЕНДПОІНТ
       const response = await fetch(
-        `/api/crypto-balances?user_id=${encodeURIComponent(currentUserId)}&t=${Date.now()}`,
+        `/api/user-trading-balance?user_id=${encodeURIComponent(currentUserId)}&t=${Date.now()}`,
         {
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             Pragma: 'no-cache',
-            Expires: '0', // Додаємо Expires для надійності
+            Expires: '0',
           },
         },
       );
 
       if (!response.ok) {
          const errorText = await response.text();
-         console.error(`[TradingPage] Failed to refresh balance - Status ${response.status}: ${errorText}`);
+         console.error(`[TradingPage] Failed to refresh primary balance - Status ${response.status}: ${errorText}`);
         throw new Error('Failed to refresh balance');
       }
 
       const data = await response.json();
 
-       if (data.error) {
-           console.error('[TradingPage] Failed to refresh balance - API Error:', data.error, data.details);
-           throw new Error(data.error);
+      // ОНОВЛЕНО ЛОГУВАННЯ ВІДПОВІДІ
+      console.log('[TradingPage Refresh Balance] API Response (/api/user-trading-balance):', JSON.stringify(data, null, 2));
+
+
+       if (data.error || !data.success) {
+           console.error('[TradingPage] Failed to refresh primary balance - API Error:', data.error, data.details);
+           throw new Error(data.error || 'API call for primary balance failed');
        }
 
-      // Використовуємо totalUsdtBalance
-      const balance = data.totalUsdtBalance?.toString() || '0';
-      const numericBalance = parseFloat(balance) || 0;
+      // ВИКОРИСТОВУЄМО ПОЛЕ 'balance' З ВІДПОВІДІ
+      const tradingBalance = data.balance?.toString() || '0';
+      const numericBalance = parseFloat(tradingBalance) || 0;
 
-      // Оновлюємо стан
-      setUserBalance(balance);
-      console.log('[TradingPage] Balance refreshed. Total USDT equivalent:', balance);
-      return numericBalance; // Повертаємо числове значення
+      setUserBalance(tradingBalance);
+      console.log('[TradingPage Refresh Balance] Balance refreshed. State `userBalance` (for trading) set to:', tradingBalance);
+      return numericBalance;
 
     } catch (err) {
-      console.error('[TradingPage] Failed to refresh balance:', err);
-      // Можна встановити стан помилки тут або просто повернути 0
-       setUserBalance('0'); // Встановлюємо 0 при помилці
+      console.error('[TradingPage] Failed to refresh primary balance:', err);
+       setUserBalance('0');
       return 0;
     }
   };
@@ -582,11 +704,21 @@ Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
     const tradeAmount = Number(parseFloat(amount));
     const currentBalance = Number(userBalance);
 
+    if (isNaN(tradeAmount) || tradeAmount <= 0) {
+       setShowError(true);
+       setBalanceError('Введите корректную сумму сделки');
+       return;
+    }
+
     if (tradeAmount > currentBalance) {
       setShowError(true);
       setBalanceError(`Недостаточно средств. Доступно: ${currentBalance.toFixed(2)} USDT`);
       return;
     }
+
+    // Очищаємо помилку перед початком
+    setShowError(false);
+    setBalanceError('');
 
     // --- Start of the main try block ---
     try {
@@ -600,33 +732,34 @@ Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
           const userData = await userRes.json();
           currentSdelkaMode = userData.sdelka_mode || 'off';
           console.log(`[handleTrade] Fetched sdelka_mode for ${userId}: ${currentSdelkaMode}`);
+        } else {
+           console.warn(`[handleTrade] Failed to fetch sdelka_mode, using default: ${currentSdelkaMode}`);
         }
       } catch (err) {
         console.error(`[handleTrade] Error fetching sdelka_mode for ${userId}:`, err);
       }
 
-      // ... (localStorage logging and user ID verification logic remains the same) ...
-       let storedUserId = localStorage.getItem('utm_user');
-       if (!storedUserId) storedUserId = localStorage.getItem('user_id');
-       // ... (rest of the user ID finding logic) ...
-       if (!storedUserId) {
-           console.error('❌ No user ID found in any localStorage key!');
-           toast.error('Помилка: ID користувача не знайдено. Спробуйте перезавантажити сторінку або перезайти.');
+      // Get user ID for statistics table name
+      let storedUserId = localStorage.getItem('utm_user') || localStorage.getItem('user_id') || userId;
+      if (!storedUserId) {
+           console.error('❌ No user ID found in any source!');
+           toast.error('ID користувача не знайдено.');
            return;
        }
+       // Ensure utm_user is set in localStorage if found elsewhere
        localStorage.setItem('utm_user', storedUserId);
        const correctTableName = `stat_${storedUserId}`;
-       console.log(`📊 Using table name: ${correctTableName}`);
+       console.log(`📊 Using table name for statistics: ${correctTableName}`);
 
 
-      // Update statistics
+      // === ОНОВЛЕННЯ СТАТИСТИКИ ПЕРЕД СПИСАННЯМ ===
       const requestBody = {
         tableName: correctTableName,
         action: 'trade_open',
         sdelka_mode: currentSdelkaMode === 'win' ? 'win' : 'lose',
         columnToUpdate: currentSdelkaMode === 'win' ? 'green' : 'red'
       };
-      console.log(`📊 Update statistics request payload:`, JSON.stringify(requestBody));
+      console.log(`📊 Updating statistics... Payload:`, JSON.stringify(requestBody));
 
       const statResponse = await fetch('/api/update-statistics', {
         method: 'POST',
@@ -634,204 +767,192 @@ Amount To Add Back: ${amountToAdd}  <<<<<<< CHECK THIS VALUE
         body: JSON.stringify(requestBody)
       });
 
-      if (statResponse.ok) {
-        const statData = await statResponse.json();
-        console.log(`📊 Статистика оновлена: ${JSON.stringify(statData)}`);
-
-        const newStats = statData.stats || statData.data || statData;
-        if (newStats) {
-          console.log('📊 Оновлюємо стан після відкриття угоди:', newStats);
-          setStatistics(newStats);
-          localStorage.setItem('statistics', JSON.stringify(newStats));
-        }
-
-        setTimeout(() => {
-          console.log('📊 Додаткове оновлення статистики після відкриття угоди');
-          fetchStatistics();
-        }, 500);
-
-        // Calculate trade result
-        const tradeResult = await calculateTradeResult(tradeAmount, tradeType, tradeAmount);
-        const { profit = 0, totalAmount = 0, isWin = false } = tradeResult || {};
-        const balanceChange = totalAmount;
-
-        console.warn(`
-========= TRADE OPENING - CLIENT SIDE =========
-User ID: ${userId}
-Trade Amount: ${tradeAmount} USDT
-Trade Type: ${tradeType}
-Is Win: ${isWin}
-Profit: ${profit} USDT
-Total Amount: ${totalAmount} USDT
-Balance Change: ${balanceChange} USDT
-Balance Before: ${oldBalance} USDT
-Expected Balance After: ${oldBalance + balanceChange} USDT
-Timestamp: ${new Date().toISOString()}
-==============================
-        `);
-
-        // Update balance via API
-        const balanceResponse = await fetch('/api/user-balance', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache',
-          },
-          body: JSON.stringify({
-            userId,
-            amount: balanceChange,
-            operation: 'trade_open',
-            trade_details: {
-              type: tradeType,
-              initial_amount: tradeAmount,
-              is_win: isWin,
-              profit: profit
-            }
-          })
-        });
-
-        if (!balanceResponse.ok) {
-          // Throw error *inside* the try block to be caught by the outer catch
-          throw new Error('Failed to update balance');
-        }
-
-        const balanceData = await balanceResponse.json();
-        const newBalance = balanceData.newBalance.toString();
-
-        // Create new transaction details
-        const now = Date.now();
-        const expiryTime = now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
-        const newTransactionId = Math.random().toString(36).substr(2, 9);
-
-        const newTransaction = {
-          id: newTransactionId,
-          type: tradeType,
-          amount: tradeAmount.toString(),
-          timestamp: now,
-          expiryTime: expiryTime,
-          status: 'active',
-          openPrice: tradeAmount,
-          preliminaryResult: isWin ? 'win' : 'loss',
-          profitLoss: profit,
-          balanceUpdated: true
-        };
-
-        console.warn(`
-========= TRADE OPENED WITH IMMEDIATE PROFIT =========
-Trade ID: ${newTransactionId}
-User ID: ${userId}
-Trade Amount: ${tradeAmount} USDT
-Trade Type: ${tradeType}
-Expiry Time: ${new Date(expiryTime).toLocaleString()}
-Duration: ${selectedDuration}
-Total Amount Added: ${totalAmount} USDT
-Balance Before: ${oldBalance} USDT
-Balance After: ${newBalance} USDT
-Is Win: ${isWin}
-==============================
-        `);
-
-        // --- Start of the inner try block for saving transaction ---
-        try {
-          const response = await fetch('/api/transactions', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userId,
-              transaction: { ...newTransaction, pair: pair.name },
-            }),
-          });
-
-          if (!response.ok) {
-            // Throw error inside this inner try to be caught by its catch
-            throw new Error(`Failed to save transaction: ${response.statusText}`);
-          }
-
-          const data = await response.json();
-          console.log('Transaction saved:', data);
-
-          if (data.success && data.transaction) {
-            const uiTransaction: Transaction = {
-              id: data.transaction.id.toString(),
-              type: data.transaction.type as 'buy' | 'sell',
-              amount: data.transaction.amount,
-              timestamp: data.transaction.created_at,
-              expiryTime: data.transaction.expiry_time,
-              openPrice: parseFloat(data.transaction.amount),
-              status: 'active',
-              preliminaryResult: isWin ? 'win' : 'loss',
-              profitLoss: profit,
-              balanceUpdated: true
-            };
-            setTransactions((prev) => [...prev, uiTransaction]);
-          }
-        // --- End of the inner try block ---
-        } catch (error) { // <-- Catch block specifically for transaction saving error
-          console.error('Error saving transaction:', error);
-          // Decide if you want to show a specific error or let the outer catch handle it
-          // For now, just log it. The outer catch will handle generic 'Trade error'.
-        }
-        // --- End of the inner catch block ---
-
-        // Refresh balance display after everything else
-        await refreshBalance();
-
-        // Update trade volume regardless of statistics update
-        try {
-          // Get user ID from localStorage
-          const currentUserId = localStorage.getItem('user_id');
-          if (!currentUserId) {
-            console.warn('No user_id found, cannot update trade volume');
-            return;
-          }
-
-          console.log('🔄 Attempting to update trade volume for userId:', currentUserId, 'amount:', tradeAmount);
-          
-          // Update the user's trade_volume
-          const updateVolumeResponse = await fetch('/api/update-trade-volume', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              userId: currentUserId,
-              amount: tradeAmount // The amount of the current trade
-            }),
-          });
-
-          if (updateVolumeResponse.ok) {
-            const volumeData = await updateVolumeResponse.json();
-            console.log('✅ Trade volume updated successfully:', volumeData);
-            
-            // Don't call fetchTradeVolume since it doesn't exist
-            // Instead, update UI in a different way if needed
-          } else {
-            const errorText = await updateVolumeResponse.text();
-            console.error('❌ Failed to update trade volume:', errorText);
-          }
-        } catch (error) {
-          console.error('❌ Error updating trade volume:', error);
-          // Don't block the trade if volume update fails
-        }
-
-      } else { // else block for if (statResponse.ok)
-          // Handle the case where updating stats failed
+      // Продовжуємо, навіть якщо статистика не оновилася, але логуємо помилку
+      if (!statResponse.ok) {
           const errorText = await statResponse.text();
-          console.error(`Failed to update statistics: ${errorText}`);
-          throw new Error('Failed to update statistics'); // Throw to outer catch
+          console.error(`[handleTrade] Failed to update statistics (continuing trade): ${errorText}`);
+          // Не кидаємо помилку тут, щоб угода могла продовжитися
+      } else {
+          const statData = await statResponse.json();
+          console.log(`📊 Статистика оновлена: ${JSON.stringify(statData)}`);
+          const newStats = statData.stats || statData.data || statData;
+          if (newStats) {
+            setStatistics(newStats);
+            localStorage.setItem('statistics', JSON.stringify(newStats));
+            // Запускаємо додаткове оновлення через деякий час
+             setTimeout(() => {
+               console.log('📊 Додаткове оновлення статистики після відкриття угоди');
+               fetchStatistics();
+             }, 500);
+          }
       }
 
-    // --- End of the main try block ---
-    } catch (error) { // <-- Catch block for the main try (handles fetch errors, balance errors etc.)
-      console.error('Trade error:', error);
-      setShowError(true);
-      setBalanceError('Ошибка при открытии сделки'); // Generic error message
-    }
-    // --- End of the main catch block ---
+      // === СПИСАННЯ БАЛАНСУ ПРИ ВІДКРИТТІ ===
+      console.log(`[handleTrade] Attempting to deduct trade amount: ${tradeAmount} USDT`);
+      const balanceDeductResponse = await fetch('/api/user-balance', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache',
+        },
+        body: JSON.stringify({
+          userId,
+          amount: -tradeAmount, // ВІД'ЄМНЕ значення для списання
+          operation: 'trade_open', // Операція списання
+        })
+      });
 
-  }; // handleTrade function ends
+      if (!balanceDeductResponse.ok) {
+        const errorText = await balanceDeductResponse.text();
+        console.error(`[handleTrade] Failed to deduct balance: ${errorText}`);
+        // Якщо списання не вдалося, не продовжуємо
+        throw new Error('Failed to update balance on trade open');
+      }
+
+      const balanceDeductData = await balanceDeductResponse.json();
+      const balanceAfterDeduct = balanceDeductData.newBalance;
+      console.log(`[handleTrade] Balance deducted successfully. New balance: ${balanceAfterDeduct} USDT`);
+      // Оновлюємо стан балансу в UI ВІДРАЗУ після списання
+      setUserBalance(balanceAfterDeduct.toString());
+
+      // --- ДОДАНО ЛОГУВАННЯ ВІДКРИТТЯ ---
+      const isWinPotentially = currentSdelkaMode === 'win';
+      const potentialProfit = isWinPotentially ? tradeAmount * 0.8 : -tradeAmount;
+      const potentialAmountToAdd = isWinPotentially ? tradeAmount + potentialProfit : 0;
+      console.log(`
+---------------- TRADE OPEN LOG ----------------
+Trade Type: ${tradeType}
+Amount (Stake): ${tradeAmount} USDT
+Current Sdelka Mode: ${currentSdelkaMode}
+Potential Win? ${isWinPotentially}
+Potential Profit/Loss on Close: ${potentialProfit.toFixed(2)} USDT
+Potential Amount Added on Close (if Win): ${potentialAmountToAdd.toFixed(2)} USDT
+Balance After Deduction: ${balanceAfterDeduct.toFixed(2)} USDT
+>>> NOTE: Balance is ONLY updated with profit/stake back at trade expiry <<<
+-------------------------------------------------
+      `);
+      // --- КІНЕЦЬ ЛОГУВАННЯ ВІДКРИТТЯ ---
+
+
+      // === СТВОРЕННЯ ТА ЗБЕРЕЖЕННЯ ТРАНЗАКЦІЇ (без результату) ===
+      const now = Date.now();
+      const expiryTime = now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
+      const newTransactionId = Math.random().toString(36).substr(2, 9);
+
+      const newTransactionData = {
+        id: newTransactionId,
+        type: tradeType,
+        amount: tradeAmount.toString(),
+        timestamp: now,
+        expiryTime: expiryTime,
+        status: 'active',
+        openPrice: tradeAmount,
+        balanceUpdated: false,
+        pair: pair.name,
+        duration: selectedDuration,
+      };
+
+      console.log(`[handleTrade] Saving new transaction:`, newTransactionData);
+
+      try {
+        const response = await fetch('/api/transactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId,
+            transaction: newTransactionData,
+          }),
+        });
+
+        if (!response.ok) {
+          // Якщо збереження транзакції не вдалося, це критично
+          throw new Error(`Failed to save transaction: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        console.log('[handleTrade] Transaction saved:', data);
+
+        if (data.success && data.transaction) {
+          // Додаємо транзакцію в UI (з полями з БД + тривалість)
+          const uiTransaction: Transaction = {
+            id: data.transaction.id.toString(),
+            type: data.transaction.type as 'buy' | 'sell',
+            amount: data.transaction.amount,
+            timestamp: data.transaction.created_at,
+            expiryTime: data.transaction.expiry_time,
+            openPrice: parseFloat(data.transaction.open_price || data.transaction.amount),
+            status: 'active',
+            balanceUpdated: false,
+            duration: data.transaction.duration || selectedDuration,
+          };
+          setTransactions((prev) => [...prev, uiTransaction]);
+          toast.success(`Угода ${tradeType === 'buy' ? 'на купівлю' : 'на продаж'} ${tradeAmount} USDT відкрита.`);
+
+        } else {
+           throw new Error('Transaction save API call succeeded but data indicates failure.');
+        }
+      } catch (error) {
+        console.error('[handleTrade] Error saving transaction:', error);
+        // === ВАЖЛИВО: Логіка відкочування списання балансу ===
+        console.warn(`[handleTrade] Rolling back balance deduction due to transaction save error...`);
+        try {
+           await fetch('/api/user-balance', {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
+               body: JSON.stringify({
+                  userId,
+                  amount: tradeAmount, // Повертаємо списану суму
+                  operation: 'trade_open_rollback', // Спеціальна операція для логування
+               })
+           });
+           console.log(`[handleTrade] Balance rollback attempted. Refreshing UI balance...`);
+           // Оновлюємо UI до попереднього стану (або викликаємо refreshBalance)
+           setUserBalance(oldBalance.toString());
+           toast.error('Не вдалося зберегти угоду. Списання скасовано.');
+
+        } catch (rollbackError) {
+           console.error('[handleTrade] CRITICAL: Failed to rollback balance deduction!', rollbackError);
+           // ВИПРАВЛЕНО TOAST
+           toast.error('Критична помилка: Помилка збереження угоди та скасування списання. Зверніться до підтримки.', { duration: 6000 });
+        }
+        // Не продовжуємо далі, якщо збереження транзакції не вдалося
+        return;
+      }
+
+      // === ОНОВЛЕННЯ TRADE VOLUME (запускаємо асинхронно, не блокуючи) ===
+      fetch('/api/update-trade-volume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: storedUserId, amount: tradeAmount }),
+      }).then(async response => {
+          if (response.ok) {
+              const volumeData = await response.json();
+              console.log('✅ Trade volume updated successfully:', volumeData);
+          } else {
+              console.error('❌ Failed to update trade volume:', await response.text());
+          }
+      }).catch(error => {
+          console.error('❌ Error updating trade volume:', error);
+      });
+
+
+    // --- Кінець основного блоку try ---
+    } catch (error) {
+      console.error('[handleTrade] Overall Trade error:', error);
+      setShowError(true);
+      const message = error instanceof Error ? error.message : 'Невідома помилка при відкритті угоди';
+      setBalanceError(message);
+      toast.error(message);
+      // Переконуємось, що баланс в UI відображає актуальний стан (асобливо якщо помилка була до списання)
+      refreshBalance(); // Оновлюємо баланс на випадок помилки
+    } finally {
+        // Закриваємо вікно вводу суми після будь-якого результату
+        setShowTradeMenu(false);
+    }
+  }; // кінець handleTrade
 
   const handleTradeButtonClick = (type: 'buy' | 'sell') => {
+    console.log('[handleTradeButtonClick] Opening trade menu. Current userBalance state:', userBalance);
     setTradeType(type)
     setShowTradeMenu(true)
   }
@@ -877,6 +998,7 @@ Is Win: ${isWin}
           preliminaryResult: t.preliminaryResult || t.preliminary_result,
           balanceUpdated: t.balanceUpdated || t.balance_updated,
           profitLoss: t.profitLoss !== undefined ? t.profitLoss : (t.profit_loss ? parseFloat(t.profit_loss) : undefined),
+          duration: t.duration,
         }));
         
         setTransactions(formattedTransactions);
@@ -930,80 +1052,6 @@ Is Win: ${isWin}
     }
   };
 
-  // Тепер useEffect може використовувати loadTransactions
-  useEffect(() => {
-    // Функція для перевірки та виправлення всіх завантажених угод
-    const verifyAllLoadedTrades = async () => {
-      if (!userId || transactions.length === 0) return;
-      
-      console.log('🔍 Верифікація закритих угод після завантаження...');
-      
-      // Отримуємо актуальне значення sdelka_mode
-      try {
-        const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
-          headers: {
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0"
-          }
-        });
-        
-        if (!response.ok) {
-          console.error('Не вдалося отримати актуальне значення sdelka_mode');
-          return;
-        }
-        
-        const userData = await response.json();
-        const actualSdelkaMode = userData.sdelka_mode;
-        const isWin = actualSdelkaMode === 'true' || actualSdelkaMode === 'win';
-        
-        console.log(`🔍 Поточний режим: ${actualSdelkaMode}, isWin: ${isWin}`);
-        
-        // Перевіряємо закриті угоди на відповідність режиму
-        let needsFix = false;
-        for (const trade of transactions) {
-          if (trade.status === 'completed' && trade.profitLoss !== undefined) {
-            const profitLoss = Number(trade.profitLoss);
-            
-            if ((isWin && profitLoss <= 0) || (!isWin && profitLoss > 0)) {
-              console.warn(`Знайдено неправильну угоду ${trade.id}: sdelka_mode=${actualSdelkaMode}, profit=${profitLoss}`);
-              needsFix = true;
-              break;
-            }
-          }
-        }
-        
-        // Виправляємо всі угоди, якщо знайдено хоча б одну з проблемою
-        if (needsFix) {
-          console.log('🔧 Запускаємо виправлення всіх угод...');
-          const fixResponse = await fetch('/api/check-all-trades', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ userId })
-          });
-          
-          if (fixResponse.ok) {
-            const result = await fixResponse.json();
-            console.log(`✅ Виправлено ${result.fixed} угод`);
-            
-            // Перезавантажуємо транзакції, щоб отримати оновлені дані
-            loadTransactions();
-          } else {
-            console.error('Помилка при виправленні угод');
-          }
-        } else {
-          console.log('✅ Всі угоди мають правильні результати');
-        }
-      } catch (error) {
-        console.error('Помилка при верифікації угод:', error);
-      }
-    };
-    
-    verifyAllLoadedTrades();
-  }, [transactions, userId]);
-
   const loadSdelkaMode = async () => {
     if (!userId) {
       console.log('No userId, cannot load sdelka_mode');
@@ -1032,19 +1080,15 @@ Is Win: ${isWin}
         // Зберігаємо в localStorage для використання в інших частинах додатку
         localStorage.setItem('current_sdelka_mode', currentSdelkaMode || 'off');
         
-        console.log(`✅ sdelka_mode manually updated: ${currentSdelkaMode}`);
-        
         // Перевіряємо всі угоди на відповідність поточному режиму
         verifyAndFixAllTrades(currentSdelkaMode);
         
         return currentSdelkaMode;
       } else {
         console.error(`❌ Error fetching sdelka_mode: ${response.status}`);
-        
-        // При помилці використовуємо значення з localStorage
         const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
+        // Залишимо лог про використання кешованого значення на випадок помилки API
         console.log(`🔍 Using cached sdelka_mode: ${cachedMode}`);
-        
         setSdelkaMode(cachedMode);
         return cachedMode;
       }
@@ -1096,21 +1140,16 @@ Is Win: ${isWin}
   // Додамо useEffect для завантаження статистики при монтуванні компонента
   useEffect(() => {
     if (isClient) {
-      console.log('📊 Початкове завантаження статистики');
-      
-      // Спробуємо спочатку отримати дані з localStorage
       try {
         const savedStats = localStorage.getItem('statistics');
         if (savedStats) {
           const parsedStats = JSON.parse(savedStats);
-          console.log('📊 Початковий стан статистики з localStorage:', parsedStats);
           setStatistics(parsedStats);
         }
       } catch (e) {
         console.error('❌ Помилка читання статистики з localStorage:', e);
       }
-      
-      // Потім запитуємо актуальні дані з сервера
+
       fetchStatistics();
       
       // Встановлюємо інтервал для регулярного оновлення
@@ -1122,18 +1161,6 @@ Is Win: ${isWin}
       return () => clearInterval(intervalId);
     }
   }, [isClient]);
-
-  useEffect(() => {
-    if (open && userId) {
-      fetch(`/api/crypto-balances?user_id=${userId}`)
-        .then(response => response.json())
-        .then(data => {
-          if (data.rawData && data.rawData.rub !== undefined) {
-            setRubBalance(parseFloat(data.rawData.rub));
-          }
-        });
-    }
-  }, [open, userId]);
 
   if (isLoading) {
     return <div className="bg-white"></div>
@@ -1201,9 +1228,11 @@ Is Win: ${isWin}
                           type="number"
                           value={amount}
                           onChange={(e) => {
-                            setAmount(e.target.value)
+                            const newAmount = e.target.value;
+                            console.log('[Amount Input] Amount changed. Current userBalance state:', userBalance, 'New input value:', newAmount);
+                            setAmount(newAmount)
                             // Очищаємо повідомлення про помилку при зміні суми
-                            if (Number(e.target.value) <= Number(userBalance)) {
+                            if (Number(newAmount) <= Number(userBalance)) {
                               setShowError(false)
                               setBalanceError('')
                             }
@@ -1254,6 +1283,7 @@ Is Win: ${isWin}
                   <div className="p-4 border-t">
                     <button
                       onClick={() => {
+                        console.log(`[Submit Button] Clicked. Comparing Amount: ${Number(amount)} vs UserBalance: ${Number(userBalance)}`);
                         handleTrade()
                         setShowTradeMenu(false)
                       }}
@@ -1326,50 +1356,61 @@ Is Win: ${isWin}
               <div className="space-y-2">
                 {/* Уже отсортированы на сервере, но для гарантии используем новую сортировку */}
                 {tradesToDisplay
-                  .sort((a, b) => b.timestamp - a.timestamp) // сортируем по убыванию timestamp (новые сначала)
-                  .map((transaction) => (
-                    <div
-                      key={transaction.id}
-                      className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
-                      onClick={() => {
-                        console.log('Transaction clicked:', transaction)
-                        setSelectedTrade(transaction)
-                      }}
-                    >
-                      <div className="flex justify-between items-center">
-                        <div className="text-[#6b7280]">
-                          <div>
-                            {transaction.type === 'buy'
-                              ? getTranslation('buy')
-                              : getTranslation('sell')}
+                  .sort((a, b) => b.timestamp - a.timestamp)
+                  .map((transaction) => {
+                    // Форматуємо час
+                    const openTimeStr = transaction.timestamp ? new Date(transaction.timestamp).toLocaleTimeString() : 'N/A';
+                    const expiryTimeStr = transaction.expiryTime ? new Date(transaction.expiryTime).toLocaleTimeString() : 'N/A';
+                    const durationStr = transaction.duration || 'N/A'; // Беремо збережену тривалість
+                    const remaining = remainingTimes[transaction.id]; // Час, що залишився, зі стану
+                    const isCompleted = transaction.status === 'completed';
+                    const profitLossColor = transaction.profitLoss !== undefined
+                                              ? (transaction.profitLoss >= 0 ? 'text-green-500' : 'text-red-500')
+                                              : 'text-gray-500'; // Сірий, якщо результат невідомий
+
+                    return (
+                      <div
+                        key={transaction.id}
+                        className="p-3 bg-white rounded-lg shadow-sm border border-gray-100 cursor-pointer hover:bg-gray-50 text-sm" // Збільшено padding та додано тінь/бордер
+                        onClick={() => setSelectedTrade(transaction)}
+                      >
+                        <div className="flex justify-between items-center mb-1">
+                          {/* Тип угоди та ID */}
+                          <div className={`font-medium ${transaction.type === 'buy' ? 'text-emerald-600' : 'text-red-600'}`}>
+                            {transaction.type === 'buy' ? getTranslation('buy') : getTranslation('sell')} #{transaction.id.substring(0, 5)} {/* Скорочений ID */}
                           </div>
-                          <div className="text-xs">
-                            {new Date(Number(transaction.timestamp)).toLocaleTimeString()}
-                          </div>
-                        </div>
-                        <div className="text-right text-[#6b7280]">
-                          <div>{transaction.amount} USDT</div>
+                          {/* Статус та час, що залишився (для активних) */}
                           {transaction.status === 'active' && (
-                            <div className="text-xs">
-                              {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}
-                              s
+                            <div className="text-xs text-blue-600 font-medium">
+                              {remaining !== undefined ? `${remaining}s` : '...'}
                             </div>
                           )}
-                          {/* {transaction.status === 'completed' &&
-                            transaction.profitLoss !== undefined && (
-                              <div
-                                className={`text-xs ${
-                                  transaction.profitLoss >= 0 ? 'text-green-500' : 'text-red-500'
-                                }`}
-                              >
-                                {transaction.profitLoss > 0 ? '+' : ''}
-                                {transaction.profitLoss.toFixed(2)} USDT
-                              </div>
-                            )} */}
+                          {/* Результат (для завершених) */}
+                          {isCompleted && transaction.profitLoss !== undefined && (
+                            <div className={`font-medium ${profitLossColor}`}>
+                               {transaction.profitLoss >= 0 ? '+' : ''}
+                               {transaction.profitLoss.toFixed(2)} USDT
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Деталі угоди */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600">
+                          <div>Сума:</div>
+                          <div className="text-right font-mono">{transaction.amount} USDT</div>
+
+                          <div>Тривалість:</div>
+                          <div className="text-right">{durationStr}</div>
+
+                          <div>Відкриття:</div>
+                          <div className="text-right">{openTimeStr}</div>
+
+                          <div>Закриття:</div>
+                          <div className="text-right">{expiryTimeStr}</div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             )}
           </div>
