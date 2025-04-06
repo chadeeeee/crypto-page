@@ -4,12 +4,20 @@ import { executeQuery } from '@/lib/db-pool';
  * Simple utility to directly update user balance with maximum reliability
  */
 export async function updateUserBalance(userId: string, amountToAdd: number): Promise<boolean> {
+  // ===> ADDED LOGGING HERE <===
+  console.log(`[DIRECT-UPDATER] Received call for user ${userId} with amountToAdd: ${amountToAdd} (Type: ${typeof amountToAdd})`);
+  // ===> END ADDED LOGGING <===
+  
   console.log(`
 ====== DIRECT BALANCE UPDATER ======
 🔄 UPDATING BALANCE FOR USER ${userId}
 💰 AMOUNT TO ADD: ${amountToAdd.toFixed(2)} USDT
 ==================================
   `);
+  
+  // Add trace information for better debugging
+  const trace = new Error().stack;
+  console.log(`[DIRECT-UPDATER] Call trace: ${trace}`);
   
   try {
     const result = await executeQuery(async (client) => {
@@ -61,9 +69,10 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       console.log(`
 [DIRECT-UPDATER] Balance update info:
 - User table: ${userTable}
-- Current balance: ${currentBalance}
-- Amount to add: ${amountToAdd}
-- New balance: ${newBalance}
+- Current balance: ${currentBalance.toFixed(2)} USDT
+- Amount to add: ${amountToAdd.toFixed(2)} USDT
+- New balance: ${newBalance.toFixed(2)} USDT
+- IMPORTANT: This includes BOTH the original stake AND the profit for winning trades
       `);
       
       // Try 3 different update methods, one should work

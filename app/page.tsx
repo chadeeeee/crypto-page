@@ -281,6 +281,16 @@ export default function Home({
 
   const [cryptoExchangeRates, setCryptoExchangeRates] = useState<Record<string, number>>({})
 
+  const [transactions, setTransactions] = useState<{
+    id: string
+    type: 'buy' | 'sell'
+    amount: string
+    timestamp: number
+    expiry_time: string
+    open_price: number
+    status: 'active' | 'completed'
+  }[]>([])
+
   const fetchAllStats = async () => {
     const currentUserId = userId || localStorage.getItem('user_id') || 'default'
     const currentTableName = `stat_${currentUserId}`
@@ -677,6 +687,32 @@ export default function Home({
       }, 1000)
     }
   }, [isClient, userId])
+
+  useEffect(() => {
+    // При завантаженні перевіряємо, чи є прострочені активні трейди
+    if (transactions && userId) {
+      const now = Date.now();
+      
+      // Шукаємо активні трейди, які вже мали закінчитися
+      const expiredTrades = transactions.filter(t => 
+        t.status === 'active' && parseInt(t.expiry_time) < now
+      );
+      
+      if (expiredTrades.length > 0) {
+        console.log(`Знайдено ${expiredTrades.length} прострочених трейдів - запускаємо force check`);
+        
+        // Примусово перевіряємо трейди через API
+        fetch(`/api/check-trades?userId=${userId}&forceCheck=true`)
+          .then(response => response.json())
+          .then(data => {
+            if (data.processedCount > 0) {
+              console.log(`Оброблено ${data.processedCount} прострочених трейдів`);
+              window.location.reload(); // Перезавантаження сторінки для оновлення всіх даних
+            }
+          });
+      }
+    }
+  }, [transactions, userId]);
 
   const refreshAllData = async () => {
     try {

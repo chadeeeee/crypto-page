@@ -1,5 +1,6 @@
 import { executeQuery } from '@/lib/db-pool';
 import { updateUserBalance } from '@/lib/direct-balance-updater';
+import { updateWinningTrade } from '@/lib/direct-trade-update';
 
 /**
  * Processes expired trades and updates user balances
@@ -47,6 +48,9 @@ Current balance: ${initialBalance}
       const now = Date.now();
       const transactionsTable = `transactions_${userId}`;
       
+      // ДОДАНО: Логування про початок пошуку прострочених трейдів
+      console.log(`[TradeExpiryHandler] Looking for expired trades at ${new Date(now).toLocaleTimeString()}`);
+      
       // Find active trades that have expired but haven't been processed
       const expiredTradesResult = await client.query(`
         SELECT * FROM ${transactionsTable}
@@ -62,6 +66,26 @@ Current balance: ${initialBalance}
         return 0; // No trades to process
       }
       
+      // ДОДАНО: Додаткова перевірка значно прострочених трейдів
+      const veryExpiredTrades = expiredTrades.filter((trade: any) => {
+        const expiryTime = parseInt(trade.expiry_time);
+        const secondsExpired = Math.floor((now - expiryTime) / 1000);
+        return secondsExpired > 30; // Більше 30 секунд прострочення
+      });
+      
+      if (veryExpiredTrades.length > 0) {
+        console.log(`
+⚠️⚠️⚠️ ВИЯВЛЕНО ${veryExpiredTrades.length} ЗНАЧНО ПРОСТРОЧЕНИХ ТРЕЙДІВ ⚠️⚠️⚠️
+Це може вказувати на проблеми з обробкою закінчення трейдів або перезапуском сторінки.
+Деталі прострочених трейдів:
+${veryExpiredTrades.map((trade: any) => 
+  `ID: ${trade.id}, Тип: ${trade.type}, Сума: ${trade.amount}, ` +
+  `Мав закінчитися: ${new Date(parseInt(trade.expiry_time)).toLocaleTimeString()}, ` +
+  `Прострочений на: ${Math.floor((now - parseInt(trade.expiry_time)) / 1000)} секунд`
+).join('\n')}
+        `);
+      }
+      
       // Process each expired trade
       let processedCount = 0;
       for (const trade of expiredTrades) {
@@ -70,6 +94,25 @@ Current balance: ${initialBalance}
         const tradeExpiryTime = parseInt(trade.expiry_time);
         const timeSinceCreation = now - tradeCreatedAt;
         const expectedDuration = tradeExpiryTime - tradeCreatedAt;
+        
+        // ДОДАНО: Перевірка значного прострочення і логування
+        const secondsExpired = Math.floor((now - tradeExpiryTime) / 1000);
+        const isVeryExpired = secondsExpired > 30;
+        
+        if (isVeryExpired) {
+          console.log(`
+⏰ ОБРОБКА ЗНАЧНО ПРОСТРОЧЕНОГО ТРЕЙДУ ⏰
+ID: ${trade.id}
+Тип: ${trade.type}
+Сума: ${trade.amount} USDT
+Створено: ${new Date(tradeCreatedAt).toLocaleTimeString()}
+Мав закінчитися: ${new Date(tradeExpiryTime).toLocaleTimeString()}
+Поточний час: ${new Date(now).toLocaleTimeString()}
+Прострочений на: ${secondsExpired} секунд
+Тривалість трейду була: ${Math.floor(expectedDuration/1000)} секунд
+ПРИМІТКА: Цей трейд значно прострочений, можливо сталася помилка або перезапуск сторінки
+          `);
+        }
         
         // STRICT CHECK: Only process if the full duration has passed AND current time is past expiry
         if (timeSinceCreation < expectedDuration || now < tradeExpiryTime) {
@@ -112,17 +155,32 @@ Expiry time reached: ✓ (${Math.floor((now - tradeExpiryTime)/1000)}s ago)
         if (trade.preliminary_result === 'win') {
           const amount = parseFloat(trade.amount);
           const profit = parseFloat(trade.profit_loss);
+          
+          // ===> ADDED DETAILED LOGGING HERE <===
+          console.log(`
+[TradeExpiryHandler] DETAILED VALUES for WIN trade ${trade.id}:
+  - Raw trade.amount from DB: ${trade.amount}
+  - Parsed amount (stake): ${amount.toFixed(2)}
+  - Raw trade.profit_loss from DB: ${trade.profit_loss}
+  - Parsed profit: ${profit.toFixed(2)}
+  - Calculated amountToAdd (stake + profit): ${(amount + profit).toFixed(2)}
+          `);
+          // ===> END ADDED LOGGING <===
+          
+          // IMPORTANT FIX: profit_loss in the database only contains the profit amount, 
+          // we need to add the original stake separately
           const amountToAdd = amount + profit;
           
           console.log(`
 [TradeExpiryHandler] PROCESSING WIN TRADE ${trade.id}:
-Trade amount: ${amount} USDT
-Profit amount: ${profit} USDT
-Total to add: ${amountToAdd} USDT
+Trade amount (original stake): ${amount.toFixed(2)} USDT
+Profit amount: ${profit.toFixed(2)} USDT
+Total to add: ${amountToAdd.toFixed(2)} USDT (stake + profit)
 Now directly updating balance in user_${userId}...
           `);
           
-          // USE THE DIRECT BALANCE UPDATER - Try up to 3 times to ensure it works
+          // UPDATED CODE: Use the specialized updateWinningTrade function instead
+          // This function explicitly handles both the original stake and profit
           let updateSuccess = false;
           let attempts = 0;
           
@@ -131,10 +189,11 @@ Now directly updating balance in user_${userId}...
             console.log(`[TradeExpiryHandler] Balance update attempt #${attempts} for trade ${trade.id}`);
             
             try {
-              updateSuccess = await updateUserBalance(userId, amountToAdd);
+              // Use the updateWinningTrade function which explicitly separates stake and profit
+              updateSuccess = await updateWinningTrade(userId, trade.id, amount, profit);
               
               if (updateSuccess) {
-                console.log(`[TradeExpiryHandler] ✅ DIRECT BALANCE UPDATE SUCCESSFUL for trade ${trade.id} (attempt #${attempts})`);
+                console.log(`[TradeExpiryHandler] ✅ WINNING TRADE UPDATE SUCCESSFUL for trade ${trade.id} (attempt #${attempts})`);
                 
                 // BOLD BALANCE UPDATE LOGGING on success
                 console.log(`
@@ -145,20 +204,10 @@ TOTAL ADDED: ${amountToAdd.toFixed(2)} USDT (STAKE + PROFIT)
 =======================================
                 `);
                 
-                // Mark the trade as completed and balance updated separately
-                try {
-                  await client.query(`
-                    UPDATE ${transactionsTable}
-                    SET status = 'completed', balance_updated = true
-                    WHERE id = $1
-                  `, [trade.id]);
-                  console.log(`[TradeExpiryHandler] Trade ${trade.id} marked as completed.`);
-                } catch (markError) {
-                  console.error(`[TradeExpiryHandler] Error marking trade ${trade.id} as completed:`, markError);
-                  // Continue anyway since the balance was updated
-                }
+                // Trade will be marked as completed by updateWinningTrade
+                // No need for a separate update here
               } else {
-                console.error(`[TradeExpiryHandler] ❌ DIRECT BALANCE UPDATE FAILED for trade ${trade.id} (attempt #${attempts})`);
+                console.error(`[TradeExpiryHandler] ❌ WINNING TRADE UPDATE FAILED for trade ${trade.id} (attempt #${attempts})`);
                 
                 if (attempts < 3) {
                   console.log(`[TradeExpiryHandler] Will retry balance update in 1 second...`);
@@ -166,7 +215,7 @@ TOTAL ADDED: ${amountToAdd.toFixed(2)} USDT (STAKE + PROFIT)
                 }
               }
             } catch (directUpdateError) {
-              console.error(`[TradeExpiryHandler] ❌ Error in direct balance update (attempt #${attempts}):`, directUpdateError);
+              console.error(`[TradeExpiryHandler] ❌ Error in winning trade update (attempt #${attempts}):`, directUpdateError);
               
               if (attempts < 3) {
                 console.log(`[TradeExpiryHandler] Will retry after error in 1 second...`);
@@ -177,7 +226,7 @@ TOTAL ADDED: ${amountToAdd.toFixed(2)} USDT (STAKE + PROFIT)
           
           // If all update attempts failed, try a final fallback method
           if (!updateSuccess) {
-            console.log(`[TradeExpiryHandler] ⚠️ All direct update attempts failed, trying fallback method...`);
+            console.log(`[TradeExpiryHandler] ⚠️ All update attempts failed, trying fallback method...`);
             
             try {
               // Direct SQL as final fallback

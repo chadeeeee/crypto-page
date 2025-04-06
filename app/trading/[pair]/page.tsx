@@ -9,7 +9,9 @@ import { translations } from '@/utils/translations'
 import type { Translations, Language } from '@/app/types/app'
 import { WarningDialog } from '@/components/warning-dialog'
 import { TradeDetailsModal } from '@/components/trade-details-modal'
-import { calculateTradeResult, logSdelkaModeInfo } from '@/lib/trade-details-handler'
+// Removed unused imports
+// import { calculateTradeResult, logSdelkaModeInfo } from '@/lib/trade-details-handler';
+import { logSdelkaModeInfo } from '@/lib/trade-details-handler' // Keep if used
 import { toast } from 'react-hot-toast'
 
 // Define CandlestickData interface for TypeScript with the proper Time type
@@ -24,9 +26,9 @@ interface CandlestickData {
 interface Transaction {
   id: string
   type: 'buy' | 'sell'
-  amount: string
-  timestamp: number
-  expiryTime: number
+  amount: string // Сума ставки
+  timestamp: number // Час відкриття
+  expiryTime: number // Час закриття
   openPrice: number
   preliminaryResult?: 'win' | 'loss' | 'pending'
   status: 'active' | 'completed'
@@ -34,7 +36,7 @@ interface Transaction {
   balanceBefore?: number
   balanceAfter?: number
   timeToClose?: number // in seconds
-  profitLoss?: number
+  profitLoss?: number // Чистий прибуток або збиток
   duration?: string
 }
 
@@ -52,34 +54,27 @@ export default function TradingPairPage() {
   const searchParams = useSearchParams()
   const pairId = params ? decodeURIComponent(params.pair as string) : ''
   const utmUser = searchParams ? searchParams.get('utm_user') || 'default' : 'default'
-  const tableName = `stat_${utmUser}`
+  // const tableName = `stat_${utmUser}`; // Not used directly in this component, handled by API
 
-  // Add isClient check
   const [isClient, setIsClient] = useState(false)
   const [userId, setUserId] = useState<string>('')
 
-  // Add useEffect for client-side initialization
   useEffect(() => {
     setIsClient(true)
   }, [])
 
-  // Add useEffect to log sdelka_mode database info
   useEffect(() => {
     if (isClient && userId) {
-      // Log the sdelka_mode database information
       logSdelkaModeInfo()
     }
   }, [isClient, userId])
 
-  // Update userId initialization
   useEffect(() => {
     if (!isClient) return
 
-    // First try to get from searchParams
     const params = new URLSearchParams(window.location.search)
     const urlUserId = params.get('user_id')
 
-    // Then try appParams from localStorage
     let storedUserId = ''
     try {
       const appParams = localStorage.getItem('appParams')
@@ -91,19 +86,18 @@ export default function TradingPairPage() {
       console.warn('Failed to parse appParams:', e)
     }
 
-    // Finally try direct localStorage
     const localUserId = localStorage.getItem('user_id')
-
-    // Use in order of priority
     const effectiveUserId = urlUserId || storedUserId || localUserId
 
     if (effectiveUserId) {
       setUserId(effectiveUserId)
-      localStorage.setItem('user_id', effectiveUserId)
+      if (!localStorage.getItem('user_id')) {
+         localStorage.setItem('user_id', effectiveUserId); // Set only if not already present
+      }
     } else {
       console.warn('No user_id found in any source')
     }
-  }, [isClient, searchParams])
+  }, [isClient]) // Removed searchParams dependency as it's read directly
 
   const chartContainerRef = useRef<HTMLDivElement>(null)
   const [candleData, setCandleData] = useState<CandlestickData[]>([])
@@ -116,180 +110,257 @@ export default function TradingPairPage() {
   const [language, setLanguage] = useState<Language>('ru')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [isTradingEnabled, setIsTradingEnabled] = useState(true)
+  const [isTradingEnabled, setIsTradingEnabled] = useState(true) // Assume enabled by default
   const [isWarningOpen, setIsWarningOpen] = useState(false)
-  const [statusColor, setStatusColor] = useState('white')
+  // const [statusColor, setStatusColor] = useState('white'); // Not used
   const [selectedTrade, setSelectedTrade] = useState<Transaction | null>(null)
-  const [showActiveOnly, setShowActiveOnly] = useState(false)
+  const [showActiveOnly, setShowActiveOnly] = useState(false) // Currently commented out UI
   const [userBalance, setUserBalance] = useState<string>('0')
   const [balanceError, setBalanceError] = useState<string>('')
   const [showError, setShowError] = useState(false)
   const [statistics, setStatistics] = useState<any>(null)
   const [sdelkaMode, setSdelkaMode] = useState<string>('off')
-  const [rubBalance, setRubBalance] = useState(0)
+  // const [rubBalance, setRubBalance] = useState(0); // Not used
   const [remainingTimes, setRemainingTimes] = useState<Record<string, number>>({})
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  const checkTradesTimeoutRef = useRef<NodeJS.Timeout | null>(null); // Ref for checkTrades timeout
+  const isCheckingTradesRef = useRef<boolean>(false); // Ref to prevent concurrent checks
+
 
   useEffect(() => {
-    const storedParams = localStorage.getItem('appParams')
-    if (storedParams) {
-      const parsedParams = JSON.parse(storedParams)
-      setIsTradingEnabled(parsedParams.trading_enabled ?? true)
+    if(isClient) {
+        const storedParams = localStorage.getItem('appParams');
+        if (storedParams) {
+            try {
+                const parsedParams = JSON.parse(storedParams);
+                setIsTradingEnabled(parsedParams.trading_enabled ?? true);
+            } catch (e) {
+                console.error("Failed to parse appParams from localStorage:", e);
+                setIsTradingEnabled(true); // Fallback if parsing fails
+            }
+        }
     }
-  }, [])
+  }, [isClient])
 
   useEffect(() => {
-    const savedLanguage = localStorage.getItem('preferred-language') as Language
-    setLanguage(savedLanguage || 'ru')
-  }, [])
+    if(isClient) {
+        const savedLanguage = localStorage.getItem('preferred-language') as Language;
+        setLanguage(savedLanguage || 'ru');
+    }
+  }, [isClient])
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now()
-      setTransactions((prev) =>
-        prev.map((t) => {
-          if (t.expiryTime <= now && t.status === 'active') {
-            return { ...t, status: 'completed' }
-          }
-          return t
-        }),
-      )
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [])
-
+  // --- Fetch Pair Data ---
   useEffect(() => {
     const fetchPair = async () => {
-      setIsLoading(true)
-      setError(null)
+      if (!pairId) return;
+      setIsLoading(true);
+      setError(null);
       try {
-        const response = await fetch('https://api.binance.com/api/v3/ticker/24hr')
-        if (!response.ok) throw new Error('Failed to fetch pair data')
-        const data = await response.json()
-        const binancePair = data.find((p: any) => p.symbol === pairId.split('/')[0] + 'USDT')
-        if (!binancePair) throw new Error(`Pair ${pairId} not found`)
+        // Assuming pairId is like "BTC/USDT"
+        const baseAsset = pairId.split('/')[0];
+        const quoteAsset = 'USDT'; // Assuming USDT pair
+        const binanceSymbol = `${baseAsset}${quoteAsset}`;
 
-        // Extract price and ensure it's valid
-        const rawPrice = binancePair.lastPrice
-        const parsedPrice = Number.parseFloat(rawPrice)
-        const validPrice =
-          !isNaN(parsedPrice) && parsedPrice > 0 && parsedPrice < 100000 ? parsedPrice : 3000 // Default fallback price
-
-        console.log(
-          `Price validation for ${pairId}: Raw=${rawPrice}, Parsed=${parsedPrice}, Valid=${validPrice}`,
-        )
-
-        setPair({
-          id: pairId,
-          name: pairId.split('/')[0],
-          base: pairId.split('/')[0],
-          price: validPrice, // Use validated price
-          change: Number.parseFloat(binancePair.priceChangePercent),
-          icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
-          bgColor: 'bg-white',
-        })
-      } catch (error) {
-        console.error('Error fetching pair data:', error)
-        setError('Не вдалося завантажити дані про торгову пару.')
-      } finally {
-        setIsLoading(false)
-      }
-    }
-    fetchPair()
-  }, [pairId])
-
-  useEffect(() => {
-    const fetchCandlestickData = async () => {
-      if (!pair) return
-
-      try {
-        const symbol = pair.base + 'USDT'
-        const interval = '5m' // You can make this configurable
-        const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=100`,
-        )
-
+        const response = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${binanceSymbol}`);
         if (!response.ok) {
-          throw new Error('Failed to fetch candlestick data')
+           // Try fetching general tickers if specific symbol fails
+           const allTickersResponse = await fetch('https://api.binance.com/api/v3/ticker/24hr');
+           if (!allTickersResponse.ok) throw new Error('Failed to fetch any pair data from Binance');
+           const allData = await allTickersResponse.json();
+           const foundPair = allData.find((p: any) => p.symbol === binanceSymbol);
+           if (!foundPair) throw new Error(`Pair ${pairId} (${binanceSymbol}) not found on Binance`);
+           processPairData(foundPair);
+
+        } else {
+            const data = await response.json();
+            processPairData(data);
         }
 
-        const data = await response.json()
+      } catch (error: any) {
+        console.error('Error fetching pair data:', error);
+        setError(`Не вдалося завантажити дані для ${pairId}. ${error.message}`);
+         // Fallback data to allow chart rendering attempt
+         setPair({
+            id: pairId,
+            name: pairId.split('/')[0],
+            base: pairId.split('/')[0],
+            price: 3000, // Default fallback price
+            change: 0,
+            icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`, // Default icon
+            bgColor: 'bg-white',
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    const processPairData = (binancePair: any) => {
+         const rawPrice = binancePair.lastPrice;
+         const parsedPrice = Number.parseFloat(rawPrice);
+         // Increased upper bound for price validation
+         const validPrice = !isNaN(parsedPrice) && parsedPrice > 0 && parsedPrice < 1000000 ? parsedPrice : 3000;
+
+         console.log(
+            `Price validation for ${pairId}: Raw=${rawPrice}, Parsed=${parsedPrice}, Valid=${validPrice}`,
+         );
+
+         setPair({
+            id: pairId,
+            name: pairId.split('/')[0],
+            base: pairId.split('/')[0],
+            price: validPrice,
+            change: Number.parseFloat(binancePair.priceChangePercent),
+            // Simple icon logic (replace with better source if available)
+            icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`, // Placeholder icon
+            bgColor: 'bg-white', // Default background
+         });
+    }
+
+    fetchPair();
+  }, [pairId]); // Dependency: only refetch if pairId changes
+
+  // --- Fetch Candlestick Data ---
+  useEffect(() => {
+    const fetchCandlestickData = async () => {
+      if (!pair || !pair.base) return; // Ensure pair and base asset are available
+
+      try {
+        const symbol = pair.base + 'USDT';
+        const interval = '1m'; // Using 1m for more granularity, adjust if needed
+        const limit = 100;
+        const response = await fetch(
+          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+        );
+
+        if (!response.ok) {
+          // Handle specific errors like 404 (Symbol not found) gracefully
+          if(response.status === 404) {
+             console.warn(`Candlestick data not found for symbol ${symbol} on Binance.`);
+             setCandleData([]); // Set empty data if symbol not found
+             return;
+          }
+          throw new Error(`Failed to fetch candlestick data (${response.status})`);
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+            throw new Error('Invalid candlestick data format received');
+        }
 
         const formattedData: CandlestickData[] = data.map((candle: any) => {
-          // Properly convert timestamp to lightweight-charts Time format
-          const timestamp = candle[0] / 1000 // Convert ms to seconds
+          // Add validation for candle structure
+          if (!Array.isArray(candle) || candle.length < 5) {
+             console.warn('Skipping invalid candle format:', candle);
+             return null; // Skip invalid candles
+          }
+          const timestamp = candle[0] / 1000; // Convert ms to seconds
           return {
             time: timestamp as Time,
             open: parseFloat(candle[1]),
             high: parseFloat(candle[2]),
             low: parseFloat(candle[3]),
             close: parseFloat(candle[4]),
-          }
-        })
+          };
+        }).filter(Boolean) as CandlestickData[]; // Filter out nulls
 
-        setCandleData(formattedData)
+        // Sort data just in case Binance API doesn't guarantee order
+        formattedData.sort((a, b) => (a.time as number) - (b.time as number));
+
+        setCandleData(formattedData);
       } catch (error) {
-        console.error('Error fetching candlestick data:', error)
+        console.error('Error fetching candlestick data:', error);
+        setCandleData([]); // Set empty data on error
       }
-    }
+    };
 
     if (pair) {
-      fetchCandlestickData()
+      fetchCandlestickData();
+      // Optional: set an interval to fetch new candles periodically
+      // const intervalId = setInterval(fetchCandlestickData, 60000); // Fetch every minute
+      // return () => clearInterval(intervalId);
     }
-  }, [pair])
+  }, [pair]); // Dependency: refetch if pair changes
 
+ // --- Chart Initialization and Updates ---
   useEffect(() => {
-    if (!chartContainerRef.current || !pair || candleData.length === 0) return
+    if (!chartContainerRef.current || !isClient || !pair ) return;
 
-    let chart: IChartApi | undefined
-    let candlestickSeries: ISeriesApi<'Candlestick'> | undefined
-    let isDisposed = false
+    let chart: IChartApi | undefined;
+    let candlestickSeries: ISeriesApi<'Candlestick'> | undefined;
 
     const initializeChart = () => {
-      if (!chartContainerRef.current || isDisposed) return
+      if (!chartContainerRef.current) return;
 
-      const containerWidth = chartContainerRef.current.offsetWidth || 600
+      // Clear previous chart if exists
+      chartContainerRef.current.innerHTML = '';
+
+      const containerWidth = chartContainerRef.current.offsetWidth || 600;
       chart = createChart(chartContainerRef.current, {
         width: containerWidth,
         height: 300,
         layout: { background: { color: '#ffffff' }, textColor: '#333333' },
         grid: { vertLines: { color: '#f0f0f0' }, horzLines: { color: '#f0f0f0' } },
-      })
+        timeScale: {
+          timeVisible: true,
+          secondsVisible: false, // Adjust as needed
+        },
+      });
 
-      candlestickSeries = chart.addCandlestickSeries()
+      candlestickSeries = chart.addCandlestickSeries({
+         upColor: '#26a69a', // Green
+         downColor: '#ef5350', // Red
+         borderVisible: false,
+         wickUpColor: '#26a69a',
+         wickDownColor: '#ef5350',
+      });
 
-      // Set the candlestick data
-      if (candlestickSeries && candleData.length > 0) {
-        candlestickSeries.setData(candleData)
+      if (candleData.length > 0) {
+         console.log(`[Chart] Setting initial data with ${candleData.length} candles.`);
+         candlestickSeries.setData(candleData);
+         // Auto-scroll to the latest candle
+         chart.timeScale().scrollToRealTime();
+      } else {
+         console.log("[Chart] No candlestick data to display.");
       }
+    };
+
+    initializeChart();
+
+    // Update chart with new data if candlestickSeries exists
+    if (candlestickSeries && candleData.length > 0) {
+       console.log("[Chart] Updating chart data.");
+       candlestickSeries.setData(candleData);
     }
 
-    initializeChart()
 
     const handleResize = () => {
       if (chart && chartContainerRef.current) {
-        chart.applyOptions({ width: chartContainerRef.current.offsetWidth })
+        chart.applyOptions({ width: chartContainerRef.current.offsetWidth });
       }
-    }
-    window.addEventListener('resize', handleResize)
+    };
+    window.addEventListener('resize', handleResize);
 
+    // Cleanup function
     return () => {
-      isDisposed = true
-      window.removeEventListener('resize', handleResize)
+      window.removeEventListener('resize', handleResize);
       if (chart) {
         try {
-          chart.remove()
+          chart.remove();
+          console.log("[Chart] Chart removed on cleanup.");
         } catch (e) {
-          console.warn('Chart cleanup warning:', e)
+          console.warn('[Chart] Chart cleanup warning:', e);
         }
       }
-    }
-  }, [pair, candleData])
+    };
+  // Dependencies: Re-initialize if pair changes or if initial candleData becomes available
+  // Update data if candleData array itself changes reference
+  }, [pair, isClient, candleData]);
 
-  // Додаємо в useEffect на початку компонента
+
+  // --- Load Initial Statistics ---
   useEffect(() => {
     if (isClient) {
-      // Спробуємо отримати дані з localStorage при ініціалізації
       try {
         const savedStats = localStorage.getItem('statistics');
         if (savedStats) {
@@ -300,227 +371,292 @@ export default function TradingPairPage() {
       } catch (e) {
         console.error('❌ Помилка при отриманні статистики з localStorage:', e);
       }
+      // Fetch fresh stats on initial load as well
+      fetchStatistics();
     }
   }, [isClient]);
 
-  // Модифікуємо функцію fetchStatistics для гарантованого оновлення стану
+  // --- Fetch Statistics Function ---
   const fetchStatistics = async () => {
-    // Спочатку перевіряємо значення в localStorage
-    let storedUserId = userId;
-    
-    if (!storedUserId) {
-      // Якщо userId не встановлено, спробуємо знайти його в localStorage
-      storedUserId = localStorage.getItem('user_id') || localStorage.getItem('utm_user') || '';
+    let currentUserId = userId;
+    if (!currentUserId) {
+       currentUserId = localStorage.getItem('user_id') || 'default';
     }
-    
-    // Якщо параметр utmUser = 'default', намагаємось отримати правильне значення 
-    const actualUserId = (utmUser !== 'default') ? utmUser : (storedUserId || 'default');
+    const actualUserId = (utmUser !== 'default') ? utmUser : currentUserId;
     const actualTableName = `stat_${actualUserId}`;
-    
+
     console.log('📊 Запит статистики для таблиці:', actualTableName);
-    
+
     try {
+      // Added timestamp to prevent caching issues
       const res = await fetch(`/api/stat?table=${encodeURIComponent(actualTableName)}&t=${Date.now()}`, {
         method: 'GET',
-        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' },
+        headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        },
       });
-      
+
       if (!res.ok) {
-        console.error(`❌ HTTP error! status: ${res.status}`);
-        throw new Error(`HTTP error! status: ${res.status}`);
+        console.error(`❌ HTTP error fetching stats! status: ${res.status}`);
+        // Don't throw here, just log and return null
+        return null;
       }
-      
+
       const data = await res.json();
       console.log('📊 Отримано дані статистики:', data);
-      
-      // Отримуємо статистику з різних можливих місць у відповіді API
+
       const newStats = data.stats || data.data || data;
-      
-      console.log('📊 Оновлюємо локальний стан статистики:', newStats);
-      
-      // Оновлюємо локальний стан компонента
-      setStatistics(newStats);
-      
-      // Зберігаємо в localStorage для інших компонентів
-      localStorage.setItem('statistics', JSON.stringify(newStats));
-      
-      return newStats;
+
+      // Only update if data is valid
+      if (newStats && typeof newStats === 'object') {
+          console.log('📊 Оновлюємо локальний стан статистики:', newStats);
+          setStatistics(newStats);
+          localStorage.setItem('statistics', JSON.stringify(newStats));
+          return newStats;
+      } else {
+          console.warn("📊 Отримано недійсні дані статистики, стан не оновлено.");
+          return null;
+      }
+
     } catch (err) {
       console.error('❌ Помилка отримання статистики:', err);
       return null;
     }
   };
 
-  // --- useEffect для таймера зворотного відліку ---
+  // --- Countdown Timer and Auto-Close Logic ---
   useEffect(() => {
-    const updateRemainingTimes = () => {
-      setRemainingTimes(prevTimes => {
-        const newTimes: Record<string, number> = {};
-        let hasActiveTrades = false;
+    const updateRemainingTimesAndCheckExpiry = () => {
+      if (!transactions || transactions.length === 0) {
+         // If no transactions, clear interval if it exists
+         if (timerIntervalRef.current) {
+            console.log('[Countdown Timer] No transactions. Clearing interval.');
+            clearInterval(timerIntervalRef.current);
+            timerIntervalRef.current = null;
+            setRemainingTimes({});
+         }
+         return;
+      }
 
-        transactions.forEach(trade => {
-          if (trade.status === 'active' && trade.expiryTime) {
-            const remaining = Math.max(0, Math.ceil((trade.expiryTime - Date.now()) / 1000));
+      const now = Date.now();
+      let hasActiveTrades = false;
+      const newTimes: Record<string, number> = {};
+      let needsBackendCheck = false; // Flag to trigger backend check if expired trades are found
+
+      transactions.forEach(trade => {
+        if (trade.status === 'active' && trade.expiryTime) {
+          const expiryTime = trade.expiryTime;
+          if (expiryTime <= now) {
+             // Trade *should* have expired based on local clock
+             newTimes[trade.id] = 0; // Show 0 time remaining
+             hasActiveTrades = true; // Still considered active until backend confirms
+             needsBackendCheck = true; // Mark that we need to check with backend
+             console.log(`[Countdown] Trade ${trade.id} locally detected as expired.`);
+          } else {
+            // Trade is still active and time remains
+            const remaining = Math.max(0, Math.ceil((expiryTime - now) / 1000));
             newTimes[trade.id] = remaining;
             if (remaining > 0) {
               hasActiveTrades = true;
-              // !!! ДОДАНО ЛОГ КАПСОМ !!!
-              console.log(`%%% TRADE ${trade.id}: ${remaining}s REMAINING %%%`);
             }
           }
-        });
-
-        if (!hasActiveTrades && timerIntervalRef.current) {
-          console.log('[Countdown Timer] No active trades left. Clearing interval.');
-          clearInterval(timerIntervalRef.current);
-          timerIntervalRef.current = null;
         }
-        return newTimes;
       });
+
+      setRemainingTimes(newTimes);
+
+      // If locally expired trades were detected, trigger a check immediately
+      if (needsBackendCheck && userId) {
+         console.log('[Countdown] Triggering backend check due to locally expired trades...');
+         // Call the function that handles backend checks (modified checkExpiredTrades)
+         // Use forceCheck=true to ensure it runs even if interval hasn't elapsed
+         triggerForceCheckTrades();
+      }
+
+      // Manage the interval itself
+      if (hasActiveTrades && !timerIntervalRef.current) {
+         console.log('[Countdown Timer] Active trades found. Starting interval.');
+         timerIntervalRef.current = setInterval(updateRemainingTimesAndCheckExpiry, 1000);
+      } else if (!hasActiveTrades && timerIntervalRef.current) {
+         console.log('[Countdown Timer] No active trades remain. Clearing interval.');
+         clearInterval(timerIntervalRef.current);
+         timerIntervalRef.current = null;
+         setRemainingTimes({}); // Clear remaining times display
+      }
     };
 
-    const activeTradesExist = transactions.some(trade => trade.status === 'active' && trade.expiryTime);
+    // Initial call to set times and start interval if needed
+    updateRemainingTimesAndCheckExpiry();
 
-    if (activeTradesExist && !timerIntervalRef.current) {
-      console.log('[Countdown Timer] Active trades found. Starting interval.');
-      updateRemainingTimes();
-      timerIntervalRef.current = setInterval(updateRemainingTimes, 1000);
-    } else if (!activeTradesExist && timerIntervalRef.current) {
-      console.log('[Countdown Timer] No active trades found, but interval exists. Clearing interval.');
-      clearInterval(timerIntervalRef.current);
-      timerIntervalRef.current = null;
-      setRemainingTimes({});
-    }
-
+    // Cleanup interval on component unmount or when dependencies change
     return () => {
       if (timerIntervalRef.current) {
-        console.log('[Countdown Timer] Component unmounting. Clearing interval.');
+        console.log('[Countdown Timer] Cleanup: Clearing interval.');
         clearInterval(timerIntervalRef.current);
         timerIntervalRef.current = null;
       }
     };
-  }, [transactions]);
+  // Dependencies: Run when transactions list changes or userId becomes available
+  }, [transactions, userId]);
 
-  // Add a new function to automatically check and fix balance issues
-  const checkAndFixBalanceIssues = async () => {
-    if (!userId) return;
-    
-    console.log(`🔍 Checking for balance issues for user ${userId}...`);
-    
-    try {
-      // First, check for any balance issues
-      const debugResponse = await fetch(`/api/balance-debug?userId=${userId}`);
-      const debugData = await debugResponse.json();
-      
-      console.log(`📊 Balance debug info:`, debugData);
-      
-      if (debugData.success) {
-        // Look for any completed trades that haven't had balance updated
-        if (debugData.completedNotUpdatedCount > 0) {
-          console.log(`⚠️ Found ${debugData.completedNotUpdatedCount} trades with balance not updated!`);
-          
-          // Force close any trades that haven't been processed
-          const forceCloseResponse = await fetch(`/api/force-close-trades?userId=${userId}`);
-          const forceCloseData = await forceCloseResponse.json();
-          
-          console.log(`🔧 Force close result:`, forceCloseData);
-          
-          if (forceCloseData.balanceUpdates > 0) {
-            console.log(`✅ Fixed ${forceCloseData.balanceUpdates} balance updates!`);
-            // Refresh the balance to show the fixed amount
-            await refreshBalance();
-            return true;
-          }
-        }
-      }
-      
-      return false;
-    } catch (error) {
-      console.error('Error checking for balance issues:', error);
-      return false;
-    }
-  };
 
-  // Update the useEffect for checking expired trades to include the balance fix
-  useEffect(() => {
-    let isChecking = false;
-    let processingTimeout: NodeJS.Timeout | null = null;
-    
-    const checkExpiredTrades = async () => {
-      if (isChecking || !userId) return;
-      
-      isChecking = true;
-      console.log(`[TradeCheck] Starting check for expired trades (${new Date().toLocaleTimeString()})`);
-      
+   // Function to trigger an immediate backend check
+   const triggerForceCheckTrades = async () => {
+      if (isCheckingTradesRef.current || !userId) return; // Prevent concurrent runs
+
+      isCheckingTradesRef.current = true;
+      console.log(`[ForceCheck] Manually triggering check for user ${userId}...`);
+
       try {
-        // First check for any balance issues
-        const balanceFixed = await checkAndFixBalanceIssues();
-        
-        if (balanceFixed) {
-          console.log('✅ Balance issues were fixed! Skipping regular trade check.');
-          return;
-        }
-        
-        // Continue with regular trade check
-        const response = await fetch(`/api/check-trades?userId=${userId}`);
-        if (!response.ok) throw new Error(`Error checking trades: ${response.status}`);
-        
-        const data = await response.json();
-        console.log(`[TradeCheck] Trade check result:`, data);
-        
-        if (data.processedCount > 0) {
-          console.log(`[TradeCheck] Processed ${data.processedCount} trades`);
-          
-          // Only refresh everything if trades were actually processed
-          await loadTransactions();
-          await refreshBalance();
-        }
+          // Optionally check/fix balance issues first
+          // const balanceFixed = await checkAndFixBalanceIssues();
+          // if (balanceFixed) {
+          //    console.log('[ForceCheck] Balance issues fixed, skipping regular check.');
+          //    isCheckingTradesRef.current = false;
+          //    return;
+          // }
+
+          // Call force-close first as it might be more direct
+          console.log(`[ForceCheck] -> Calling /api/force-close-trades`);
+          const forceCloseRes = await fetch(`/api/force-close-trades?userId=${userId}&t=${Date.now()}`, {
+             headers: { 'Cache-Control': 'no-cache' }
+          });
+          const forceCloseData = await forceCloseRes.json();
+          console.log(`[ForceCheck] <- /api/force-close-trades response:`, forceCloseData);
+
+          if (forceCloseRes.ok && (forceCloseData.tradesUpdated > 0 || forceCloseData.balanceUpdates > 0)) {
+             console.log(`[ForceCheck] Force close processed ${forceCloseData.tradesUpdated} trades / ${forceCloseData.balanceUpdates} balance updates. Refreshing data.`);
+             await loadTransactions(); // Reload transactions list
+             await refreshBalance();   // Reload balance
+          } else {
+             // If force-close didn't do anything, try the regular check-trades
+             console.log(`[ForceCheck] Force close didn't update. -> Calling /api/check-trades`);
+             const checkRes = await fetch(`/api/check-trades?userId=${userId}&forceCheck=true&t=${Date.now()}`, {
+                headers: { 'Cache-Control': 'no-cache' }
+             });
+             const checkData = await checkRes.json();
+             console.log(`[ForceCheck] <- /api/check-trades response:`, checkData);
+
+             if (checkRes.ok && checkData.processedCount > 0) {
+                console.log(`[ForceCheck] Check trades processed ${checkData.processedCount} trades. Refreshing data.`);
+                await loadTransactions(); // Reload transactions list
+                await refreshBalance();   // Reload balance
+             } else {
+                 console.log(`[ForceCheck] No trades processed by either endpoint.`);
+             }
+          }
+
       } catch (error) {
-        console.error('[TradeCheck] Error checking trades:', error);
+          console.error('[ForceCheck] Error during forced trade check:', error);
       } finally {
-        isChecking = false;
-        scheduleNextCheck();
+          isCheckingTradesRef.current = false;
+          console.log('[ForceCheck] Finished.');
+      }
+   };
+
+
+  // --- Regular Background Check for Expired Trades (using timeout loop) ---
+  useEffect(() => {
+    const scheduleNextCheck = (delay = 10000) => { // Check every 10 seconds by default
+      if (checkTradesTimeoutRef.current) {
+        clearTimeout(checkTradesTimeoutRef.current);
+      }
+      checkTradesTimeoutRef.current = setTimeout(() => {
+        // Wrap the async call in a self-executing function
+        (async () => {
+          await checkExpiredTrades();
+        })();
+      }, delay);
+    };
+
+    const checkExpiredTrades = async () => {
+      if (isCheckingTradesRef.current || !userId) {
+         if (!userId) console.log('[TradeCheck] Skipping check, no userId.');
+         scheduleNextCheck(); // Reschedule even if skipped
+         return;
+      }
+
+      isCheckingTradesRef.current = true;
+      console.log(`[TradeCheck] Starting scheduled check (${new Date().toLocaleTimeString()})`);
+
+      try {
+         // **MODIFICATION:** Prioritize `force-close-trades` as it might handle stuck balances better
+         console.log(`[TradeCheck] -> Calling /api/force-close-trades`);
+         const forceCloseRes = await fetch(`/api/force-close-trades?userId=${userId}&t=${Date.now()}`, {
+             headers: { 'Cache-Control': 'no-cache' }
+         });
+         const forceCloseData = await forceCloseRes.json();
+         console.log(`[TradeCheck] <- /api/force-close-trades response:`, forceCloseData);
+
+         let processed = false;
+         if (forceCloseRes.ok && (forceCloseData.tradesUpdated > 0 || forceCloseData.balanceUpdates > 0)) {
+             console.log(`[TradeCheck] Force close processed ${forceCloseData.tradesUpdated} trades / ${forceCloseData.balanceUpdates} balance updates.`);
+             processed = true;
+         } else {
+             // Fallback to check-trades if force-close didn't process anything relevant
+             console.log(`[TradeCheck] Force close inactive. -> Calling /api/check-trades`);
+             const checkRes = await fetch(`/api/check-trades?userId=${userId}&t=${Date.now()}`, {
+                 headers: { 'Cache-Control': 'no-cache' }
+             });
+             const checkData = await checkRes.json();
+             console.log(`[TradeCheck] <- /api/check-trades response:`, checkData);
+
+             if (checkRes.ok && checkData.processedCount > 0) {
+                 console.log(`[TradeCheck] Check trades processed ${checkData.processedCount} trades.`);
+                 processed = true;
+             }
+         }
+
+         // If any endpoint reported processing, refresh data
+         if (processed) {
+             console.log(`[TradeCheck] Refreshing data after processing.`);
+             await loadTransactions(); // Reload transactions list *first*
+             await refreshBalance();   // Then reload balance
+             // Consider also reloading statistics if trades affect them
+             // await fetchStatistics();
+         } else {
+             console.log(`[TradeCheck] No trades needed processing.`);
+         }
+
+      } catch (error) {
+        console.error('[TradeCheck] Error during scheduled check:', error);
+      } finally {
+        isCheckingTradesRef.current = false;
+        console.log(`[TradeCheck] Finished. Scheduling next check.`);
+        scheduleNextCheck(); // Schedule the *next* check after completion/error
       }
     };
-    
-    const scheduleNextCheck = () => {
-      if (processingTimeout) {
-        clearTimeout(processingTimeout);
-      }
-      
-      // Schedule next check in 10 seconds
-      processingTimeout = setTimeout(() => {
-        checkExpiredTrades();
-      }, 10000);
-    };
-    
-    // Initial check
-    if (userId) {
-      checkExpiredTrades();
+
+    // Start the first check immediately if userId is available
+    if (userId && isClient) {
+      console.log('[TradeCheck] Initializing first check.');
+      // Use a small delay for the very first check to allow initial load
+      scheduleNextCheck(1000);
     }
-    
+
+    // Cleanup timeout on unmount or if userId changes
     return () => {
-      if (processingTimeout) {
-        clearTimeout(processingTimeout);
+      if (checkTradesTimeoutRef.current) {
+        console.log('[TradeCheck] Cleanup: Clearing scheduled check timeout.');
+        clearTimeout(checkTradesTimeoutRef.current);
       }
+       isCheckingTradesRef.current = false; // Reset lock on cleanup
     };
-  }, [userId]);
+  }, [userId, isClient]); // Rerun setup if userId changes
 
-  const tradesToDisplay = showActiveOnly
-    ? transactions.filter((trade) => trade.status === 'active')
-    : transactions
 
+  // --- Fetch User Balance ---
   useEffect(() => {
     const fetchUserBalance = async () => {
-      if (!userId) {
-        console.log('No user_id available yet for balance fetch');
+      if (!userId || !isClient) {
+        console.log('[Fetch Balance] Skipping: No userId or not client-side yet.');
         return;
       }
 
-      // ЗМІНЕНО ЕНДПОІНТ
-      console.log(`[TradingPage] Fetching primary trading balance for ${userId} using /api/user-trading-balance`);
+      console.log(`[Fetch Balance] Fetching primary trading balance for ${userId}...`);
       try {
-        // ВИКЛИКАЄМО НОВИЙ ЕНДПОІНТ
         const response = await fetch(`/api/user-trading-balance?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -530,45 +666,40 @@ export default function TradingPairPage() {
         });
         const data = await response.json();
 
-        // ОНОВЛЕНО ЛОГУВАННЯ ВІДПОВІДІ
-        console.log('[TradingPage Fetch Balance] API Response (/api/user-trading-balance):', JSON.stringify(data, null, 2));
+        console.log('[Fetch Balance] API Response:', JSON.stringify(data, null, 2));
 
         if (!response.ok || data.error || !data.success) {
           throw new Error(data.error || `Failed to fetch primary trading balance: ${response.statusText}`);
         }
 
-        // ВИКОРИСТОВУЄМО ПОЛЕ 'balance' З ВІДПОВІДІ
         const tradingBalance = data.balance?.toString() || '0';
-        console.log('[TradingPage Fetch Balance] Extracted primary balance for state:', tradingBalance);
-
+        console.log('[Fetch Balance] Extracted balance:', tradingBalance);
         setUserBalance(tradingBalance);
-        console.log('[TradingPage Fetch Balance] State `userBalance` (for trading) set to:', tradingBalance);
 
       } catch (error) {
-        console.error('[TradingPage] Failed to fetch primary trading balance:', error);
+        console.error('[Fetch Balance] Failed:', error);
         setShowError(true);
         setBalanceError('Ошибка при получении торгового баланса');
-         setUserBalance('0');
+        setUserBalance('0'); // Reset balance on error
       }
     };
 
-    if (userId) {
-      fetchUserBalance();
-    }
-  }, [userId]);
+    fetchUserBalance();
+    // Consider adding a refresh interval for balance if needed, but rely on refreshBalance() for now
+  }, [userId, isClient]); // Fetch when userId is set and component is client-side
 
+  // --- Refresh Balance Function ---
   const refreshBalance = async (): Promise<number> => {
-    const currentUserId = userId || localStorage.getItem('user_id');
+    // Use the state userId first, fallback to localStorage only if state isn't set yet
+    const currentUserId = userId || (isClient ? localStorage.getItem('user_id') : null);
 
     if (!currentUserId) {
-      console.warn('[TradingPage] No userId available for balance refresh');
+      console.warn('[Refresh Balance] No userId available.');
       return 0;
     }
 
-    // ЗМІНЕНО ЕНДПОІНТ
-    console.log(`[TradingPage] Refreshing primary trading balance for ${currentUserId} using /api/user-trading-balance`);
+    console.log(`[Refresh Balance] Refreshing balance for ${currentUserId}...`);
     try {
-      // ВИКЛИКАЄМО НОВИЙ ЕНДПОІНТ
       const response = await fetch(
         `/api/user-trading-balance?user_id=${encodeURIComponent(currentUserId)}&t=${Date.now()}`,
         {
@@ -581,281 +712,305 @@ export default function TradingPairPage() {
       );
 
       if (!response.ok) {
-         const errorText = await response.text();
-         console.error(`[TradingPage] Failed to refresh primary balance - Status ${response.status}: ${errorText}`);
+        const errorText = await response.text();
+        console.error(`[Refresh Balance] Failed - Status ${response.status}: ${errorText}`);
         throw new Error('Failed to refresh balance');
       }
 
       const data = await response.json();
+      console.log('[Refresh Balance] API Response:', JSON.stringify(data, null, 2));
 
-      // ОНОВЛЕНО ЛОГУВАННЯ ВІДПОВІДІ
-      console.log('[TradingPage Refresh Balance] API Response (/api/user-trading-balance):', JSON.stringify(data, null, 2));
+      if (data.error || !data.success) {
+        console.error('[Refresh Balance] Failed - API Error:', data.error, data.details);
+        throw new Error(data.error || 'API call for primary balance failed');
+      }
 
-
-       if (data.error || !data.success) {
-           console.error('[TradingPage] Failed to refresh primary balance - API Error:', data.error, data.details);
-           throw new Error(data.error || 'API call for primary balance failed');
-       }
-
-      // ВИКОРИСТОВУЄМО ПОЛЕ 'balance' З ВІДПОВІДІ
       const tradingBalance = data.balance?.toString() || '0';
       const numericBalance = parseFloat(tradingBalance) || 0;
 
-      setUserBalance(tradingBalance);
-      console.log('[TradingPage Refresh Balance] Balance refreshed. State `userBalance` (for trading) set to:', tradingBalance);
+      setUserBalance(tradingBalance); // Update state
+      console.log('[Refresh Balance] Success. State `userBalance` set to:', tradingBalance);
       return numericBalance;
 
     } catch (err) {
-      console.error('[TradingPage] Failed to refresh primary balance:', err);
-       setUserBalance('0');
+      console.error('[Refresh Balance] Failed:', err);
+      setUserBalance('0'); // Reset balance on error
       return 0;
     }
   };
 
-  const handleTrade = async () => {
-    if (!amount || !userId) return;
+ // --- Handle Trade Execution ---
+ const handleTrade = async () => {
+    if (!amount || !userId || !pair || pair.price <= 0) {
+        toast.error('Недостатньо даних для відкриття угоди (сума, ID користувача, ціна пари).');
+        console.error("Trade prerequisites failed:", { amount, userId, pair });
+        return;
+    }
+
+    setIsLoading(true); // Indicate processing starts
+    let currentBalance = 0;
 
     try {
-      setIsLoading(true);
-      // 1) Сначала нам нужно получить текущий баланс пользователя
-      const currentBalance = await refreshBalance();
-      const tradeAmount = parseFloat(amount);
+        // 1) Get the LATEST balance right before the trade
+        console.log("[handleTrade] Fetching current balance before deduction...");
+        currentBalance = await refreshBalance();
+        const tradeAmount = parseFloat(amount);
 
-      if (isNaN(tradeAmount) || tradeAmount <= 0) {
-        toast.error('Введите корректную сумму');
-        setIsLoading(false);
-        return;
-      }
+        // Basic Validations
+        if (isNaN(tradeAmount) || tradeAmount <= 0) {
+            toast.error('Введите корректную сумму сделки.');
+            throw new Error("Invalid trade amount");
+        }
+        if (tradeAmount > currentBalance) {
+            toast.error('Недостаточно средств на балансе.');
+            console.error(`[handleTrade] Insufficient funds: ${tradeAmount} > ${currentBalance}`);
+            throw new Error("Insufficient funds");
+        }
 
-      if (tradeAmount > parseFloat(currentBalance.toString())) {
-        toast.error('Недостаточно средств');
-        setIsLoading(false);
-        return;
-      }
+        // 2) Deduct trade amount from balance via API
+        console.log(`[handleTrade] Deducting ${tradeAmount} USDT from balance (${currentBalance} USDT)...`);
+        const balanceDeductResponse = await fetch('/api/balance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                user_id: userId,
+                amount: -tradeAmount, // Negative value for deduction
+                operation: 'trade_open', // Indicate reason
+                details: `Trade open ${pairId} ${tradeType} ${tradeAmount}` // Add context
+            }),
+        });
 
-      // === БАЛАНСОВЫЕ ОПЕРАЦИИ: ВЫЧИТАЕМ СУММУ СДЕЛКИ ===
-      // 2) Списуємо кошти з балансу при відкритті угоди
-      console.log(`[handleTrade] Deducting ${tradeAmount} USDT from user balance (${currentBalance} USDT)`);
-      const balanceDeductResponse = await fetch('/api/balance', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: userId,
-          amount: -tradeAmount, // Негативне значення для списання
-          operation: 'trade_open',
-        }),
-      });
+        if (!balanceDeductResponse.ok) {
+            const errorData = await balanceDeductResponse.json().catch(() => ({ error: 'Failed to parse error response' }));
+            console.error(`[handleTrade] Failed to deduct balance: ${balanceDeductResponse.status}`, errorData);
+            toast.error(`Ошибка списания баланса: ${errorData.error || 'Серверная ошибка'}`);
+            throw new Error('Failed to update balance on trade open');
+        }
 
-      if (!balanceDeductResponse.ok) {
-        const errorText = await balanceDeductResponse.text();
-        console.error(`[handleTrade] Failed to deduct balance: ${errorText}`);
-        // Якщо списання не вдалося, не продовжуємо
-        throw new Error('Failed to update balance on trade open');
-      }
+        const balanceDeductData = await balanceDeductResponse.json();
+        const balanceAfterDeduct = balanceDeductData.newBalance;
+        console.log(`[handleTrade] Balance deducted. New balance from API: ${balanceAfterDeduct} USDT`);
+        // Optimistically update UI balance state IMMEDIATELY after successful deduction
+        setUserBalance(balanceAfterDeduct.toString());
 
-      const balanceDeductData = await balanceDeductResponse.json();
-      const balanceAfterDeduct = balanceDeductData.newBalance;
-      console.log(`[handleTrade] Balance deducted successfully. New balance: ${balanceAfterDeduct} USDT`);
-      // Оновлюємо стан балансу в UI ВІДРАЗУ після списання
-      setUserBalance(balanceAfterDeduct.toString());
+        // 3) Record the trade opening via API
+        const now = Date.now();
+        const durationMillis = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
+        const expiryTime = now + durationMillis;
+        const openPrice = pair.price; // Use the current valid price
 
-      // --- ДОДАНО ЛОГУВАННЯ ВІДКРИТТЯ ---
-      const isWinPotentially = sdelkaMode === 'win';
-      const potentialProfit = isWinPotentially ? tradeAmount * 0.8 : -tradeAmount;
-      const potentialAmountToAdd = isWinPotentially ? tradeAmount + potentialProfit : 0;
-      
-      // === СТВОРЕННЯ ТА ЗБЕРЕЖЕННЯ ТРАНЗАКЦІЇ (без результату) ===
-      const now = Date.now();
-      const expiryTime = now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
-      const newTransactionId = Math.random().toString(36).substr(2, 9);
-      
-      // Розширений лог з деталями відкриття угоди
-      const expirySeconds = DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP] / 1000;
-      const expiryTimeFormatted = new Date(expiryTime).toLocaleTimeString();
-      const startTimeFormatted = new Date(now).toLocaleTimeString();
-      
-      console.log(`
-=============== TRADE OPENED ===============
-Trade ID: ${newTransactionId}
-Type: ${tradeType}
-Amount bet: ${tradeAmount.toFixed(2)} USDT
-Open time: ${startTimeFormatted}
-Expiry time: ${expiryTimeFormatted}
-Duration: ${expirySeconds} seconds
-Sdelka mode: ${sdelkaMode}
-Potential profit: ${potentialProfit.toFixed(2)} USDT
-${isWinPotentially ? 'Potential amount to add on win: ' + potentialAmountToAdd.toFixed(2) + ' USDT' : 'No balance will be added on loss'}
-Balance before: ${currentBalance.toFixed(2)} USDT
-Balance after deduction: ${balanceAfterDeduct.toFixed(2)} USDT
-=============================================
-      `);
+        console.log(`[handleTrade] Recording trade: ${tradeType} ${tradeAmount} USDT on ${pair.base}, Open: ${openPrice}, Duration: ${selectedDuration}`);
+        const createTradeResponse = await fetch('/api/record-trade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                userId: userId,
+                cryptoName: pair.base || 'UNKNOWN', // Use pair base name
+                amount: tradeAmount.toString(),
+                tradeType: tradeType,
+                openPrice: openPrice,
+                duration: selectedDuration, // Send duration string
+                expiryTime: expiryTime, // Send calculated expiry time
+                timestamp: now, // Send open time
+                // Send sdelkaMode if needed by backend for preliminary result?
+                // sdelkaMode: sdelkaMode
+            }),
+        });
 
-      // Створюємо угоду через API
-      const createTradeResponse = await fetch('/api/record-trade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userId,
-          cryptoName: pair?.base || 'BTC',
-          amount: tradeAmount.toString(),
-          tradeType: tradeType,
-          openPrice: pair?.price || 0,
-        }),
-      });
+        if (!createTradeResponse.ok) {
+            const errorData = await createTradeResponse.json().catch(() => ({ error: 'Failed to parse error response' }));
+            console.error(`[handleTrade] Failed to record trade API: ${createTradeResponse.status}`, errorData);
+            toast.error(`Ошибка создания сделки: ${errorData.message || 'Серверная ошибка'}`);
+             // *** IMPORTANT: Attempt to REVERT the balance deduction if trade recording fails ***
+             console.warn(`[handleTrade] Attempting to revert balance deduction for user ${userId}, amount ${tradeAmount}`);
+             try {
+                 await fetch('/api/balance', {
+                     method: 'POST',
+                     headers: { 'Content-Type': 'application/json' },
+                     body: JSON.stringify({
+                         user_id: userId,
+                         amount: tradeAmount, // Positive value to add back
+                         operation: 'trade_revert_failed_open',
+                         details: `Revert failed trade open ${pairId} ${tradeType} ${tradeAmount}`
+                     }),
+                 });
+                 // Re-fetch balance after revert attempt
+                 await refreshBalance();
+             } catch (revertError) {
+                 console.error("[handleTrade] CRITICAL ERROR: Failed to revert balance after failed trade record!", revertError);
+                 toast.error("Критическая ошибка! Не удалось вернуть средства после ошибки сделки.");
+             }
+            throw new Error('Failed to record trade');
+        }
 
-      if (!createTradeResponse.ok) {
-        const errorText = await createTradeResponse.text();
-        console.error(`[handleTrade] Failed to record trade API: ${errorText}`);
-        throw new Error('Ошибка создания сделки. API вернул ошибку.');
-      }
+        const tradeData = await createTradeResponse.json();
+        console.log(`[handleTrade] Trade recorded successfully via API. Response:`, tradeData);
 
-      // Парсимо відповідь
-      const tradeData = await createTradeResponse.json();
-      console.log(`[handleTrade] Trade created successfully via API. Response:`, tradeData);
+        // 4) Update LOCAL transaction list OPTIMISTICALLY
+        // Use data from API response if available, otherwise construct locally
+        const newTransaction: Transaction = {
+            id: tradeData.tradeId || `local_${Math.random().toString(16).slice(2)}`, // Use API ID or generate local temporary
+            type: tradeType,
+            amount: tradeAmount.toString(),
+            timestamp: now,
+            expiryTime: expiryTime,
+            openPrice: openPrice,
+            status: 'active', // Trade starts as active
+            preliminaryResult: tradeData.preliminaryResult, // Use if provided by API
+            duration: selectedDuration, // Store duration string
+            // Other fields (profitLoss, balanceUpdated) will be populated later
+        };
 
-      // Локальне оновлення списку угод
-      // Оскільки ця функція може бути викликана перед завантаженням угод з БД,
-      // ми додаємо нову угоду до поточного стану
-      const newTransaction: Transaction = {
-        id: tradeData.tradeId || newTransactionId,
-        type: tradeType,
-        amount: tradeAmount.toString(),
-        timestamp: now,
-        expiryTime: expiryTime,
-        openPrice: pair?.price || 0,
-        status: 'active',
-        preliminaryResult: tradeData.preliminaryResult || (sdelkaMode === 'win' ? 'win' : 'loss'),
-      };
+        // Add to the START of the local list for immediate visibility
+        setTransactions((prev) => [newTransaction, ...prev]);
 
-      // Додаємо нову угоду до списку та перезавантажуємо баланс
-      setTransactions((prev) => [newTransaction, ...prev]);
-      toast.success(tradeType === 'buy' ? 'Покупка успешна' : 'Продажа успешна');
+        toast.success(tradeType === 'buy' ? 'Покупка открыта' : 'Продажа открыта');
 
-      // Также обновляем статистику
-      fetchStatistics();
+        // 5) Optionally refresh statistics
+        fetchStatistics();
 
-      // Очистка полей и закрытие меню
-      setAmount('');
-      setShowTradeMenu(false);
-    } catch (error) {
-      console.error('[handleTrade] Error creating trade:', error);
-      toast.error(`Ошибка: ${error instanceof Error ? error.message : 'Неизвестная ошибка'}`);
+        // 6) Clear input and close menu
+        setAmount('');
+        setShowTradeMenu(false);
+
+    } catch (error: any) {
+        console.error('[handleTrade] Error during trade process:', error);
+        // Toast errors are shown within the try block where they occur
+        // If error happened after balance deduction but before trade record, balance *should* be reverted
+        // If error happened before deduction, balance wasn't touched
+        // Ensure balance state reflects reality by refreshing one last time in case of failure
+        await refreshBalance();
     } finally {
-      setIsLoading(false);
+        setIsLoading(false); // Indicate processing finished
     }
-  };
+};
+
 
   const handleTradeButtonClick = (type: 'buy' | 'sell') => {
     console.log('[handleTradeButtonClick] Opening trade menu. Current userBalance state:', userBalance);
-    setTradeType(type)
-    setShowTradeMenu(true)
+    // Check if trading is allowed based on appParams
+    if (!isTradingEnabled) {
+       console.warn("[handleTradeButtonClick] Trading is disabled via appParams.");
+       // Optionally show a specific message instead of the generic warning
+       // toast.error("Торговля временно отключена.");
+       setIsWarningOpen(true); // Show generic warning dialog
+       return;
+    }
+    setTradeType(type);
+    setShowTradeMenu(true);
   }
 
   const getTranslation = (key: keyof Translations) => {
     const translation = translations[key]
     if (translation && typeof translation === 'object' && language in translation) {
+      // Explicitly cast language to keyof typeof translation
       return translation[language as keyof typeof translation]
     }
-    return key
+    // Fallback for missing translations
+    return key.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase());
   }
 
-  // У функції loadTransactions додайте автоматичну перевірку результатів угод
-  const loadTransactions = async () => {
-    if (!userId) return;
-    
-    try {
-      const response = await fetch(`/api/transactions?user_id=${userId}&t=${Date.now()}`, {
-        headers: {
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          "Pragma": "no-cache",
-          "Expires": "0"
-        }
-      });
-      
-      if (!response.ok) {
-        console.error(`Failed to load transactions: ${response.status}`);
+ // --- Load Transactions ---
+const loadTransactions = async () => {
+    if (!userId || !isClient) {
+        console.log('[loadTransactions] Skipping: No userId or not client-side yet.');
         return;
-      }
-      
-      const data = await response.json();
-      
-      if (data.success) {
-        // Спочатку встановлюємо транзакції у стан
-        const formattedTransactions = data.transactions.map((t: any) => ({
-          id: t.id.toString(),
-          type: t.type as 'buy' | 'sell',
-          amount: t.amount,
-          timestamp: t.timestamp || t.created_at,
-          expiryTime: t.expiryTime || t.expiry_time,
-          openPrice: t.openPrice || t.open_price || parseFloat(t.amount),
-          status: t.status as 'active' | 'completed',
-          preliminaryResult: t.preliminaryResult || t.preliminary_result,
-          balanceUpdated: t.balanceUpdated || t.balance_updated,
-          profitLoss: t.profitLoss !== undefined ? t.profitLoss : (t.profit_loss ? parseFloat(t.profit_loss) : undefined),
-          duration: t.duration,
-        }));
-        
-        setTransactions(formattedTransactions);
-        
-        // Перевіряємо закриті угоди на несумісність результату з режимом
-        const completedTrades = formattedTransactions.filter((t: Transaction) => t.status === 'completed');
-        if (completedTrades.length > 0) {
-          console.log(`Перевіряємо ${completedTrades.length} закритих угод на відповідність режиму...`);
-          
-          // Отримуємо поточний режим
-          const modeResponse = await fetch(`/api/user/${userId}?t=${Date.now()}`);
-          if (modeResponse.ok) {
-            const userData = await modeResponse.json();
-            const currentMode = userData.sdelka_mode;
-            const isWin = currentMode === 'win';
-            
-            // Перевіряємо кожну закриту угоду
-            let needsFix = false;
-            for (const trade of completedTrades) {
-              if ((isWin && trade.profitLoss < 0) || (!isWin && trade.profitLoss > 0)) {
-                console.warn(`Знайдено невідповідність: угода ${trade.id}, режим ${currentMode}, результат ${trade.profitLoss}`);
-                needsFix = true;
-                break;
-              }
-            }
-            
-            // Якщо знайдено невідповідності, запускаємо виправлення всіх угод
-            if (needsFix) {
-              console.log(`Запускаємо виправлення всіх угод...`);
-              const fixResponse = await fetch('/api/check-all-trades', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, sdelkaMode: currentMode })
-              });
-              
-              if (fixResponse.ok) {
-                const fixResult = await fixResponse.json();
-                console.log(`Виправлено ${fixResult.fixed} угод`);
-                
-                // Перезавантажуємо угоди після виправлення
-                if (fixResult.fixed > 0) {
-                  loadTransactions();
-                }
-              }
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Error loading transactions:", error);
     }
-  };
 
-  const loadSdelkaMode = async () => {
-    if (!userId) {
-      console.log('No userId, cannot load sdelka_mode');
-      return;
-    }
-    
+    console.log(`[loadTransactions] Loading transactions for user ${userId}...`);
     try {
-      console.log(`🔄 Manually loading sdelka_mode for user ${userId}`);
-      
-      // Отримуємо актуальне значення з API з запобіганням кешування
+        const response = await fetch(`/api/transactions?user_id=${userId}&t=${Date.now()}`, {
+            headers: {
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        });
+
+        if (!response.ok) {
+            console.error(`[loadTransactions] Failed: ${response.status}`);
+            // Avoid setting transactions to empty on temporary server error
+            // Consider showing a toast or error message
+            return;
+        }
+
+        const data = await response.json();
+        console.log(`[loadTransactions] Received API response (first 5):`, data?.transactions?.slice(0,5));
+
+        if (data.success && Array.isArray(data.transactions)) {
+            const formattedTransactions = data.transactions.map((t: any) => {
+                // --- Data Cleaning and Type Conversion ---
+                const id = t.id?.toString() || `missing_${Math.random()}`;
+                const timestamp = parseInt(t.created_at || t.timestamp || '0', 10); // Ensure number
+                const expiryTime = parseInt(t.expiry_time || '0', 10); // Ensure number
+                const amount = t.amount?.toString() || '0'; // Ensure string
+                const openPrice = parseFloat(t.openPrice || t.open_price || '0'); // Ensure number
+                const profitLoss = (t.profitLoss !== undefined && t.profitLoss !== null)
+                    ? parseFloat(t.profitLoss)
+                    : ((t.profit_loss !== undefined && t.profit_loss !== null) ? parseFloat(t.profit_loss) : undefined); // Ensure number or undefined
+
+                return {
+                    id: id,
+                    type: t.type === 'buy' || t.type === 'sell' ? t.type : 'unknown',
+                    amount: amount,
+                    timestamp: timestamp,
+                    expiryTime: expiryTime,
+                    openPrice: openPrice,
+                    status: t.status === 'active' || t.status === 'completed' ? t.status : 'unknown',
+                    preliminaryResult: t.preliminaryResult || t.preliminary_result, // Keep as is
+                    balanceUpdated: !!(t.balanceUpdated || t.balance_updated), // Ensure boolean
+                    profitLoss: profitLoss,
+                    duration: t.duration?.toString(), // Ensure string or undefined
+                };
+            }).filter((t: Transaction | null): t is Transaction => {
+                return t !== null && 
+                       typeof t.id === 'string' && 
+                       t.id.length > 0 && 
+                       typeof t.timestamp === 'number' && 
+                       t.timestamp > 0;
+            });
+
+            // Sort by timestamp descending (newest first) locally just in case API doesn't guarantee order
+            formattedTransactions.sort((a: Transaction, b: Transaction) => b.timestamp - a.timestamp);
+
+            console.log(`[loadTransactions] Setting ${formattedTransactions.length} formatted transactions.`);
+            setTransactions(formattedTransactions);
+
+            // --- Post-Load Checks (Optional but Recommended) ---
+            // Check for locally expired but still 'active' trades from API data
+            const now = Date.now();
+            const expiredButActive = formattedTransactions.filter(
+                (trade: Transaction) => trade.status === 'active' && trade.expiryTime && trade.expiryTime < now
+            );
+
+            if (expiredButActive.length > 0) {
+                console.warn(`[loadTransactions] Found ${expiredButActive.length} trades reported as 'active' by API but past expiry time. Triggering force check.`);
+                expiredButActive.forEach((t: Transaction) => console.log(` - ID: ${t.id}, Expiry: ${new Date(t.expiryTime).toISOString()}`));
+                // Trigger the check function immediately if discrepancies found
+                triggerForceCheckTrades();
+            }
+
+        } else {
+            console.warn('[loadTransactions] API request failed or returned invalid data format.', data);
+            // Maybe set transactions to empty array if API confirms no transactions?
+            // setTransactions([]);
+        }
+    } catch (error) {
+        console.error("[loadTransactions] Error loading transactions:", error);
+        // Avoid clearing transactions on network error
+    }
+};
+
+
+  // --- Load Sdelka Mode ---
+  const loadSdelkaMode = async () => {
+    if (!userId || !isClient) {
+      console.log('[loadSdelkaMode] Skipping: No userId or not client-side yet.');
+      return 'off'; // Default
+    }
+
+    try {
+      console.log(`🔄 Loading sdelka_mode for user ${userId}...`);
       const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
         headers: {
           "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -863,344 +1018,279 @@ Balance after deduction: ${balanceAfterDeduct.toFixed(2)} USDT
           "Expires": "0"
         }
       });
-      
+
       if (response.ok) {
         const userData = await response.json();
-        const currentSdelkaMode = userData.sdelka_mode;
-        
-        // Оновлюємо стан
-        setSdelkaMode(currentSdelkaMode || 'off');
-        
-        // Зберігаємо в localStorage для використання в інших частинах додатку
-        localStorage.setItem('current_sdelka_mode', currentSdelkaMode || 'off');
-        
-        // Перевіряємо всі угоди на відповідність поточному режиму
-        verifyAndFixAllTrades(currentSdelkaMode);
-        
+        const currentSdelkaMode = userData.sdelka_mode || 'off';
+        console.log(`✅ sdelka_mode loaded: ${currentSdelkaMode}`);
+        setSdelkaMode(currentSdelkaMode);
+        localStorage.setItem('current_sdelka_mode', currentSdelkaMode);
+        // Optional: Trigger verification *after* mode is confirmed
+        // verifyAndFixAllTrades(currentSdelkaMode);
         return currentSdelkaMode;
       } else {
         console.error(`❌ Error fetching sdelka_mode: ${response.status}`);
         const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
-        // Залишимо лог про використання кешованого значення на випадок помилки API
-        console.log(`🔍 Using cached sdelka_mode: ${cachedMode}`);
+        console.log(`⚠️ Using cached sdelka_mode due to API error: ${cachedMode}`);
         setSdelkaMode(cachedMode);
         return cachedMode;
       }
     } catch (error) {
       console.error('❌ Error loading sdelka_mode:', error);
-      
-      // При помилці використовуємо значення з localStorage
       const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
+      console.log(`⚠️ Using cached sdelka_mode due to exception: ${cachedMode}`);
       setSdelkaMode(cachedMode);
-      
       return cachedMode;
     }
   };
 
-  // Додайте цю функцію для перевірки та виправлення всіх угод
+  // --- Verify and Fix All Trades (Optional, called by other functions if needed) ---
   const verifyAndFixAllTrades = async (currentSdelkaMode: string) => {
-    try {
-      const response = await fetch('/api/check-all-trades', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          userId, 
-          sdelkaMode: currentSdelkaMode 
-        })
-      });
-      
-      if (response.ok) {
-        const result = await response.json();
-        console.log(`✅ Перевірено угоди: виправлено ${result.fixed || 0}`);
-        
-        // Якщо були виправлення, оновлюємо список угод
-        if (result.fixed > 0) {
-          loadTransactions();
+     if (!userId) return;
+     console.log(`🛡️ Verifying all trades against sdelka_mode: ${currentSdelkaMode}`);
+     try {
+        const response = await fetch('/api/check-all-trades', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                userId,
+                sdelkaMode: currentSdelkaMode
+            })
+        });
+        if (response.ok) {
+            const result = await response.json();
+            console.log(`🛡️ Verification result: ${result.fixed || 0} trades fixed.`);
+            if (result.fixed > 0) {
+                console.log("🔄 Reloading transactions after fix...");
+                await loadTransactions(); // Reload if fixes were made
+            }
+        } else {
+             console.error(`🛡️ Verification API call failed: ${response.status}`)
         }
-      }
-    } catch (error) {
-      console.error('❌ Помилка при перевірці угод:', error);
-    }
+     } catch (error) {
+        console.error('❌ Error during trade verification:', error);
+     }
   };
 
-  // Додайте цей useEffect після визначення loadTransactions
+  // --- Initial Data Loading Sequence ---
   useEffect(() => {
-    if (userId) {
-      loadTransactions();
-      loadSdelkaMode(); // Також завантажуємо актуальний режим
+    if (userId && isClient) {
+      console.log("🚀 Initializing data load for user:", userId);
+      Promise.all([
+         loadSdelkaMode(),   // Load mode first
+         refreshBalance(),   // Load initial balance
+         loadTransactions() // Load initial transactions
+         // fetchStatistics() // Statistics load is handled by its own useEffect
+      ]).then(() => {
+         console.log("✅ Initial data loading sequence complete.");
+         // After initial load, start the background checker
+         // The checkExpiredTrades useEffect already handles this start logic
+      }).catch(error => {
+         console.error("💥 Error during initial data loading:", error);
+      });
     }
-  }, [userId]);
+  }, [userId, isClient]); // Trigger when userId is confirmed and client is ready
 
-  // Додамо useEffect для завантаження статистики при монтуванні компонента
-  useEffect(() => {
-    if (isClient) {
-      try {
-        const savedStats = localStorage.getItem('statistics');
-        if (savedStats) {
-          const parsedStats = JSON.parse(savedStats);
-          setStatistics(parsedStats);
-        }
-      } catch (e) {
-        console.error('❌ Помилка читання статистики з localStorage:', e);
-      }
-
+ // --- Statistics Update Interval ---
+ useEffect(() => {
+    if (isClient && userId) { // Only run if client and user ID known
+      // Fetch initially on setup
       fetchStatistics();
-      
-      // Встановлюємо інтервал для регулярного оновлення
-      const intervalId = setInterval(() => {
-        console.log('📊 Оновлення статистики за таймером');
-        fetchStatistics();
-      }, 15000); // кожні 15 секунд
-      
-      return () => clearInterval(intervalId);
-    }
-  }, [isClient]);
 
-  if (isLoading) {
-    return <div className="bg-white"></div>
+      console.log('📊 Setting up statistics update interval (15s)');
+      const intervalId = setInterval(() => {
+        console.log('📊 Updating statistics via interval...');
+        fetchStatistics();
+      }, 15000); // every 15 seconds
+
+      return () => {
+         console.log('📊 Clearing statistics update interval.');
+         clearInterval(intervalId);
+      }
+    }
+  }, [isClient, userId]); // Re-setup if userId changes
+
+
+  // Filter transactions for display (consider moving filter logic inside return if simple)
+  const tradesToDisplay = showActiveOnly
+    ? transactions.filter((trade) => trade.status === 'active')
+    : transactions;
+
+  // --- Render Logic ---
+  if (!isClient) {
+     // Render minimal placeholder or loading state during SSR or initial client mount
+     return <div className="min-h-screen bg-white animate-pulse"></div>;
+  }
+
+  if (isLoading && !pair) {
+    // Show loading only if pair data hasn't arrived yet
+    return <div className="min-h-screen bg-white flex items-center justify-center">Завантаження даних пари...</div>;
   }
 
   if (error || !pair) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-red-500">
-        {error || 'Торгова пара не знайдена.'}
+      <div className="min-h-screen flex items-center justify-center text-red-500 p-4 text-center">
+        Помилка: {error || 'Торгова пара не знайдена або не вдалося завантажити дані.'}
+        <Link href="/trading" className="block mt-4 text-blue-500 underline">Повернутися до списку</Link>
       </div>
-    )
+    );
   }
 
+  // Main Render
   return (
     <div className="min-h-screen bg-white">
-      <div className="flex flex-col h-full">
-        <div className="p-4 border-b flex items-center justify-between bg-white sticky top-0 z-10">
+      <div className="flex flex-col h-screen"> {/* Use h-screen for full height */}
+        {/* Header */}
+        <div className="p-4 border-b flex items-center justify-between bg-white sticky top-0 z-20">
           <div className="flex items-center">
-            <Link href="/trading" className="text-gray-600">
+            <Link href="/trading" className="text-gray-600 hover:text-gray-900">
               <ArrowLeft className="h-6 w-6" />
             </Link>
             <div className="ml-4 text-[#6b7280]">
-              <div className="font-medium">{pair.name}</div>
+              <div className="font-medium">{pair.name || pairId}</div>
+              {/* Optionally display current price */}
+              {/* <div className="text-xs">{pair.price ? `$${pair.price.toFixed(4)}` : 'N/A'}</div> */}
             </div>
           </div>
+           {/* Display Balance in Header */}
+           <div className="text-right">
+                <div className="text-sm text-gray-500">Баланс</div>
+                <div className="font-medium text-lg text-gray-800">
+                    {parseFloat(userBalance).toFixed(2)} USDT
+                </div>
+            </div>
         </div>
 
-        <div ref={chartContainerRef} className="w-full h-[300px]" />
+        {/* Chart */}
+        <div ref={chartContainerRef} className="w-full h-[300px] bg-gray-100 flex items-center justify-center text-gray-400">
+           {/* Placeholder if chart fails to render */}
+           {!candleData.length && <span>Завантаження даних графіка...</span>}
+        </div>
 
-        <div className="flex-1 p-4 overflow-hidden">
+        {/* Trading Panel and History */}
+        <div className="flex-1 flex flex-col overflow-hidden"> {/* Allow this section to grow and handle overflow */}
+          {/* Trade Buttons */}
           <div className="p-4 bg-white border-t">
             <div className="flex gap-4">
               <button
                 onClick={() => handleTradeButtonClick('buy')}
-                className="flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500"
+                disabled={isLoading || !isTradingEnabled} // Disable if loading or trading disabled
+                className={`flex-1 py-3 rounded-xl text-white font-medium ${
+                  isLoading || !isTradingEnabled ? 'bg-gray-400 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600'
+                }`}
               >
                 {getTranslation('buy')}
               </button>
               <button
                 onClick={() => handleTradeButtonClick('sell')}
-                className="flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444]"
+                disabled={isLoading || !isTradingEnabled} // Disable if loading or trading disabled
+                className={`flex-1 py-3 rounded-xl text-white font-medium ${
+                   isLoading || !isTradingEnabled ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#ef4444] hover:bg-red-600'
+                }`}
               >
                 {getTranslation('sell')}
               </button>
             </div>
-
-            {showTradeMenu && (
-              <div className="fixed bottom-0 left-0 right-0 bg-white z-50">
-                <div className="flex flex-col h-full">
-                  <div className="p-4 border-b flex items-center">
-                    <button onClick={() => setShowTradeMenu(false)} className="text-gray-600">
-                      <ArrowLeft className="h-6 w-6" />
-                    </button>
-                    <div className="ml-4 text-[#6b7280]">
-                      <div className="font-medium">
-                        {tradeType === 'buy' ? getTranslation('buying') : getTranslation('selling')}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-4 flex-1">
-                    <div className="mb-4">
-                      <div className="flex items-baseline gap-2">
-                        <input
-                          type="number"
-                          value={amount}
-                          onChange={(e) => {
-                            const newAmount = e.target.value;
-                            console.log('[Amount Input] Amount changed. Current userBalance state:', userBalance, 'New input value:', newAmount);
-                            setAmount(newAmount)
-                            // Очищаємо повідомлення про помилку при зміні суми
-                            if (Number(newAmount) <= Number(userBalance)) {
-                              setShowError(false)
-                              setBalanceError('')
-                            }
-                          }}
-                          className={`text-6xl bg-transparent text-[#1c1c1c] w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                            Number(amount) > Number(userBalance) ? 'border-b-2 border-red-500' : ''
-                          }`}
-                          placeholder="0"
-                        />
-                        <span className="text-3xl text-gray-400">USDT</span>
-                      </div>
-                      <div className="text-sm text-gray-400 mt-2">
-                        {getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT
-                        {balanceError && <div className="text-red-500 mt-1">{balanceError}</div>}
-                      </div>
-                      {Number(amount) > 0 && (
-                        <div
-                          className={`mt-1 text-sm ${
-                            Number(amount) > Number(userBalance) ? 'text-red-500' : 'text-green-500'
-                          }`}
-                        >
-                          {Number(amount) > Number(userBalance)
-                            ? `Недостаточно средств. Не хватает ${(
-                                Number(amount) - Number(userBalance)
-                              ).toFixed(2)} USDT`
-                            : `Достаточно средств`}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex gap-2 mb-4 overflow-x-auto">
-                      {Object.keys(DURATION_MAP).map((time) => (
-                        <button
-                          key={time}
-                          onClick={() => setSelectedDuration(time)}
-                          className={`px-4 py-2 rounded whitespace-nowrap ${
-                            selectedDuration === time
-                              ? 'bg-gray-200 text-gray-800'
-                              : 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          {time}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="p-4 border-t">
-                    <button
-                      onClick={() => {
-                        console.log(`[Submit Button] Clicked. Comparing Amount: ${Number(amount)} vs UserBalance: ${Number(userBalance)}`);
-                        handleTrade()
-                        setShowTradeMenu(false)
-                      }}
-                      disabled={
-                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
-                      }
-                      className={`w-full py-4 rounded-xl text-white font-medium ${
-                        tradeType === 'buy' ? 'bg-emerald-500' : 'bg-[#ef4444]'
-                      } ${
-                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
-                          ? 'opacity-50 cursor-not-allowed'
-                          : ''
-                      }`}
-                    >
-                      {tradeType === 'buy'
-                        ? `${getTranslation('buy')} ${pair?.base}`
-                        : `${getTranslation('sell')} ${pair?.base}`}
-                    </button>
-                    <button
-                      onClick={() => setShowTradeMenu(false)}
-                      className="w-full mt-2 py-4 text-gray-600 font-medium"
-                    >
-                      {getTranslation('back')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
-          <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
-            {/* <div className="flex gap-4 mb-4">
-              <button
-                onClick={() => setShowActiveOnly(false)}
-                className={`flex-1 py-2 rounded ${
-                  !showActiveOnly ? "bg-blue-500 text-white" : "bg-gray-200 text-black"
-                }`}
-              >
-                Все
-              </button>
-              <button
-                onClick={() => setShowActiveOnly(true)}
-                className={`flex-1 py-2 rounded ${
-                  showActiveOnly ? "bg-blue-500 text-white" : "bg-gray-200 text-black"
-                }`}
-              >
-                Активные
-              </button>
-            </div> */}{' '}
-            {/*ТУТА КНОПКИ АКТИВНЫЕ И ВСЕ СДЕЛКІ*/}
-            {tradesToDisplay.length === 0 ? (
-              <div className="text-center text-[#6b7280]">
+
+          {/* Trade History (Scrollable) */}
+          <div className="flex-1 p-4 bg-gray-50 rounded-t-xl overflow-y-auto"> {/* Added rounded top */}
+             <h2 className="text-lg font-semibold mb-3 text-gray-700">Історія угод</h2>
+            {/* Filtering Buttons (Currently Commented Out) */}
+            {/* <div className="flex gap-4 mb-4"> ... </div> */}
+
+            {transactions.length === 0 ? (
+              <div className="text-center text-[#6b7280] mt-10">
                 <div className="mb-2">
-                  <svg
-                    className="w-12 h-12 mx-auto text-gray-400"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                    />
-                  </svg>
+                   {/* Icon */}
                 </div>
                 <div>{getTranslation('noDeals')}</div>
               </div>
             ) : (
               <div className="space-y-2">
-                {/* Уже отсортированы на сервере, но для гарантии используем новую сортировку */}
-                {tradesToDisplay
-                  .sort((a, b) => b.timestamp - a.timestamp)
+                {/* Map over transactions */}
+                {transactions
+                  // .sort((a, b) => b.timestamp - a.timestamp) // Already sorted in loadTransactions
                   .map((transaction) => {
-                    // Форматуємо час
-                    const openTimeStr = transaction.timestamp ? new Date(transaction.timestamp).toLocaleTimeString() : 'N/A';
-                    const expiryTimeStr = transaction.expiryTime ? new Date(transaction.expiryTime).toLocaleTimeString() : 'N/A';
-                    const durationStr = transaction.duration || 'N/A'; // Беремо збережену тривалість
-                    const remaining = remainingTimes[transaction.id]; // Час, що залишився, зі стану
+                    const openTimeStr = transaction.timestamp ? new Date(transaction.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'N/A';
+                    const expiryTimeStr = transaction.expiryTime ? new Date(transaction.expiryTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'N/A';
+                    const durationStr = transaction.duration || 'N/A';
+                    const remaining = remainingTimes[transaction.id];
+                    const isActive = transaction.status === 'active';
                     const isCompleted = transaction.status === 'completed';
-                    const profitLossColor = transaction.profitLoss !== undefined
-                                              ? (transaction.profitLoss >= 0 ? 'text-green-500' : 'text-red-500')
-                                              : 'text-gray-500'; // Сірий, якщо результат невідомий
+
+                    // --- *** PROFIT CALCULATION UPDATE *** ---
+                    let resultDisplay = <span className="text-xs text-gray-400">Очікується</span>; // Default for pending/unknown
+                    let resultColor = 'text-gray-500';
+
+                    if (isCompleted && transaction.profitLoss !== undefined && transaction.profitLoss !== null) {
+                        const profitLoss = transaction.profitLoss;
+                        const originalAmount = parseFloat(transaction.amount);
+
+                        if (profitLoss >= 0) { // Win or Break-even
+                            const totalReturn = originalAmount + profitLoss;
+                            resultDisplay = <span>+{totalReturn.toFixed(2)} USDT</span>;
+                            resultColor = 'text-green-500';
+                        } else { // Loss
+                            // Display only the loss amount (which is negative)
+                             // resultDisplay = <span>{profitLoss.toFixed(2)} USDT</span>;
+                             // OR display total return which would be original - loss
+                             const totalReturn = originalAmount + profitLoss; // e.g. 10 + (-10) = 0
+                             resultDisplay = <span>{totalReturn.toFixed(2)} USDT</span>;
+                             resultColor = 'text-red-500';
+                        }
+                    } else if (isActive) {
+                         // Display remaining time for active trades
+                         resultDisplay = (
+                             <span className="text-xs text-blue-600 font-medium">
+                                {remaining !== undefined ? `~${remaining}s` : 'Активна'}
+                             </span>
+                         );
+                         resultColor = 'text-blue-600';
+                    }
 
                     return (
                       <div
                         key={transaction.id}
-                        className="p-3 bg-white rounded-lg shadow-sm border border-gray-100 cursor-pointer hover:bg-gray-50 text-sm" // Збільшено padding та додано тінь/бордер
+                        className="p-3 bg-white rounded-lg shadow-sm border border-gray-100 cursor-pointer hover:bg-gray-50 text-sm transition-colors duration-150"
                         onClick={() => setSelectedTrade(transaction)}
                       >
                         <div className="flex justify-between items-center mb-1">
-                          {/* Тип угоди та ID */}
+                          {/* Type and Pair */}
                           <div className={`font-medium ${transaction.type === 'buy' ? 'text-emerald-600' : 'text-red-600'}`}>
-                            {transaction.type === 'buy' ? getTranslation('buy') : getTranslation('sell')} #{transaction.id.substring(0, 5)} {/* Скорочений ID */}
+                             {transaction.type === 'buy' ? getTranslation('buy') : getTranslation('sell')} {pair.base}
+                             {/* Optional: Show short ID */}
+                             {/* <span className="text-xs text-gray-400 ml-1">#{transaction.id.substring(0, 4)}</span> */}
                           </div>
-                          {/* Статус та час, що залишився (для активних) */}
-                          {transaction.status === 'active' && (
-                            <div className="text-xs text-blue-600 font-medium">
-                              {remaining !== undefined ? `${remaining}s` : '...'}
-                            </div>
-                          )}
-                          {/* Результат (для завершених) */}
-                          {isCompleted && transaction.profitLoss !== undefined && (
-                            <div className={`font-medium ${profitLossColor}`}>
-                               {transaction.profitLoss >= 0 ? '+' : ''}
-                               {transaction.profitLoss.toFixed(2)} USDT
-                            </div>
-                          )}
+                          {/* Result or Remaining Time */}
+                          <div className={`font-medium text-right ${resultColor}`}>
+                             {resultDisplay}
+                          </div>
                         </div>
 
-                        {/* Деталі угоди */}
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600">
-                          <div>Сума:</div>
-                          <div className="text-right font-mono">{transaction.amount} USDT</div>
+                        {/* Details Grid */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-600 mt-2 border-t border-gray-100 pt-2">
+                          <div>Сума ставки:</div>
+                          <div className="text-right font-mono">{parseFloat(transaction.amount).toFixed(2)} USDT</div>
 
                           <div>Тривалість:</div>
                           <div className="text-right">{durationStr}</div>
 
-                          <div>Відкриття:</div>
+                          <div>Час відкриття:</div>
                           <div className="text-right">{openTimeStr}</div>
 
-                          <div>Закриття:</div>
-                          <div className="text-right">{expiryTimeStr}</div>
+                          {/* Show Expiry time only */}
+                          <div>Час закриття:</div>
+                           <div className="text-right">{expiryTimeStr}</div>
+                          {/* Optional: Show P/L separately if needed */}
+                           {/* {isCompleted && transaction.profitLoss !== undefined && (
+                             <>
+                                <div>Profit/Loss:</div>
+                                <div className={`text-right font-mono ${transaction.profitLoss >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                   {transaction.profitLoss >= 0 ? '+' : ''}{transaction.profitLoss.toFixed(2)}
+                                </div>
+                             </>
+                           )} */}
                         </div>
                       </div>
                     );
@@ -1210,24 +1300,140 @@ Balance after deduction: ${balanceAfterDeduct.toFixed(2)} USDT
           </div>
         </div>
 
+
+        {/* Trade Menu Modal (Appears from bottom) */}
+        {showTradeMenu && (
+            // Use a fixed position div as a modal container
+            <div className="fixed inset-0 bg-black bg-opacity-50 z-40 flex flex-col justify-end" onClick={() => setShowTradeMenu(false)}>
+                <div className="bg-white rounded-t-lg shadow-xl w-full" onClick={(e) => e.stopPropagation()}> {/* Prevent closing when clicking inside */}
+                    {/* Header */}
+                    <div className="p-4 border-b flex items-center">
+                        <button onClick={() => setShowTradeMenu(false)} className="text-gray-600 p-1 rounded hover:bg-gray-100">
+                        <ArrowLeft className="h-5 w-5" />
+                        </button>
+                        <div className="ml-4 text-gray-700 font-medium">
+                            {tradeType === 'buy' ? getTranslation('buying') : getTranslation('selling')} {pair.base}
+                        </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="p-4">
+                        {/* Amount Input */}
+                        <div className="mb-4">
+                        <label htmlFor="trade-amount" className="block text-sm font-medium text-gray-500 mb-1">Сума угоди</label>
+                        <div className="flex items-baseline gap-2 relative">
+                            <input
+                            id="trade-amount"
+                            type="number"
+                            value={amount}
+                            onChange={(e) => {
+                                const newAmount = e.target.value;
+                                setAmount(newAmount);
+                                // Basic validation visualization (optional)
+                                const numericAmount = parseFloat(newAmount);
+                                const numericBalance = parseFloat(userBalance);
+                                if (!isNaN(numericAmount) && !isNaN(numericBalance) && numericAmount > numericBalance) {
+                                    setBalanceError('Недостатньо коштів'); // Set error message
+                                } else {
+                                    setBalanceError(''); // Clear error message
+                                }
+                            }}
+                            // Style suggestion for cursor visibility: ensure sufficient padding/height
+                            className={`text-4xl font-medium bg-gray-100 border ${balanceError ? 'border-red-400' : 'border-gray-200'} rounded-lg p-3 w-full outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                            placeholder="0.00"
+                            step="0.01" // Optional step for number input
+                            min="0" // Optional min value
+                            />
+                            <span className="absolute right-4 top-1/2 transform -translate-y-1/2 text-xl text-gray-400">USDT</span>
+                        </div>
+                        <div className="text-sm text-gray-500 mt-2 flex justify-between">
+                            <span>{getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT</span>
+                            {/* Display balance error inline */}
+                            {balanceError && <span className="text-red-500">{balanceError}</span>}
+                        </div>
+
+                        </div>
+
+                        {/* Duration Selection */}
+                        <div className="mb-4">
+                             <label className="block text-sm font-medium text-gray-500 mb-1">Тривалість</label>
+                             <div className="flex gap-2 flex-wrap"> {/* Use flex-wrap for smaller screens */}
+                            {Object.keys(DURATION_MAP).map((time) => (
+                                <button
+                                key={time}
+                                onClick={() => setSelectedDuration(time)}
+                                className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                                    selectedDuration === time
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                }`}
+                                >
+                                {time}
+                                </button>
+                            ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Footer / Action Buttons */}
+                    <div className="p-4 border-t bg-gray-50 rounded-b-lg">
+                        <button
+                            onClick={() => {
+                                // Double check conditions before calling handleTrade
+                                const numericAmount = parseFloat(amount);
+                                const numericBalance = parseFloat(userBalance);
+                                if (amount && !isNaN(numericAmount) && numericAmount > 0 && numericAmount <= numericBalance) {
+                                    handleTrade();
+                                    // setShowTradeMenu(false); // handleTrade now closes the menu on success/finally
+                                } else {
+                                     if (isNaN(numericAmount) || numericAmount <= 0) toast.error("Введіть коректну суму більше нуля.");
+                                     else if (numericAmount > numericBalance) toast.error("Недостатньо коштів.");
+                                     else toast.error("Перевірте суму угоди."); // Generic fallback
+                                }
+                            }}
+                            disabled={isLoading || !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance)}
+                            className={`w-full py-3 rounded-lg text-white font-semibold text-lg transition-opacity ${
+                                tradeType === 'buy' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-[#ef4444] hover:bg-red-600'
+                            } ${
+                                isLoading || !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance)
+                                ? 'opacity-50 cursor-not-allowed'
+                                : ''
+                            }`}
+                            >
+                            {isLoading ? 'Обробка...' : (tradeType === 'buy' ? getTranslation('buy') : getTranslation('sell'))}
+                        </button>
+                        {/* Optional Cancel Button */}
+                         {/* <button
+                            onClick={() => setShowTradeMenu(false)}
+                            className="w-full mt-2 py-3 text-gray-600 font-medium hover:bg-gray-100 rounded-lg"
+                            >
+                            {getTranslation('back')}
+                         </button> */}
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Modals */}
         <TradeDetailsModal
           isOpen={!!selectedTrade}
-          trade={selectedTrade!}
+          trade={selectedTrade!} // Pass selected trade
           onClose={() => setSelectedTrade(null)}
         />
 
         <WarningDialog
           isOpen={isWarningOpen}
           onClose={() => setIsWarningOpen(false)}
-          title="Уведомление"
-          message="На данный момент вы не можете открыть сделку"
+          title="Повідомлення"
+          message="На даний момент ви не можете відкрити угоду. Торгівля може бути вимкнена."
         />
       </div>
 
-      {showError && (
-        <div className="fixed top-4 right-4 bg-red-500 text-white px-4 py-2 rounded shadow-lg z-50">
-          {balanceError}
-          <button onClick={() => setShowError(false)} className="ml-2 font-bold">
+      {/* Global Toast Error Display */}
+      {showError && balanceError && (
+        <div className="fixed top-4 right-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded shadow-lg z-50 flex items-center gap-2">
+          <span>{balanceError}</span>
+          <button onClick={() => { setShowError(false); setBalanceError(''); }} className="font-bold text-red-700 hover:text-red-900">
             ×
           </button>
         </div>

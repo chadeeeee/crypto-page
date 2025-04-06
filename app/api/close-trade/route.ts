@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { pool } from '@/lib/db-server';
+import { updateWinningTrade } from '@/lib/direct-trade-update';
 
 export async function POST(request: Request) {
   try {
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
 
     // Серверний лог про отримання запиту
     console.log(`
-========= TRADE CLOSING REQUEST - SERVER SIDE =========
+========= MANUAL TRADE CLOSING REQUEST =========
 User ID: ${user_id}
 Trade ID: ${trade_id}
 Trade Amount: ${trade_amount}
@@ -45,57 +46,134 @@ Timestamp: ${new Date().toISOString()}
       // Розраховуємо прибуток і новий баланс
       const tradeAmount = parseFloat(trade_amount);
       const isWin = Math.random() > 0.5; // Симуляція перемоги/програшу
-      const profitPercent = isWin ? 0.95 : -1.0; // 95% прибутку або повна втрата
+      const profitPercent = isWin ? 0.8 : -1.0; // 80% прибутку або повна втрата
       const profit = tradeAmount * profitPercent;
-      const newBalance = currentBalance + (isWin ? tradeAmount + profit : 0);
+      
+      // !!! ВАЖЛИВО: При виграші додаємо і початкову ставку, і прибуток !!!
+      const totalAmountToAdd = isWin ? tradeAmount + profit : 0;
+      const newBalance = currentBalance + totalAmountToAdd;
 
       // Более подробное логирование
       console.log(`
-========= TRADE CLOSED - SERVER SIDE =========
+========= TRADE CLOSED MANUALLY - SERVER SIDE =========
 User ID: ${user_id}
 Trade ID: ${trade_id}
 Result: ${isWin ? 'WIN 🟢' : 'LOSS 🔴'}
 Previous Balance: ${currentBalance} USDT
+Original Stake: ${tradeAmount.toFixed(2)} USDT
 Profit Amount: ${profit.toFixed(2)} USDT (${profitPercent * 100}%)
-Amount to Add to Balance: ${isWin ? tradeAmount + profit : 0} USDT
+Total Amount to Add: ${totalAmountToAdd.toFixed(2)} USDT (Original Stake + Profit)
 New Balance: ${newBalance} USDT
 ==============================
       `);
+      
+      if (isWin) {
+        // ОНОВЛЕНО: Для виграшних трейдів використовуємо спеціалізовану функцію updateWinningTrade
+        // Звільняємо клієнта, оскільки updateWinningTrade сама створює підключення
+        client.release();
+        
+        console.log(`[MANUAL-CLOSE] Використовуємо спеціалізовану функцію для оновлення балансу`);
+        const updateSuccess = await updateWinningTrade(
+          user_id,
+          trade_id,
+          tradeAmount,  // Початкова ставка
+          profit        // Прибуток
+        );
+        
+        if (updateSuccess) {
+          console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено через спеціалізовану функцію`);
+          return NextResponse.json({ 
+            message: "Trade closed successfully",
+            balance_updated: true,
+            new_balance: newBalance
+          }, { status: 200 });
+        } else {
+          console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію, продовжуємо звичайним способом`);
+          // Отримуємо новий клієнт для продовження
+          const newClient = await pool.connect();
+          try {
+            // Оновлюємо баланс напряму
+            await newClient.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
+            
+            // Зберігаємо результат у таблицю логів
+            await newClient.query(`
+              CREATE TABLE IF NOT EXISTS trade_logs (
+                id SERIAL PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                trade_id TEXT NOT NULL,
+                trade_type TEXT NOT NULL,
+                amount NUMERIC NOT NULL,
+                profit NUMERIC NOT NULL,
+                previous_balance NUMERIC NOT NULL,
+                new_balance NUMERIC NOT NULL,
+                is_win BOOLEAN NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+              )
+            `);
 
-      // Оновлюємо баланс
-      await client.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
+            await newClient.query(`
+              INSERT INTO trade_logs (
+                user_id, trade_id, trade_type, amount, profit, 
+                previous_balance, new_balance, is_win
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+                currentBalance, newBalance, isWin]);
+                
+          } finally {
+            newClient.release();
+          }
+          
+          return NextResponse.json({ 
+            message: "Trade closed successfully (fallback method)",
+            balance_updated: true,
+            new_balance: newBalance
+          }, { status: 200 });
+        }
+      } else {
+        // Для програшу просто позначаємо трейд як завершений, баланс не змінюється
+        
+        // Зберігаємо результат у таблицю логів
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS trade_logs (
+            id SERIAL PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            trade_id TEXT NOT NULL,
+            trade_type TEXT NOT NULL,
+            amount NUMERIC NOT NULL,
+            profit NUMERIC NOT NULL,
+            previous_balance NUMERIC NOT NULL,
+            new_balance NUMERIC NOT NULL,
+            is_win BOOLEAN NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
 
-      // Зберігаємо результат у таблицю логів
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS trade_logs (
-          id SERIAL PRIMARY KEY,
-          user_id TEXT NOT NULL,
-          trade_id TEXT NOT NULL,
-          trade_type TEXT NOT NULL,
-          amount NUMERIC NOT NULL,
-          profit NUMERIC NOT NULL,
-          previous_balance NUMERIC NOT NULL,
-          new_balance NUMERIC NOT NULL,
-          is_win BOOLEAN NOT NULL,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      await client.query(`
-        INSERT INTO trade_logs (
-          user_id, trade_id, trade_type, amount, profit, 
-          previous_balance, new_balance, is_win
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-          currentBalance, newBalance, isWin]);
-
-    } finally {
+        await client.query(`
+          INSERT INTO trade_logs (
+            user_id, trade_id, trade_type, amount, profit, 
+            previous_balance, new_balance, is_win
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+            currentBalance, currentBalance, isWin]);
+        
+        // Оновлюємо статус трейду в таблиці транзакцій
+        const transactionsTable = `transactions_${user_id}`;
+        await client.query(`
+          UPDATE ${transactionsTable}
+          SET status = 'completed', balance_updated = true
+          WHERE id = $1
+        `, [trade_id]);
+        
+        client.release();
+        return NextResponse.json({ message: "Trade closed successfully (loss)" }, { status: 200 });
+      }
+    } catch (error) {
+      console.error("Error closing trade:", error);
       client.release();
+      return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-
-    return NextResponse.json({ message: "Trade closed successfully" }, { status: 200 });
   } catch (error) {
-    console.error("Error closing trade:", error);
+    console.error("Error parsing request:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

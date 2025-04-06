@@ -136,21 +136,36 @@ export function setupActivityTracking(): void {
   // Перезаписуємо метод removeChild для відстеження закриття модальних вікон
   const originalRemoveChild = Node.prototype.removeChild;
   Node.prototype.removeChild = function<T extends Node>(child: T): T {
+    // Перевіряємо, чи справді child є дочірнім елементом
+    if (!this.contains(child)) {
+      console.warn('ActivityLogger: Спроба видалити вузол, який не є дочірнім. Операцію пропущено.');
+      return child; // Повертаємо вузол без видалення
+    }
+    
     if (child instanceof HTMLElement) {
       if (
         child.classList?.contains('modal') || 
         child.querySelector('.modal') ||
         child.classList?.contains('fixed') && child.classList?.contains('inset-0')
       ) {
-        logUserActivity('modal_close', {
-          id: child.id || '',
-          classes: Array.from(child.classList || []).join(' '),
-          content: child.innerText?.substring(0, 100)
-        });
+        try {
+          logUserActivity('modal_close', {
+            id: child.id || '',
+            classes: Array.from(child.classList || []).join(' '),
+            content: child.innerText?.substring(0, 100)
+          });
+        } catch (e) {
+          console.error('Помилка при логуванні закриття модального вікна:', e);
+        }
       }
     }
     
-    return originalRemoveChild.call(this, child);
+    try {
+      return originalRemoveChild.call(this, child);
+    } catch (error) {
+      console.warn('ActivityLogger: Помилка при видаленні вузла:', error);
+      return child; // Повертаємо вузол без видалення у випадку помилки
+    }
   };
   
   // Відстеження змін в полях вводу
