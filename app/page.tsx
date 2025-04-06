@@ -96,6 +96,21 @@ const INITIAL_CRYPTOS: Omit<Crypto, 'balance' | 'price' | 'change' | 'name' | 'i
   },
 ]
 
+// Fallback rates for frontend display (should ideally match backend)
+const FALLBACK_RATES_FRONTEND = {
+  RUB: 0.011,
+  KZT: 0.0022,
+  BYN: 0.31,
+  BTC: 62000,
+  ETH: 3000,
+  SOL: 150,
+  NOT: 0.2,
+  USDT: 1,
+  USDC: 1,
+  TON: 5.5,
+  // Add others as needed
+};
+
 const getFullCurrencyData = (id: CurrencyId): Currency => {
   const base = INITIAL_CURRENCIES.find((c) => c.id === id) || {
     id: 'RUB',
@@ -195,7 +210,7 @@ export default function Home({
   const [isExchangeOpen, setIsExchangeOpen] = useState(false)
 
   const fromCurrency: Currency = getFullCurrencyData('RUB')
-  const toCurrency: Crypto = getFullCryptoData('BTC')
+  const toCurrency: Crypto = getFullCryptoData('USDT')
 
   const [language, setLanguage] = useState<Language>('ru')
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false)
@@ -356,64 +371,66 @@ export default function Home({
 
   const fetchCryptoBalances = async () => {
     if (!userId || userId === '0') {
-      console.log('[fetchCryptoBalances] Пропуск запиту: недійсний userId', userId)
-      setTotalBalance('0.00')
-      setRawBalanceData({})
-      return
+      console.log('[fetchCryptoBalances] Skipping fetch: Invalid userId', userId);
+      setTotalBalance('0.00');
+      setRawBalanceData({});
+      setCryptoExchangeRates({}); // Clear rates if no user
+      return;
     }
     try {
-      console.log(`[fetchCryptoBalances] Запит для userId: ${userId}...`)
+      console.log(`[fetchCryptoBalances] Fetching for userId: ${userId}...`);
+      // Fetch balances and the calculated total from the backend
       const response = await fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
         cache: 'no-store',
-      })
-      const responseText = await response.text()
-      console.log('[fetchCryptoBalances] Текст відповіді API:', responseText)
+      });
+      const responseText = await response.text();
+      console.log('[fetchCryptoBalances] API Response Text:', responseText);
       if (!response.ok) {
-        console.error(`[fetchCryptoBalances] Статус помилки API: ${response.status}`)
-        try {
-          const errorData = JSON.parse(responseText)
-          console.error('[fetchCryptoBalances] Дані помилки API:', errorData)
-          throw new Error(errorData.error || `Помилка отримання балансів: ${response.status}`)
-        } catch (parseError) {
-          throw new Error(`Помилка отримання балансів: ${response.status} - ${responseText}`)
-        }
+        console.error(`[fetchCryptoBalances] API Error Status: ${response.status}`);
+        throw new Error(`Failed to fetch balances: ${response.status} - ${responseText}`);
       }
-      const data = JSON.parse(responseText)
-      console.log('[fetchCryptoBalances] Розібрані дані API:', data)
+      
+      const data = JSON.parse(responseText);
+      console.log('[fetchCryptoBalances] Parsed API Data:', data);
+
       if (data.success && data.rawData && data.totalUsdtBalance !== undefined) {
-        console.log(
-          '[fetchCryptoBalances] Встановлення стану. RawData:',
-          data.rawData,
-          'TotalUSDT:',
-          data.totalUsdtBalance,
-        )
-        setRawBalanceData(data.rawData)
-        setTotalBalance(data.totalUsdtBalance.toString())
-        const rates: Record<string, number> = {
-          USDT: 1,
-          BTC: 66000, // Текущий курс BTC-USDT
-          ETH: 3070,  // Текущий курс ETH-USDT
-          SOL: 143,   // Текущий курс SOL-USDT
-          // Добавьте другие криптовалюты по необходимости
-        }
-        console.log('[fetchCryptoBalances] Используем статические курсы:', rates)
-        setCryptoExchangeRates(rates)
+        console.log('[fetchCryptoBalances] Setting state. RawData:', data.rawData, 'TotalUSDT:', data.totalUsdtBalance);
+        setRawBalanceData(data.rawData);
+        setTotalBalance(data.totalUsdtBalance.toString());
+
+        // --- Fetch or use known rates for display --- 
+        const displayRates: Record<string, number> = { ...FALLBACK_RATES_FRONTEND }; // Use frontend fallbacks
+
+        // If backend provided rates (optional, not implemented here), merge them:
+        // if (data.rates) { 
+        //   Object.assign(displayRates, data.rates); 
+        // }
+
+        // Ensure all currencies in rawData have a rate (use fallback if needed)
+        Object.keys(data.rawData).forEach(currencyKey => {
+            const upperKey = currencyKey.toUpperCase();
+            if (displayRates[upperKey] === undefined) {
+                 console.warn(`[fetchCryptoBalances] No rate found for ${upperKey}, using fallback 0`);
+                 displayRates[upperKey] = FALLBACK_RATES_FRONTEND[upperKey] || 0; // Add missing rate using fallback
+            }
+        });
+
+        console.log('[fetchCryptoBalances] Using display rates:', displayRates);
+        setCryptoExchangeRates(displayRates); // Store the rates for rendering
+
       } else {
-        console.warn(
-          '[fetchCryptoBalances] Відповідь API не містить очікуваних даних або success=false',
-          data,
-        )
-        setRawBalanceData({})
-        setTotalBalance('0.00')
-        setCryptoExchangeRates({})
+        console.warn('[fetchCryptoBalances] API response missing expected data or success=false', data);
+        setRawBalanceData({});
+        setTotalBalance('0.00');
+        setCryptoExchangeRates({});
       }
     } catch (error) {
-      console.error('[fetchCryptoBalances] Помилка:', error)
-      setRawBalanceData({})
-      setTotalBalance('0.00')
-      setCryptoExchangeRates({})
+      console.error('[fetchCryptoBalances] Error:', error);
+      setRawBalanceData({});
+      setTotalBalance('0.00');
+      setCryptoExchangeRates({});
     }
-  }
+  };
 
   useEffect(() => {
     if (userId && userId !== '0') {
@@ -745,7 +762,7 @@ export default function Home({
     return <div className="min-h-screen bg-white flex items-center justify-center"></div>
   }
 
-  console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
+  // console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
 
   console.log(
     '[Render] Рендеринг балансів криптовалют. rawBalanceData:',
@@ -869,9 +886,10 @@ export default function Home({
             {currencies
                 .filter((fiat) => fiat.isVisible)
                 .map((fiat) => {
-                  const fiatKey = fiat.id.toLowerCase()
-                  const balanceStr = rawBalanceData[fiatKey] || '0'
-                  const balanceNum = parseFloat(balanceStr) || 0
+                  const fiatKey = fiat.id.toLowerCase();
+                  const balanceStr = rawBalanceData[fiatKey] || '0';
+                  const balanceNum = parseFloat(balanceStr) || 0;
+                  const rate = cryptoExchangeRates[fiat.id.toUpperCase()] || 0;
 
                   return (
                     <div
@@ -896,7 +914,7 @@ export default function Home({
                           {balanceNum.toFixed(2)} {fiat.id}
                         </div>
                         <div className="text-sm text-gray-600">
-                          ≈ ${(balanceNum * (fiat.id === 'RUB' ? 0.011 : 1)).toFixed(2)}
+                          ≈ ${(balanceNum * rate).toFixed(2)}
                         </div>
                       </div>
                     </div>
@@ -920,11 +938,11 @@ export default function Home({
               {cryptos
                 .filter((crypto) => crypto.isVisible)
                 .map((crypto) => {
-                  const cryptoKey = crypto.id.toLowerCase()
-                  const balanceStr = rawBalanceData[cryptoKey] || '0'
-                  const balanceNum = parseFloat(balanceStr) || 0
-                  const cryptoRate = cryptoExchangeRates[crypto.id.toUpperCase()] || 0
-                  const usdEquivalent = balanceNum * cryptoRate
+                  const cryptoKey = crypto.id.toLowerCase();
+                  const balanceStr = rawBalanceData[cryptoKey] || '0';
+                  const balanceNum = parseFloat(balanceStr) || 0;
+                  const cryptoRate = cryptoExchangeRates[crypto.id.toUpperCase()] || 0;
+                  const usdEquivalent = balanceNum * cryptoRate;
 
                   return (
                     <div
@@ -963,50 +981,6 @@ export default function Home({
               <Settings2 className="w-5 h-5" />
               <span className="text-sm">{homeTranslations.settings[language]}</span>
             </Link>
-          </div>
-
-          <div className="p-4 mt-4">
-            <h2 className="text-lg font-semibold text-gray-700 mb-3">
-              {/* {homeTranslations.fiatCurrenciesTitle?.[language] || 'Fiat Currencies'} */}
-            </h2>
-            <div className="space-y-2">
-              {/* {currencies
-                .filter((fiat) => fiat.isVisible)
-                .map((fiat) => {
-                  const fiatKey = fiat.id.toLowerCase()
-                  const balanceStr = rawBalanceData[fiatKey] || '0'
-                  const balanceNum = parseFloat(balanceStr) || 0
-
-                  return (
-                    <div
-                      key={fiat.id}
-                      className="flex items-center justify-between p-3 rounded bg-white shadow-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shadow-sm ${fiat.bgColor}`}
-                        >
-                          <span className={`text-xl font-bold ${fiat.textColor}`}>
-                            {fiat.symbol}
-                          </span>
-                        </div>
-                        <div>
-                          <div className="font-medium text-gray-900">{fiat.name}</div>
-                          <div className="text-sm text-gray-600">{fiat.id}</div>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-medium text-gray-800">
-                          {balanceNum.toFixed(2)} {fiat.id}
-                        </div>
-                        <div className="text-sm text-gray-600">
-                          ≈ ${(balanceNum * (fiat.id === 'RUB' ? 0.011 : 1)).toFixed(2)}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })} */}
-            </div>
           </div>
 
           <div className="space-y-3 mt-6">

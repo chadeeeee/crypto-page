@@ -12,7 +12,7 @@ const pool = new Pool({
   database: process.env.DB_NAME || "btsetrade",
   max: 20, // Максимальна кількість клієнтів у пулі
   idleTimeoutMillis: 30000, // Час простою перед закриттям клієнта
-  connectionTimeoutMillis: 2000, // Збільшимо час очікування підключення для Vercel
+  connectionTimeoutMillis: 5000, // Збільшимо час очікування підключення для Vercel
 });
 
 pool.on('error', (err, client) => {
@@ -85,6 +85,76 @@ async function getPrice(symbol: string): Promise<number> {
   }
 }
 
+// Fallback rates (used if Binance API fails)
+const FALLBACK_RATES = {
+  RUB: 0.011,
+  KZT: 0.0022,
+  BYN: 0.31,
+  BTC: 62000,
+  ETH: 3000,
+  SOL: 150,
+  NOT: 0.2,
+  USDT: 1,
+  USDC: 1,
+  TON: 5.5,
+  // Add other fallbacks as needed
+};
+
+// --- Helper Function to Get Live Rate (USDT) --- 
+async function getUsdtRate(currency: string): Promise<number> {
+  const upperCurrency = currency.toUpperCase();
+  console.log(`[getUsdtRate] Getting rate for: ${upperCurrency}`); // Log requested currency
+
+  if (upperCurrency === 'USDT') {
+      console.log(`[getUsdtRate] Rate for USDT is 1`);
+      return 1;
+  }
+
+  // Determine symbol based on type (Fiat vs Crypto)
+  // Assuming fiat might be RUB, KZT, BYN - adjust if needed
+  const isFiat = ['RUB', 'KZT', 'BYN'].includes(upperCurrency);
+  const symbol = isFiat ? `${upperCurrency}USDT` : `${upperCurrency}USDT`;
+  console.log(`[getUsdtRate] Using Binance symbol: ${symbol}`); // Log symbol used
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 seconds timeout
+
+    const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`, {
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const fallbackRate = FALLBACK_RATES[upperCurrency] || 0;
+      console.warn(`[getUsdtRate] ⚠️ Binance API failed for ${symbol}: ${response.status}. Using fallback: ${fallbackRate}`);
+      return fallbackRate;
+    }
+
+    const data = await response.json();
+    const price = parseFloat(data.price);
+
+    if (!isNaN(price) && price > 0) {
+      // For Fiat (RUBUSDT), the price is directly the rate (USDT per 1 RUB)
+      // For Crypto (BTCUSDT), the price is directly the rate (USDT per 1 BTC)
+       console.log(`[getUsdtRate] 💰 Rate fetched for ${symbol}: ${price}`);
+      return price;
+    } else {
+      const fallbackRate = FALLBACK_RATES[upperCurrency] || 0;
+      console.warn(`[getUsdtRate] ⚠️ Binance API returned invalid price for ${symbol}: ${data.price}. Using fallback: ${fallbackRate}`);
+      return fallbackRate;
+    }
+  } catch (error: any) {
+    const fallbackRate = FALLBACK_RATES[upperCurrency] || 0;
+    if (error.name === 'AbortError') {
+      console.error(`[getUsdtRate] ❌ Timeout fetching rate for ${symbol}. Using fallback: ${fallbackRate}`);
+    } else {
+      console.error(`[getUsdtRate] ❌ Error fetching rate for ${symbol}. Using fallback: ${fallbackRate}. Error:`, error);
+    }
+    return fallbackRate;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get('user_id');
@@ -97,94 +167,95 @@ export async function GET(request: NextRequest) {
   console.log(`[API /crypto-balances] Fetching balances for user: ${userId}`);
   const sanitizedUserId = userId.replace(/[^a-zA-Z0-9_]/g, '_');
   const userTableName = `user_${sanitizedUserId}`;
-  const balancesTableName = `balances_${sanitizedUserId}`; // Таблиця з деталями балансів
+  const balancesTableName = `balances_${sanitizedUserId}`; 
 
   let client;
   try {
     client = await pool.connect();
 
-    let totalUsdtBalance = 0;
     let rawData: Record<string, string> = {};
-
-    // 1. Отримуємо основний баланс з user_{userId}
+    let calculatedTotalUsdtBalance = 0;
+    
+    // --- 1. Get ONLY the main balance from user_{userId} table --- 
+    // THIS IS THE ONLY SOURCE FOR totalUsdtBalance
     try {
-      const userTableExistsResult = await client.query(
-        `SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1);`,
-        [userTableName]
-      );
-
-      if (userTableExistsResult.rows[0]?.exists) {
-        const userResult = await client.query(`SELECT balance FROM "${userTableName}" LIMIT 1`);
-        if (userResult.rows.length > 0 && userResult.rows[0].balance !== null) {
-          totalUsdtBalance = parseFloat(userResult.rows[0].balance) || 0;
-          console.log(`[API /crypto-balances] Fetched main balance from ${userTableName}: ${totalUsdtBalance}`);
-        } else {
-          console.log(`[API /crypto-balances] No balance data found in ${userTableName}`);
-        }
-      } else {
-        console.log(`[API /crypto-balances] Table ${userTableName} does not exist.`);
-      }
-    } catch (userTableError) {
-        console.error(`[API /crypto-balances] Error fetching from ${userTableName}:`, userTableError);
-        // Не перериваємо, спробуємо отримати деталі
-    }
-
-
-    // 2. Отримуємо детальні баланси з balances_{userId}
-    try {
-        const balancesTableExistsResult = await client.query(
-          `SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1);`,
-          [balancesTableName]
+        const userTableExistsResult = await client.query(
+            `SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1);`,
+            [userTableName]
         );
-
-        if (balancesTableExistsResult.rows[0]?.exists) {
-            const balancesResult = await client.query(`SELECT * FROM "${balancesTableName}" LIMIT 1`);
-            if (balancesResult.rows.length > 0) {
-                rawData = balancesResult.rows[0]; // Беремо весь рядок як rawData
-                // Видаляємо системні поля, якщо вони є (наприклад, 'id', 'user_id')
-                delete rawData.id;
-                delete rawData.user_id;
-                console.log(`[API /crypto-balances] Fetched detailed balances from ${balancesTableName}:`, rawData);
-
-                 // --- ОПЦІОНАЛЬНО: Перерахунок totalUsdtBalance на основі деталей, якщо потрібно ---
-                 // Якщо totalUsdtBalance з user_ таблиці не є авторитетним,
-                 // розкоментуйте і адаптуйте цей блок для розрахунку суми з деталей
-                 /*
-                 let calculatedTotal = 0;
-                 const rates = await Promise.all(
-                    Object.keys(rawData).map(currency => getPrice(currency.toUpperCase()))
-                 );
-                 Object.keys(rawData).forEach((currency, index) => {
-                    const balance = parseFloat(rawData[currency]) || 0;
-                    calculatedTotal += balance * (rates[index] || 0); // Потрібна функція getPrice
-                 });
-                 // totalUsdtBalance = calculatedTotal; // Використовуємо розраховану суму
-                 console.log(`[API /crypto-balances] Recalculated total balance from details: ${calculatedTotal}`);
-                 */
-                 // --- ---
-
+        if (userTableExistsResult.rows[0]?.exists) {
+            const userResult = await client.query(`SELECT balance FROM "${userTableName}" LIMIT 1`);
+            if (userResult.rows.length > 0 && userResult.rows[0].balance !== null) {
+                calculatedTotalUsdtBalance = parseFloat(userResult.rows[0].balance);
+                console.log(`[API /crypto-balances] ✅ Using ONLY the balance from ${userTableName}: ${calculatedTotalUsdtBalance}`);
             } else {
-               console.log(`[API /crypto-balances] No data found in ${balancesTableName}`);
+                console.log(`[API /crypto-balances] ⚠️ Balance field is null or missing in ${userTableName}. Using 0.`);
             }
         } else {
-           console.log(`[API /crypto-balances] Table ${balancesTableName} does not exist.`);
+             console.log(`[API /crypto-balances] ⚠️ User table ${userTableName} does not exist. Using balance 0.`);
         }
-    } catch(balancesTableError) {
-        console.error(`[API /crypto-balances] Error fetching from ${balancesTableName}:`, balancesTableError);
+    } catch (e) {
+        console.error(`[API /crypto-balances] Error checking/reading main balance from ${userTableName}:`, e);
     }
 
-    // Якщо rawData порожній після спроб, ініціалізуємо хоча б USDT з основного балансу
-    if (Object.keys(rawData).length === 0) {
-       rawData.usdt = totalUsdtBalance.toString();
-       console.log('[API /crypto-balances] No detailed balances found, using main balance for rawData USDT.');
+    // --- 2. Fetch detailed balances ONLY from balances_{userId} ---
+    // This is used ONLY for rawData, not for totalUsdtBalance
+    rawData = {}; // Start with empty rawData
+    try {
+         const balancesTableExistsResult = await client.query(
+            `SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1);`,
+            [balancesTableName]
+         );
+         if (balancesTableExistsResult.rows[0]?.exists) {
+            const balancesResult = await client.query(`SELECT * FROM "${balancesTableName}" LIMIT 1`);
+            if (balancesResult.rows.length > 0) {
+                 const detailedBalances = balancesResult.rows[0];
+                 delete detailedBalances.id; // Remove non-balance columns
+                 delete detailedBalances.user_id;
+                 console.log(`[API /crypto-balances] Fetched detailed balances from ${balancesTableName}:`, detailedBalances);
+                 // Populate rawData *only* from this table
+                 for (const key in detailedBalances) {
+                     const valStr = detailedBalances[key]?.toString();
+                     const valNum = parseFloat(valStr);
+                     // Include only if value is positive number
+                     if (valStr && !isNaN(valNum) && valNum > 0) { 
+                         rawData[key.toLowerCase()] = valStr;
+                     }
+                 }
+                 console.log(`[API /crypto-balances] Using detailed balances from ${balancesTableName} as primary rawData:`, rawData);
+            } else {
+                 console.log(`[API /crypto-balances] No data row found in ${balancesTableName}. RawData remains empty.`);
+            }
+         } else {
+            console.log(`[API /crypto-balances] Detailed balance table ${balancesTableName} does not exist. RawData remains empty.`);
+         }
+    } catch (balancesTableError) {
+         console.error(`[API /crypto-balances] Error fetching from detailed table ${balancesTableName}:`, balancesTableError);
+         rawData = {}; // Ensure rawData is empty on error
     }
 
+    // --- Clean final rawData (should already be clean, but belts and suspenders) ---
+    const finalRawData: Record<string, string> = {};
+    for (const key in rawData) {
+        const val = parseFloat(rawData[key]);
+        if (!isNaN(val) && val > 0) {
+             finalRawData[key] = rawData[key];
+        }
+    }
+    console.log(`[API /crypto-balances] Final rawData from balances_${userId}:`, JSON.stringify(finalRawData));
+
+    // --- DO NOT CALCULATE TOTAL FROM CURRENCIES ---
+    // Skip the calculation previously done here
+    // calculatedTotalUsdtBalance is already set from user_{userId}.balance
 
     // Повертаємо результат
+    // rawData contains individual balances from balances_ table
+    // totalUsdtBalance is from user_{userId}.balance ONLY
+    console.log(`[API /crypto-balances] Returning response with totalUsdtBalance ${calculatedTotalUsdtBalance} (from ${userTableName}.balance ONLY)`); 
     return NextResponse.json({
       success: true,
-      rawData: rawData, // Детальні баланси з balances_{userId}
-      totalUsdtBalance: totalUsdtBalance // Загальний баланс з user_{userId}
+      rawData: finalRawData, 
+      totalUsdtBalance: calculatedTotalUsdtBalance
     });
 
   } catch (error) {
@@ -194,7 +265,7 @@ export async function GET(request: NextRequest) {
         success: false,
         error: 'Failed to fetch balances',
         details: errorMessage,
-        rawData: {}, // Повертаємо порожній об'єкт при помилці
+        rawData: {}, 
         totalUsdtBalance: 0
       }, { status: 500 });
   } finally {

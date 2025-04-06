@@ -12,7 +12,7 @@ const pool = new Pool({
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { user_id, amount, type, status, trade_log } = body;
+    const { user_id, amount, type, status, trade_log, original_currency, original_amount } = body;
     
     // Виводимо лог, якщо він є
     if (trade_log) {
@@ -35,16 +35,55 @@ export async function POST(request: Request) {
           amount NUMERIC NOT NULL,
           type TEXT NOT NULL,
           status TEXT NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'USDT',
+          original_currency TEXT,
+          original_amount NUMERIC,
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
       `);
 
+      // Додаємо колонки, якщо вони не існують
+      await client.query(`
+        DO $$ 
+        BEGIN 
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'currency'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN currency TEXT DEFAULT 'USDT' NOT NULL;
+          END IF;
+          
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'original_currency'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN original_currency TEXT;
+          END IF;
+          
+          IF NOT EXISTS (
+            SELECT FROM information_schema.columns 
+            WHERE table_name = 'deposits' AND column_name = 'original_amount'
+          ) THEN 
+            ALTER TABLE deposits ADD COLUMN original_amount NUMERIC;
+          END IF;
+        END $$;
+      `);
+
       // Додаємо запис
-      const result = await client.query(`
-        INSERT INTO deposits (user_id, amount, type, status)
-        VALUES ($1, $2, $3, $4)
-        RETURNING *
-      `, [user_id, amount, type, status]);
+      let result;
+      if (original_currency && original_amount) {
+        result = await client.query(`
+          INSERT INTO deposits (user_id, amount, type, status, currency, original_currency, original_amount)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          RETURNING *
+        `, [user_id, amount, type, status, original_currency, original_currency, original_amount]);
+      } else {
+        result = await client.query(`
+          INSERT INTO deposits (user_id, amount, type, status, currency)
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING *
+        `, [user_id, amount, type, status, 'USDT']);
+      }
 
       return NextResponse.json({
         success: true,

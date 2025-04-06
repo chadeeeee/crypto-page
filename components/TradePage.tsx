@@ -1,6 +1,7 @@
 'use client'; // Необхідно для використання хуків useState, useEffect та обробників подій
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,6 +17,7 @@ interface TradePageProps {
 
 // Додаємо перевірку на undefined з дефолтним значенням
 export default function TradePage({ currencies = [], initialCryptos = [], userId = "" }: TradePageProps) {
+  const router = useRouter();
   console.log("TradePage RENDERED. Received cryptos:", initialCryptos);
 
   // Звичайна функція замість useMemo для знаходження початкового активу
@@ -77,41 +79,71 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
       toast({ title: "Error", description: "Please enter a valid trade amount.", variant: "destructive" });
       return;
     }
+    const amountToTrade = parseFloat(tradeAmount);
     if (!userId || userId === "0") {
        toast({ title: "Error", description: "User not identified.", variant: "destructive" });
        return;
     }
 
     setIsLoading(true);
-    console.log(`Opening ${tradeDirection} trade for ${tradeAmount} ${selectedAsset} for user ${userId}`);
+    console.log(`Opening ${tradeDirection} trade for ${amountToTrade} ${selectedAsset} for user ${userId}`);
 
-    // --- ВАША ЛОГІКА ВІДКРИТТЯ УГОДИ ---
-    // Наприклад, відправка запиту на /api/trade
+    // SIMULATED Initial balance before trade
+    const initialSimulatedBalance = getCurrentBalance(); 
+    console.log(`SIMULATED: INITIAL BALANCE FOR ${selectedAsset}: ${initialSimulatedBalance}`);
+    // SIMULATED Deduction for opening trade
+    const simulatedBalanceAfterOpen = initialSimulatedBalance - amountToTrade;
+    console.log(`------- TRADE OPERATION (SIMULATED) -------`);
+    console.log(`DEDUCTING TRADE AMOUNT: ${amountToTrade} ${selectedAsset}`);
+    console.log(`SIMULATED BALANCE AFTER OPENING TRADE: ${simulatedBalanceAfterOpen} ${selectedAsset}`);
+    console.log(`-------------------------------------------`);
+
     try {
-      // const response = await fetch('/api/trade', {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({
-      //     userId,
-      //     assetId: selectedAsset,
-      //     amount: parseFloat(tradeAmount),
-      //     direction: tradeDirection,
-      //   }),
-      // });
-      // if (!response.ok) throw new Error('Failed to open trade');
-      // const result = await response.json();
-      // toast({ title: "Success", description: `Trade opened successfully. ID: ${result.tradeId}` });
-      // Тут можна оновити баланси, викликавши функцію з app/page.tsx або через context
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Імітація запиту
-      toast({ title: "Success", description: "Trade opened (simulated)." });
+      // --- ВАША ЛОГІКА ВІДКРИТТЯ УГОДИ (потрібно реалізувати API) ---
+      
+      // Simulate API call and trade duration
+      console.log("SIMULATING TRADE EXECUTION AND DURATION...");
+      await new Promise(resolve => setTimeout(resolve, 2500)); // Simulate trade lasting 2.5 seconds
+      
+      // --- SIMULATE TRADE OUTCOME --- 
+      const didWin = Math.random() > 0.5; // Random win/loss
+      const profitPercentage = Math.random() * 0.8 + 0.1; // Random profit % (10-90%)
+      const profitAmount = amountToTrade * profitPercentage;
+      let simulatedFinalBalance = simulatedBalanceAfterOpen;
+      let profitOrLoss = 0;
+
+      console.log(`------- TRADE CLOSED (SIMULATED) -------`);
+      if (didWin) {
+          profitOrLoss = profitAmount;
+          simulatedFinalBalance = simulatedBalanceAfterOpen + amountToTrade + profitOrLoss; // Return traded amount + profit
+          console.log(`TRADE RESULT: WIN`);
+          console.log(`PROFIT CALCULATION: ${amountToTrade} * ${profitPercentage.toFixed(4)} = ${profitOrLoss.toFixed(4)} ${selectedAsset}`);
+          console.log(`ADDING PROFIT: +${profitOrLoss.toFixed(4)} ${selectedAsset}`);
+          console.log(`RETURNING INITIAL AMOUNT: +${amountToTrade} ${selectedAsset}`);
+      } else {
+          profitOrLoss = -amountToTrade; // Loss is the traded amount
+          simulatedFinalBalance = simulatedBalanceAfterOpen; // Amount was already deducted
+          console.log(`TRADE RESULT: LOSS`);
+          console.log(`LOSS AMOUNT: -${amountToTrade} ${selectedAsset}`);
+      }
+      console.log(`FINAL SIMULATED BALANCE FOR ${selectedAsset}: ${simulatedFinalBalance.toFixed(4)}`);
+      console.log(`----------------------------------------`);
+
+      toast({ title: "Success", description: `Trade ${didWin ? 'Won' : 'Lost'} (Simulated). Profit/Loss: ${profitOrLoss.toFixed(4)} ${selectedAsset}. Refreshing data...` });
+
+      // --- REFRESH PAGE DATA --- 
+      router.refresh(); 
+      console.log("Trade completed (simulated), router.refresh() called.");
 
     } catch (error) {
       console.error("Trade error:", error);
-      toast({ title: "Error", description: "Failed to open trade.", variant: "destructive" });
+      const errorMessage = error instanceof Error ? error.message : "Failed to open trade.";
+      toast({ title: "Error", description: errorMessage, variant: "destructive" });
+      // Log error in caps too?
+      console.log(`TRADE FAILED: ${errorMessage.toUpperCase()}`);
     } finally {
       setIsLoading(false);
     }
-    // ------------------------------------
   };
 
   // Логуємо зміни пропсів

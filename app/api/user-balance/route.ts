@@ -36,13 +36,13 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  console.log("POST запит до /api/user-balance");
+  console.log("========= TRADE BALANCE UPDATE =========");
   
   try {
     const body = await request.json();
-    console.log("Тіло запиту:", body);
+    console.log("Request body:", body);
     
-    const { userId, amount, tradeId } = body;
+    const { userId, amount, operation, trade_details } = body;
     
     if (!userId || amount === undefined) {
       return NextResponse.json({ error: "User ID and amount are required" }, { status: 400 });
@@ -51,25 +51,33 @@ export async function POST(request: Request) {
     const userTable = `user_${userId}`;
     
     // Get current balance
-    console.log("Отримання поточного балансу");
+    console.log(`Getting current balance for user_${userId}`);
     const result = await db.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-    console.log("Результат запиту балансу:", result);
     
     if (result.rows && result.rows.length > 0) {
       const currentBalance = parseFloat(result.rows[0].balance) || 0;
       const newBalance = currentBalance + parseFloat(amount);
       
-      console.log("Поточний баланс:", currentBalance);
-      console.log("Новий баланс:", newBalance);
+      console.log(`
+=== TRADE BALANCE UPDATE ===
+User ID: ${userId}
+Table: ${userTable}
+Current balance: ${currentBalance}
+Amount to add: ${amount} (${operation})
+New balance: ${newBalance}
+${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : ''}
+===========================
+      `);
       
-      // Update user balance - змінено формат SQL запиту
-      console.log("Оновлення балансу користувача");
+      // Update user balance
       await db.query(`UPDATE ${userTable} SET balance = ${newBalance}`);
       
-      // Update trade status if tradeId is provided
-      if (tradeId) {
-        console.log("Оновлення статусу угоди:", tradeId);
-        await db.query(`UPDATE trades SET status = 'completed' WHERE id = '${tradeId}'`);
+      // Log the transaction
+      if (operation === 'trade_close_win') {
+        await db.query(`
+          INSERT INTO balance_history (user_id, operation, amount, balance_before, balance_after, details)
+          VALUES ($1, $2, $3, $4, $5, $6)
+        `, [userId, operation, amount, currentBalance, newBalance, JSON.stringify(trade_details)]);
       }
       
       return NextResponse.json({ success: true, newBalance });
@@ -77,7 +85,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
   } catch (error) {
-    console.error("Помилка бази даних:", error);
+    console.error("Database error:", error);
     return NextResponse.json({ 
       error: "Database error", 
       details: error.message 

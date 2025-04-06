@@ -26,21 +26,27 @@ export async function POST(request: Request) {
         const finalUserId = utmUserId || body.userId;
         console.log("[DEPOSIT API] Final user_id:", finalUserId);
 
-        const { currency, amount_usdt } = body;
+        // Extract both original currency and amount, as well as USDT amount
+        const { currency, amount_usdt, original_currency, original_amount } = body;
+        
+        // Use original currency if provided, otherwise use the currency parameter
+        const depositCurrency = original_currency || currency;
+        // Use original amount if provided, otherwise use the amount_usdt
+        const depositAmount = original_amount || amount_usdt;
 
         // Validate required fields
-        if (!finalUserId || !currency || !amount_usdt) {
-            console.error("[DEPOSIT API] Missing required fields", { finalUserId, currency, amount_usdt });
+        if (!finalUserId || !depositCurrency || !depositAmount) {
+            console.error("[DEPOSIT API] Missing required fields", { finalUserId, depositCurrency, depositAmount });
             return NextResponse.json({ 
                 error: "Missing required fields" 
             }, { status: 400 });
         }
 
-        // Clean and convert amount_usdt to a number
-        const cleanAmount = parseFloat(amount_usdt.toString());
+        // Clean and convert amount to a number
+        const cleanAmount = parseFloat(depositAmount.toString());
         console.log("[DEPOSIT API] Cleaned amount:", cleanAmount);
         if (isNaN(cleanAmount) || cleanAmount <= 0) {
-            console.error("[DEPOSIT API] Invalid amount value:", amount_usdt);
+            console.error("[DEPOSIT API] Invalid amount value:", depositAmount);
             return NextResponse.json({ 
                 error: "Invalid amount format" 
             }, { status: 400 });
@@ -56,12 +62,12 @@ export async function POST(request: Request) {
             )`
         );
 
-        // Insert exact USDT amount without conversion
-        console.log(`[DEPOSIT API] Inserting ${cleanAmount} USDT into deposit_${finalUserId}`);
+        // Insert with the original currency and amount
+        console.log(`[DEPOSIT API] Inserting ${cleanAmount} ${depositCurrency} into deposit_${finalUserId}`);
         await db.none(
             `INSERT INTO ${tableName} (currency, amount) 
              VALUES ($1, $2)`,
-            [currency, cleanAmount]
+            [depositCurrency, cleanAmount]
         );
 
         return NextResponse.json({

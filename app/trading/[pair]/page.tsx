@@ -401,154 +401,109 @@ export default function TradingPairPage() {
     };
   }, [transactions]);
 
-  // --- useEffect for Updating Expired Trades ---
-  useEffect(() => {
-    let intervalId: NodeJS.Timeout | undefined;
-
-    const updateExpiredTrades = async () => {
-      const now = Date.now();
-      const activeTrades = transactions.filter(t => t.status === 'active');
-
-      if (activeTrades.length === 0) {
-        return;
-      }
-
-      for (const trade of activeTrades) {
-        const timeRemaining = trade.expiryTime - now;
-
-        if (timeRemaining <= 0 && !trade.balanceUpdated) {
-          try {
-            // 1. Определяем режим текущей сделки
-            const currentSdelkaMode = sdelkaMode;
-            const currentBalanceBeforeClose = userBalance; // Баланс перед обробкою *цієї* угоди
-            const amount = parseFloat(trade.amount);
-            const isWin = currentSdelkaMode === 'win';
-            const profitPercent = 0.8;
-            const profit = isWin ? amount * profitPercent : -amount;
-            const amountToAddOnWin = isWin ? amount + profit : 0;
-            
-            // Додаємо логування деталей угоди:
-            const secondsElapsed = Math.round((now - trade.timestamp) / 1000);
-            const secondsTotal = Math.round((trade.expiryTime - trade.timestamp) / 1000);
-            const tradeStartTime = new Date(trade.timestamp).toLocaleTimeString();
-            const tradeExpiryTime = new Date(trade.expiryTime).toLocaleTimeString();
-            const finalAmount = isWin ? amount + profit : 0;
-            
-            console.log(`
-=== TRADE DETAILS ===
-Trade ID: ${trade.id}
-Amount bet on trade: ${amount.toFixed(2)} USDT
-Trade type: ${trade.type}
-Trade placed at: ${tradeStartTime}
-Expiry time: ${tradeExpiryTime}
-Time elapsed: ${secondsElapsed} seconds (${secondsTotal} seconds total duration)
-Sdelka mode: ${currentSdelkaMode}
-Potential profit: ${profit.toFixed(2)} USDT
-Final amount to add: ${finalAmount.toFixed(2)} USDT
-User balance before: ${currentBalanceBeforeClose} USDT
-User balance after (expected): ${(parseFloat(currentBalanceBeforeClose) + finalAmount).toFixed(2)} USDT
-=== END TRADE DETAILS ===
-            `);
-
-            // !!! ЛОГ ПЕРЕД ОБРОБКОЮ КАПСОМ !!!
-            console.log(`>>> PROCESSING CLOSURE FOR TRADE ID: ${trade.id} <<<`);
-
-            try {
-                // 1. Оновлюємо статус транзакції в БД
-                console.log(`[Trade Closing] Updating transaction ${trade.id} status API...`);
-                const patchResponse = await fetch('/api/transactions', {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId,
-                        transactionId: trade.id,
-                        updates: {
-                            status: 'completed',
-                            preliminaryResult: isWin ? 'win' : 'loss',
-                            profitLoss: profit,
-                            balanceUpdated: isWin // true тільки якщо виграш
-                        }
-                    })
-                });
-                if (!patchResponse.ok) {
-                    console.error(`[Trade Closing] Failed to update trade ${trade.id} status API: ${await patchResponse.text()}`);
-                    // Можна продовжити, щоб хоча б оновити локальний стан, або return;
-                } else {
-                    console.log(`[Trade Closing] Successfully updated trade ${trade.id} status via API.`);
-                }
-
-                // 2. Оновлюємо баланс в БД (тільки якщо виграш)
-                if (isWin) {
-                    console.log(`[Trade Closing] WIN: Attempting to add ${amountToAddOnWin} to balance API for trade ${trade.id}...`);
-                    try {
-                        const balanceWinResponse = await fetch('/api/user-balance', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                userId,
-                                amount: amountToAddOnWin, // Додаємо ставку + прибуток
-                                operation: 'trade_close_win',
-                                trade_details: { type: trade.type, initial_amount: amount, is_win: true, profit: profit }
-                            })
-                        });
-                        if (!balanceWinResponse.ok) {
-                            console.error(`[Trade Closing] WIN: Failed to update balance API for trade ${trade.id}: ${await balanceWinResponse.text()}`);
-                        } else {
-                            const balanceWinData = await balanceWinResponse.json();
-                            console.log(`[Trade Closing] WIN: Balance update API call successful for trade ${trade.id}. API Response New Balance: ${balanceWinData.newBalance}`);
-                            // НЕ оновлюємо setUserBalance тут, чекаємо фінального refreshBalance
-                        }
-                    } catch (balanceError) {
-                        console.error(`[Trade Closing] WIN: Error calling balance API for trade ${trade.id}:`, balanceError);
-                    }
-                } else {
-                    console.log(`[Trade Closing] LOSS: No balance API call needed for trade ${trade.id}.`);
-                }
-
-                // 3. Оновлюємо ЛОКАЛЬНИЙ стан транзакції + ЛОГ КАПСОМ ПІСЛЯ ОБРОБКИ
-                setTransactions(prevTransactions => prevTransactions.map(t =>
-                    t.id === trade.id ? {
-                        ...t,
-                        status: 'completed',
-                        preliminaryResult: isWin ? 'win' : 'loss',
-                        profitLoss: profit,
-                        balanceUpdated: isWin
-                    } : t
-                ));
-                // !!! ОСЬ ЦЕЙ ЛОГ ВІДПОВІДАЄ ЗА ПОВІДОМЛЕННЯ ПРО ЗАКРИТТЯ !!!
-                console.log(`*** TRADE ${trade.id} CLOSED! RESULT: ${isWin ? 'WIN' : 'LOSS'} (${profit.toFixed(2)} USDT) ***`);
-
-            } catch (updateError) {
-                console.error(`[Trade Closing] Error during update process for trade ${trade.id}:`, updateError);
-                // !!! ДОДАНО ЛОГ ПРО ПОМИЛКУ ЗАКРИТТЯ !!!
-                console.error(`!!! FAILED TO FULLY PROCESS CLOSURE FOR TRADE ID: ${trade.id} !!!`);
-            }
-          } catch (error) {
-            console.error(`[Trade Closing] Error processing trade ${trade.id}:`, error);
+  // Add a new function to automatically check and fix balance issues
+  const checkAndFixBalanceIssues = async () => {
+    if (!userId) return;
+    
+    console.log(`🔍 Checking for balance issues for user ${userId}...`);
+    
+    try {
+      // First, check for any balance issues
+      const debugResponse = await fetch(`/api/balance-debug?userId=${userId}`);
+      const debugData = await debugResponse.json();
+      
+      console.log(`📊 Balance debug info:`, debugData);
+      
+      if (debugData.success) {
+        // Look for any completed trades that haven't had balance updated
+        if (debugData.completedNotUpdatedCount > 0) {
+          console.log(`⚠️ Found ${debugData.completedNotUpdatedCount} trades with balance not updated!`);
+          
+          // Force close any trades that haven't been processed
+          const forceCloseResponse = await fetch(`/api/force-close-trades?userId=${userId}`);
+          const forceCloseData = await forceCloseResponse.json();
+          
+          console.log(`🔧 Force close result:`, forceCloseData);
+          
+          if (forceCloseData.balanceUpdates > 0) {
+            console.log(`✅ Fixed ${forceCloseData.balanceUpdates} balance updates!`);
+            // Refresh the balance to show the fixed amount
+            await refreshBalance();
+            return true;
           }
         }
       }
-
-      // Оновлюємо баланс після обробки всіх угод
-      await refreshBalance();
-    }; // Кінець updateExpiredTrades
-
-    // --- Налаштування та очищення інтервалу ---
-    if (userId) {
-      console.log(`[useEffect] Setting up trade closing interval for userId: ${userId}`);
-      // Запускаємо одразу, а потім за інтервалом
-      updateExpiredTrades();
-      intervalId = setInterval(updateExpiredTrades, 3000); // Перевіряємо кожні 3 секунди
-
-      // Функція очищення при розмонтуванні або зміні userId
-      return () => {
-        console.log(`[useEffect] Clearing trade closing interval for userId: ${userId}`);
-        if (intervalId) clearInterval(intervalId);
-      };
+      
+      return false;
+    } catch (error) {
+      console.error('Error checking for balance issues:', error);
+      return false;
     }
-    // Немає else, бо якщо немає userId, інтервал не створюється
+  };
 
-  // Залежність ТІЛЬКИ від userId. Функція updateExpiredTrades використовує стан transactions всередині себе.
+  // Update the useEffect for checking expired trades to include the balance fix
+  useEffect(() => {
+    let isChecking = false;
+    let processingTimeout: NodeJS.Timeout | null = null;
+    
+    const checkExpiredTrades = async () => {
+      if (isChecking || !userId) return;
+      
+      isChecking = true;
+      console.log(`[TradeCheck] Starting check for expired trades (${new Date().toLocaleTimeString()})`);
+      
+      try {
+        // First check for any balance issues
+        const balanceFixed = await checkAndFixBalanceIssues();
+        
+        if (balanceFixed) {
+          console.log('✅ Balance issues were fixed! Skipping regular trade check.');
+          return;
+        }
+        
+        // Continue with regular trade check
+        const response = await fetch(`/api/check-trades?userId=${userId}`);
+        if (!response.ok) throw new Error(`Error checking trades: ${response.status}`);
+        
+        const data = await response.json();
+        console.log(`[TradeCheck] Trade check result:`, data);
+        
+        if (data.processedCount > 0) {
+          console.log(`[TradeCheck] Processed ${data.processedCount} trades`);
+          
+          // Only refresh everything if trades were actually processed
+          await loadTransactions();
+          await refreshBalance();
+        }
+      } catch (error) {
+        console.error('[TradeCheck] Error checking trades:', error);
+      } finally {
+        isChecking = false;
+        scheduleNextCheck();
+      }
+    };
+    
+    const scheduleNextCheck = () => {
+      if (processingTimeout) {
+        clearTimeout(processingTimeout);
+      }
+      
+      // Schedule next check in 10 seconds
+      processingTimeout = setTimeout(() => {
+        checkExpiredTrades();
+      }, 10000);
+    };
+    
+    // Initial check
+    if (userId) {
+      checkExpiredTrades();
+    }
+    
+    return () => {
+      if (processingTimeout) {
+        clearTimeout(processingTimeout);
+      }
+    };
   }, [userId]);
 
   const tradesToDisplay = showActiveOnly

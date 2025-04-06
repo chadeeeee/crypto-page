@@ -117,13 +117,13 @@ export async function GET(request: Request) {
         );
 
         const balances = {
-            BTC: 0,
-            '₽': 0
+            USDT: 0,
+            RUB: 0
         };
 
         result.forEach((row: any) => {
-            if (row.currency === 'BTC') balances.BTC = parseFloat(row.total) || 0;
-            if (row.currency === '₽') balances['₽'] = parseFloat(row.total) || 0;
+            if (row.currency === 'USDT') balances.USDT = parseFloat(row.total) || 0;
+            if (row.currency === 'RUB') balances.RUB = parseFloat(row.total) || 0;
         });
 
         console.log("Балансы пользователя:", balances);

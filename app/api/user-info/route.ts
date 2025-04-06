@@ -11,16 +11,29 @@ const pool = new Pool({
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const userId = url.searchParams.get('user_id');
-  
-  if (!userId) {
-    return NextResponse.json({ error: "user_id is required" }, { status: 400 });
-  }
+  const userId = url.searchParams.get('user_id') || url.searchParams.get('userId');
+  const role = url.searchParams.get('role');
   
   let client;
   
   try {
     client = await pool.connect();
+
+    // Если запрошены пользователи с определенной ролью (например, workers)
+    if (role === 'worker') {
+      const workersQuery = `SELECT * FROM workers_info`;
+      const workersResult = await client.query(workersQuery);
+      
+      return NextResponse.json({
+        success: true,
+        users: workersResult.rows
+      });
+    }
+    
+    // Если user_id не указан и не запрашивается определенная роль - ошибка
+    if (!userId) {
+      return NextResponse.json({ error: "user_id is required" }, { status: 400 });
+    }
     
     // Перевіряємо наявність користувача в основній таблиці
     const userQuery = `SELECT * FROM users WHERE id = $1 OR user_id = $1`;
@@ -35,6 +48,7 @@ export async function GET(request: Request) {
         userFound: true,
         inMainTable: true,
         userId,
+        user: user,
         balance: parseFloat(user.balance) || 0,
         lastUpdated: user.updated_at || null
       });
@@ -75,6 +89,7 @@ export async function GET(request: Request) {
           userFound: true,
           inMainTable: false,
           userId,
+          user: userData,
           tableName: userTableName,
           balance: parseFloat(userData.balance) || 0,
           tableColumns: columns.map(col => `${col.column_name} (${col.data_type})`)

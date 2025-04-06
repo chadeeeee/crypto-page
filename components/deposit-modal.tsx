@@ -210,12 +210,30 @@ async function fetchConversionRate(currency: string): Promise<number> {
   if (currency === 'USDT') return 1;
   try {
     const isFiat = ['RUB', 'KZT', 'BYN'].includes(currency);
-    const symbol = isFiat ? `USDT${currency}` : `${currency}USDT`;
+    
+    // Correcting the symbol format for fiat currencies
+    // For fiat, Binance uses pairs like USDTRUB (not USDTRUB)
+    // RUB/USDT is represented as RUBUSDT on Binance
+    const symbol = isFiat ? `${currency}USDT` : `${currency}USDT`;
+    
     const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
     const data = await response.json();
-    return isFiat ? 1 / parseFloat(data.price) : parseFloat(data.price);
+    
+    // For fiat currencies like RUB, we need to calculate how many USDT per 1 RUB
+    // If price is 0.01 USDT per 1 RUB, then the rate is 0.01
+    if (isFiat) {
+      // For fiat, the rate is directly the price (how many USDT per 1 unit of fiat)
+      return parseFloat(data.price);
+    } else {
+      // For crypto, the price is how many USDT per 1 unit of crypto
+      return parseFloat(data.price);
+    }
   } catch (error) {
     console.error(`Error fetching rate for ${currency}:`, error);
+    // Fallback rates
+    if (currency === 'RUB') return 0.011; // 1 RUB ≈ 0.011 USDT
+    if (currency === 'KZT') return 0.0022; // 1 KZT ≈ 0.0022 USDT
+    if (currency === 'BYN') return 0.31; // 1 BYN ≈ 0.31 USDT
     return 0;
   }
 }
@@ -236,9 +254,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       if (selectedCurrency && amount && !isNaN(parseFloat(amount))) {
         const rate = await fetchConversionRate(selectedCurrency.id);
         const numericAmount = parseFloat(amount);
-        const usdt = ['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id)
-          ? numericAmount * rate
-          : numericAmount * rate;
+        
+        // Simple multiplication: amount * rate = USDT amount
+        // This works for both fiat and crypto
+        const usdt = numericAmount * rate;
+        
+        console.log(`Converting ${numericAmount} ${selectedCurrency.id} at rate ${rate} = ${usdt} USDT`);
         setConvertedAmount((usdt || 0).toFixed(2));
       } else {
         setConvertedAmount('');

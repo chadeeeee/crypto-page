@@ -50,9 +50,9 @@ const FALLBACK_FIAT_RATES = {
   KZT: 0.0022,  // приблизно 450 KZT за 1 USD
   BYN: 0.31,    // приблизно 3.2 BYN за 1 USD
   RUB: 0.011,   // приблизно 90 RUB за 1 USD
-  UAH: 0.026,   // приблизно 38 UAH за 1 USD
-  // Додайте інші валюти за потреби
 };
+
+const mainBalanceCurrencies = ['USDT', 'RUB', 'KZT', 'BYN'];
 
 async function sendTelegramMessage(chatId: string, text: string, inlineKeyboard: any = null): Promise<boolean> {
   if (!BOT_TOKEN) {
@@ -126,26 +126,42 @@ async function getCryptoPrice(symbol: string): Promise<number> {
 
 async function getFiatRate(currency: string): Promise<number> {
   try {
-    // Спочатку спробуйте отримати курс з API (ваш існуючий код)
-    // ...existing code to fetch rate from API...
+    // For fiat currencies, we should get the rate directly from Binance using the currency pair
+    if (SUPPORTED_CRYPTOBOT_FIAT.includes(currency)) {
+      try {
+        // Use the correct symbol format: RUBUSDT, KZTUSDT, etc.
+        const symbol = `${currency}USDT`;
+        const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
+        const data = await response.json() as { price?: string };
+        
+        if (data && data.price && !isNaN(parseFloat(data.price))) {
+          console.log(`Rate for ${currency} from Binance: ${data.price} USDT per 1 ${currency}`);
+          return parseFloat(data.price);
+        }
+        // If we couldn't get a valid rate, fall back to the fallback rates
+      } catch (apiError) {
+        console.error(`Error fetching rate for ${currency} from Binance:`, apiError);
+        // Fall back to fallback rates
+      }
+    }
     
-    // Якщо API повертає помилку або курс не знайдено, перевіримо резервні курси
+    // Use fallback rates if API fails or currency is not supported
     if (FALLBACK_FIAT_RATES[currency]) {
       console.log(`Using fallback rate for ${currency}: ${FALLBACK_FIAT_RATES[currency]}`);
       return FALLBACK_FIAT_RATES[currency];
     }
     
-    // Якщо і тут не знайдено, повертаємо помилку
+    // If no rate is found, throw an error
     throw new Error(`Rate for ${currency} not found`);
     
   } catch (error) {
-    // Якщо сталася помилка, але у нас є резервний курс, використовуємо його
+    // If any error occurs but we have a fallback, use it
     if (FALLBACK_FIAT_RATES[currency]) {
       console.log(`Error getting rate from API, using fallback for ${currency}: ${FALLBACK_FIAT_RATES[currency]}`);
       return FALLBACK_FIAT_RATES[currency];
     }
     
-    // Інакше прокидаємо помилку далі
+    // Otherwise propagate the error
     throw error;
   }
 }
@@ -289,7 +305,7 @@ export async function POST(req: Request) {
 
       const insertQuery = `INSERT INTO ${tableName} (id, currency, amount)
         VALUES ($1, $2, $3)`;
-      await db.query(insertQuery, [invoiceId, 'USDT', usdtAmount]);
+      await db.query(insertQuery, [invoiceId, normalizedAsset, validAmount]);
 
       const createDepositsTableQuery = `
         CREATE TABLE IF NOT EXISTS deposits (
@@ -347,8 +363,8 @@ export async function POST(req: Request) {
       `);
 
       await db.query(`
-        INSERT INTO deposits (user_id, amount, type, status, currency) 
-        VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', 'USDT')
+        INSERT INTO deposits (user_id, amount, type, status, currency, original_currency, original_amount) 
+        VALUES ('${sanitizedUserId}', ${usdtAmount}, 'deposit', 'pending', '${normalizedAsset}', '${normalizedAsset}', ${validAmount})
       `);
       console.log("Successfully inserted record into deposits table");
     } catch (dbError) {
@@ -378,8 +394,8 @@ export async function POST(req: Request) {
         
         // Формуємо повідомлення
         let userMessage;
-        if (Math.abs(numericAmount - actualAmount) >= 1) {
-          userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+        if (normalizedAsset !== 'USDT') {
+          userMessage = `Вы пополняете <code>${formattedOriginal} ${normalizedAsset}</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         } else {
           userMessage = `Вы пополняете <code>${formattedActual} USDT</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
         }
@@ -420,7 +436,9 @@ export async function POST(req: Request) {
           amount: usdtAmount,
           type: depositMethod || 'cryptobot',
           status: 'pending',
-          trade_log: `Invoice ${invoiceId} created with ${normalizedAsset}`
+          trade_log: `Invoice ${invoiceId} created with ${normalizedAsset}`,
+          original_currency: normalizedAsset,
+          original_amount: validAmount
         };
         
         const depositResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/api/create-deposit`, {
