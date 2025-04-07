@@ -67,40 +67,19 @@ export async function POST(request: Request) {
           WHERE id = $3
         `, [closePrice || 0, correctProfitLoss, tradeId]);
         
-        // Оновлюємо баланс користувача
-        if (trade.preliminary_result === 'win') {
-          // Для виграшних угод додаємо прибуток до балансу
-          await client.query(`
-            UPDATE ${userTable}
-            SET balance = balance + $1
-            WHERE id = (SELECT MIN(id) FROM ${userTable})
-          `, [Math.abs(correctProfitLoss)]);
-          
-          // Оновлюємо статистику - зменшуємо white і збільшуємо green
-          await client.query(`
-            UPDATE ${statsTable}
-            SET 
-              white = GREATEST(white - 1, 0),
-              green = green + 1,
-              updated_at = NOW()
-            WHERE id = (SELECT MIN(id) FROM ${statsTable})
-          `);
-        } else {
-          // Для програшних угод баланс вже зменшено при створенні угоди
-          // Оновлюємо статистику - зменшуємо white і збільшуємо red
-          await client.query(`
-            UPDATE ${statsTable}
-            SET 
-              white = GREATEST(white - 1, 0),
-              red = red + 1,
-              updated_at = NOW()
-            WHERE id = (SELECT MIN(id) FROM ${statsTable})
-          `);
-        }
+        // Баланс не оновлюється тут, це відбувається тільки при експірації
+        
+        console.log(`
+========= УГОДА ЗАВЕРШЕНА =========
+User ID: ${userId}
+Trade ID: ${tradeId}
+Сума угоди: ${trade.amount}
+Прибуток: ${correctProfitLoss}
+Час завершення: ${new Date().toLocaleString()}
+==================================
+        `);
         
         await client.query('COMMIT');
-        
-        console.log(`Угоду успішно завершено: ID=${tradeId}, користувач=${userId}, результат=${trade.preliminary_result}, прибуток=${correctProfitLoss}`);
         
         return {
           success: true,

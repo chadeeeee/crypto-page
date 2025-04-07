@@ -93,46 +93,9 @@ export async function POST(request: Request) {
         cryptoName
       ]);
       
-      // Оновлюємо баланс користувача (віднімаємо суму угоди)
-      const userTable = `user_${userId}`;
-      await client.query(`
-        UPDATE ${userTable} 
-        SET balance = balance - $1 
-        WHERE id = (SELECT MIN(id) FROM ${userTable})
-      `, [numericAmount]);
+      // Віднімання суми від балансу та оновлення статистики тепер відбувається тільки при експірації
+      // Це обробляється в trade-expiry-handler.ts
       
-      // Оновлюємо статистику
-      const statsTable = `stat_${userId}`;
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS ${statsTable} (
-          id SERIAL PRIMARY KEY,
-          white INTEGER DEFAULT 0,
-          red INTEGER DEFAULT 0,
-          green INTEGER DEFAULT 0,
-          last_updated TIMESTAMP DEFAULT NOW()
-        )
-      `);
-      
-      // Check if any rows exist in the stats table
-      const existingStatsResult = await client.query(`
-        SELECT COUNT(*) FROM ${statsTable}
-      `);
-      
-      // If no rows exist, insert the initial row
-      if (parseInt(existingStatsResult.rows[0].count) === 0) {
-        await client.query(`
-          INSERT INTO ${statsTable} (white, red, green)
-          VALUES (0, 0, 0)
-        `);
-      }
-      
-      // Update the stats
-      await client.query(`
-        UPDATE ${statsTable}
-        SET white = white + 1,
-            last_updated = NOW()
-        WHERE id = (SELECT MIN(id) FROM ${statsTable})
-      `);
     });
     
     // Відформатуємо запис для таблиці даних
@@ -164,9 +127,8 @@ export async function POST(request: Request) {
     
     return NextResponse.json({ 
       success: true, 
-      tradeId,
-      profit: profitLoss,
-      preliminaryResult: isWin ? 'win' : 'loss'
+      message: "Угода успішно створена",
+      tradeId
     });
     
   } catch (error) {

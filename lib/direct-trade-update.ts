@@ -5,9 +5,9 @@ import { executeQuery } from '@/lib/db-pool';
  * This ensures that BOTH the original stake AND profit are added back
  */
 export async function updateWinningTrade(
-  userId: string, 
-  tradeId: string, 
-  stakeAmount: number, 
+  userId: string,
+  tradeId: string,
+  stakeAmount: number,
   profitAmount: number
 ): Promise<boolean> {
   console.log(`
@@ -25,104 +25,134 @@ TOTAL TO ADD: ${(stakeAmount + profitAmount).toFixed(2)} USDT
       const userTable = `user_${userId}`;
       const transactionsTable = `transactions_${userId}`;
       
-      // 1. Get current balance
-      const balanceQuery = await client.query(`
-        SELECT balance FROM ${userTable} LIMIT 1
-      `);
+      // 1. Get current balance and stats from both tables
+      const [usersQuery, userTableQuery] = await Promise.all([
+        client.query(`
+          SELECT balance, total_trades, winning_trades, total_volume, total_profit
+          FROM users 
+          WHERE id = $1 OR user_id = $1 
+          LIMIT 1
+        `, [userId]),
+        client.query(`
+          SELECT balance
+          FROM ${userTable}
+          LIMIT 1
+        `)
+      ]);
       
-      if (!balanceQuery.rows || balanceQuery.rows.length === 0) {
-        console.error(`[WIN-UPDATE] No balance found for ${userTable}`);
+      if (!usersQuery.rows || !usersQuery.rows.length || !userTableQuery.rows || !userTableQuery.rows.length) {
+        console.error(`[WIN-UPDATE] No user found in one or both tables for ID ${userId}`);
         return false;
       }
       
-      const currentBalance = parseFloat(balanceQuery.rows[0].balance) || 0;
+      const usersData = usersQuery.rows[0];
+      const userTableData = userTableQuery.rows[0];
+      
+      const currentBalanceUsers = parseFloat(usersData.balance) || 0;
+      const currentBalanceUserTable = parseFloat(userTableData.balance) || 0;
       const totalToAdd = stakeAmount + profitAmount;
-      const newBalance = currentBalance + totalToAdd;
+      const newBalanceUsers = currentBalanceUsers + totalToAdd;
+      const newBalanceUserTable = currentBalanceUserTable + totalToAdd;
+      
+      // Calculate new stats
+      const newTotalTrades = (parseInt(usersData.total_trades) || 0) + 1;
+      const newWinningTrades = (parseInt(usersData.winning_trades) || 0) + 1;
+      const newTotalVolume = (parseFloat(usersData.total_volume) || 0) + stakeAmount;
+      const newTotalProfit = (parseFloat(usersData.total_profit) || 0) + profitAmount;
       
       console.log(`
-[WIN-UPDATE] Balance change details:
-- Current balance: ${currentBalance.toFixed(2)} USDT
-- Original stake returning: ${stakeAmount.toFixed(2)} USDT
-- Profit being added: ${profitAmount.toFixed(2)} USDT
-- Total being added: ${totalToAdd.toFixed(2)} USDT
-- New balance will be: ${newBalance.toFixed(2)} USDT
+[WIN-UPDATE] Stats update details:
+- Total trades: ${usersData.total_trades} -> ${newTotalTrades}
+- Winning trades: ${usersData.winning_trades} -> ${newWinningTrades}
+- Total volume: ${usersData.total_volume} -> ${newTotalVolume}
+- Total profit: ${usersData.total_profit} -> ${newTotalProfit}
       `);
       
-      // 2. Use a more direct approach - try multiple simple methods in sequence
-      
-      // Method 1: Direct update
       try {
-        await client.query(`
+        await client.query('BEGIN');
+        
+        // Update users table
+        const updateUsersResult = await client.query(`
+          UPDATE users
+          SET 
+            balance = $1,
+            total_trades = $2,
+            winning_trades = $3,
+            total_volume = $4,
+            total_profit = $5
+          WHERE id = $6 OR user_id = $6
+          RETURNING balance
+        `, [newBalanceUsers, newTotalTrades, newWinningTrades, newTotalVolume, newTotalProfit, userId]);
+        
+        if (!updateUsersResult.rows || updateUsersResult.rows.length === 0) {
+          throw new Error('Failed to update users table');
+        }
+        
+        // Update user_{userId} table
+        const updateUserTableResult = await client.query(`
           UPDATE ${userTable}
-          SET balance = ${newBalance}
-        `);
+          SET balance = $1
+          RETURNING balance
+        `, [newBalanceUserTable]);
         
-        // Verify update
-        const verifyQuery = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const updatedBalance = parseFloat(verifyQuery.rows[0].balance) || 0;
+        if (!updateUserTableResult.rows || updateUserTableResult.rows.length === 0) {
+          throw new Error('Failed to update user table');
+        }
         
-        if (Math.abs(updatedBalance - newBalance) < 0.01) {
-          // Update successful - mark trade as completed
-          if (tradeId) {
-            await client.query(`
-              UPDATE ${transactionsTable}
-              SET status = 'completed', balance_updated = true
-              WHERE id = $1
-            `, [tradeId]);
-          }
+        // Mark trade as completed
+        if (tradeId) {
+          await client.query(`
+            UPDATE ${transactionsTable}
+            SET status = 'completed', balance_updated = true, stats_updated = true
+            WHERE id = $1
+          `, [tradeId]);
+        }
+        
+        await client.query('COMMIT');
+        
+        // Verify updates
+        const [verifyUsersQuery, verifyUserTableQuery] = await Promise.all([
+          client.query(`
+            SELECT balance, total_trades, winning_trades, total_volume, total_profit 
+            FROM users 
+            WHERE id = $1 OR user_id = $1 
+            LIMIT 1
+          `, [userId]),
+          client.query(`
+            SELECT balance
+            FROM ${userTable}
+            LIMIT 1
+          `)
+        ]);
+        
+        const updatedUsers = verifyUsersQuery.rows[0];
+        const updatedUserTable = verifyUserTableQuery.rows[0];
+        
+        if (Math.abs(parseFloat(updatedUsers.balance) - newBalanceUsers) < 0.01 &&
+            parseInt(updatedUsers.total_trades) === newTotalTrades &&
+            parseInt(updatedUsers.winning_trades) === newWinningTrades &&
+            Math.abs(parseFloat(updatedUserTable.balance) - newBalanceUserTable) < 0.01) {
           
           console.log(`
-✅ BALANCE UPDATE SUCCESSFUL ✅
+✅ BALANCE AND STATS UPDATE SUCCESSFUL ✅
 User: ${userId}
-Old balance: ${currentBalance.toFixed(2)} USDT
-New balance: ${updatedBalance.toFixed(2)} USDT
-Added total: ${totalToAdd.toFixed(2)} USDT (stake + profit)
+Balance in users table: ${currentBalanceUsers.toFixed(2)} -> ${updatedUsers.balance} USDT
+Balance in ${userTable}: ${currentBalanceUserTable.toFixed(2)} -> ${updatedUserTable.balance} USDT
+Total trades: ${usersData.total_trades} -> ${updatedUsers.total_trades}
+Winning trades: ${usersData.winning_trades} -> ${updatedUsers.winning_trades}
+Total volume: ${usersData.total_volume} -> ${updatedUsers.total_volume}
+Total profit: ${usersData.total_profit} -> ${updatedUsers.total_profit}
           `);
           
           return true;
+        } else {
+          throw new Error('Verification failed after update');
         }
-      } catch (method1Error) {
-        console.error(`[WIN-UPDATE] Method 1 error:`, method1Error);
+      } catch (updateError) {
+        await client.query('ROLLBACK');
+        console.error(`[WIN-UPDATE] Update error:`, updateError);
+        return false;
       }
-      
-      // Method 2: Increment approach
-      try {
-        await client.query(`
-          UPDATE ${userTable}
-          SET balance = balance + ${totalToAdd}
-        `);
-        
-        // Verify increment
-        const verify2Query = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const updated2Balance = parseFloat(verify2Query.rows[0].balance) || 0;
-        
-        if (Math.abs(updated2Balance - (currentBalance + totalToAdd)) < 0.01) {
-          // Update successful - mark trade as completed
-          if (tradeId) {
-            await client.query(`
-              UPDATE ${transactionsTable}
-              SET status = 'completed', balance_updated = true
-              WHERE id = $1
-            `, [tradeId]);
-          }
-          
-          console.log(`
-✅ BALANCE UPDATE SUCCESSFUL (Method 2) ✅
-User: ${userId}
-Old balance: ${currentBalance.toFixed(2)} USDT
-New balance: ${updated2Balance.toFixed(2)} USDT
-Added total: ${totalToAdd.toFixed(2)} USDT (stake + profit)
-          `);
-          
-          return true;
-        }
-      } catch (method2Error) {
-        console.error(`[WIN-UPDATE] Method 2 error:`, method2Error);
-      }
-      
-      // If all methods fail
-      console.error(`[WIN-UPDATE] All balance update methods failed`);
-      return false;
     });
     
     return !!result;
@@ -130,4 +160,117 @@ Added total: ${totalToAdd.toFixed(2)} USDT (stake + profit)
     console.error(`[WIN-UPDATE] Fatal error:`, error);
     return false;
   }
-} 
+}
+
+/**
+ * Function to update stats for losing trades
+ * This updates statistics without returning the stake
+ */
+export async function updateLosingTrade(
+  userId: string,
+  tradeId: string,
+  stakeAmount: number
+): Promise<boolean> {
+  console.log(`
+❌ LOSING TRADE UPDATE ❌
+User: ${userId}
+Trade: ${tradeId}
+Lost Stake: ${stakeAmount.toFixed(2)} USDT
+==========================================
+  `);
+  
+  try {
+    const result = await executeQuery(async (client) => {
+      const userTable = `user_${userId}`;
+      const transactionsTable = `transactions_${userId}`;
+      
+      // Get current stats from both tables
+      const [usersQuery, userTableQuery] = await Promise.all([
+        client.query(`
+          SELECT total_trades, total_volume
+          FROM users 
+          WHERE id = $1 OR user_id = $1 
+          LIMIT 1
+        `, [userId]),
+        client.query(`
+          SELECT balance
+          FROM ${userTable}
+          LIMIT 1
+        `)
+      ]);
+      
+      if (!usersQuery.rows || !usersQuery.rows.length || !userTableQuery.rows || !userTableQuery.rows.length) {
+        console.error(`[LOSS-UPDATE] No user found in one or both tables for ID ${userId}`);
+        return false;
+      }
+      
+      const usersData = usersQuery.rows[0];
+      const userTableData = userTableQuery.rows[0];
+      
+      // Calculate new stats
+      const newTotalTrades = (parseInt(usersData.total_trades) || 0) + 1;
+      const newTotalVolume = (parseFloat(usersData.total_volume) || 0) + stakeAmount;
+      
+      try {
+        await client.query('BEGIN');
+        
+        // Update users table
+        const updateUsersResult = await client.query(`
+          UPDATE users
+          SET 
+            total_trades = $1,
+            total_volume = $2
+          WHERE id = $3 OR user_id = $3
+          RETURNING total_trades, total_volume
+        `, [newTotalTrades, newTotalVolume, userId]);
+        
+        if (!updateUsersResult.rows || updateUsersResult.rows.length === 0) {
+          throw new Error('Failed to update users table');
+        }
+        
+        // Mark trade as completed
+        if (tradeId) {
+          await client.query(`
+            UPDATE ${transactionsTable}
+            SET status = 'completed', stats_updated = true
+            WHERE id = $1
+          `, [tradeId]);
+        }
+        
+        await client.query('COMMIT');
+        
+        // Verify updates
+        const verifyQuery = await client.query(`
+          SELECT total_trades, total_volume 
+          FROM users 
+          WHERE id = $1 OR user_id = $1 
+          LIMIT 1
+        `, [userId]);
+        
+        const updated = verifyQuery.rows[0];
+        
+        if (parseInt(updated.total_trades) === newTotalTrades) {
+          console.log(`
+✅ STATS UPDATE SUCCESSFUL (LOSING TRADE) ✅
+User: ${userId}
+Total trades: ${usersData.total_trades} -> ${updated.total_trades}
+Total volume: ${usersData.total_volume} -> ${updated.total_volume}
+          `);
+          
+          return true;
+        } else {
+          throw new Error('Verification failed after update');
+        }
+      } catch (updateError) {
+        await client.query('ROLLBACK');
+        console.error(`[LOSS-UPDATE] Update error:`, updateError);
+        return false;
+      }
+    });
+    
+    return !!result;
+  } catch (error) {
+    console.error(`[LOSS-UPDATE] Fatal error:`, error);
+    return false;
+  }
+}

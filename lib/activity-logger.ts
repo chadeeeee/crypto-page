@@ -142,6 +142,18 @@ export function setupActivityTracking(): void {
       return child; // Повертаємо вузол без видалення
     }
     
+    // Додаткова перевірка на null/undefined
+    if (!child || !this) {
+      console.warn('ActivityLogger: Невірні параметри для removeChild. Операцію пропущено.');
+      return child;
+    }
+    
+    // Перевірка на валідність вузла
+    if (!(child instanceof Node)) {
+      console.warn('ActivityLogger: Невірний тип вузла для removeChild. Операцію пропущено.');
+      return child;
+    }
+    
     if (child instanceof HTMLElement) {
       if (
         child.classList?.contains('modal') || 

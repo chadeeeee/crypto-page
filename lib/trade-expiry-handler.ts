@@ -1,6 +1,6 @@
 import { executeQuery } from '@/lib/db-pool';
 import { updateUserBalance } from '@/lib/direct-balance-updater';
-import { updateWinningTrade } from '@/lib/direct-trade-update';
+import { updateWinningTrade, updateLosingTrade } from '@/lib/direct-trade-update';
 
 /**
  * Processes expired trades and updates user balances
@@ -151,168 +151,39 @@ Expiry time reached: ✓ (${Math.floor((now - tradeExpiryTime)/1000)}s ago)
 📊 RESULT: ${trade.preliminary_result === 'win' ? '✅ WIN' : '❌ LOSS'}
         `);
         
+        const amount = parseFloat(trade.amount);
+        
         // For winning trades, add the stake + profit back to the user's balance
         if (trade.preliminary_result === 'win') {
-          const amount = parseFloat(trade.amount);
           const profit = parseFloat(trade.profit_loss);
           
-          // ===> ADDED DETAILED LOGGING HERE <===
-          console.log(`
-[TradeExpiryHandler] DETAILED VALUES for WIN trade ${trade.id}:
-  - Raw trade.amount from DB: ${trade.amount}
-  - Parsed amount (stake): ${amount.toFixed(2)}
-  - Raw trade.profit_loss from DB: ${trade.profit_loss}
-  - Parsed profit: ${profit.toFixed(2)}
-  - Calculated amountToAdd (stake + profit): ${(amount + profit).toFixed(2)}
-          `);
-          // ===> END ADDED LOGGING <===
+          // Use the updateWinningTrade function which handles both stake and profit
+          const updateSuccess = await updateWinningTrade(userId, trade.id, amount, profit);
           
-          // IMPORTANT FIX: profit_loss in the database only contains the profit amount, 
-          // we need to add the original stake separately
-          const amountToAdd = amount + profit;
-          
-          console.log(`
-[TradeExpiryHandler] PROCESSING WIN TRADE ${trade.id}:
-Trade amount (original stake): ${amount.toFixed(2)} USDT
-Profit amount: ${profit.toFixed(2)} USDT
-Total to add: ${amountToAdd.toFixed(2)} USDT (stake + profit)
-Now directly updating balance in user_${userId}...
-          `);
-          
-          // UPDATED CODE: Use the specialized updateWinningTrade function instead
-          // This function explicitly handles both the original stake and profit
-          let updateSuccess = false;
-          let attempts = 0;
-          
-          while (!updateSuccess && attempts < 3) {
-            attempts++;
-            console.log(`[TradeExpiryHandler] Balance update attempt #${attempts} for trade ${trade.id}`);
-            
-            try {
-              // Use the updateWinningTrade function which explicitly separates stake and profit
-              updateSuccess = await updateWinningTrade(userId, trade.id, amount, profit);
-              
-              if (updateSuccess) {
-                console.log(`[TradeExpiryHandler] ✅ WINNING TRADE UPDATE SUCCESSFUL for trade ${trade.id} (attempt #${attempts})`);
-                
-                // BOLD BALANCE UPDATE LOGGING on success
-                console.log(`
-====== BALANCE UPDATED SUCCESSFULLY ======
-ORIGINAL STAKE RETURNED: ${amount.toFixed(2)} USDT
-PROFIT ADDED: ${profit.toFixed(2)} USDT
-TOTAL ADDED: ${amountToAdd.toFixed(2)} USDT (STAKE + PROFIT)
-=======================================
-                `);
-                
-                // Trade will be marked as completed by updateWinningTrade
-                // No need for a separate update here
-              } else {
-                console.error(`[TradeExpiryHandler] ❌ WINNING TRADE UPDATE FAILED for trade ${trade.id} (attempt #${attempts})`);
-                
-                if (attempts < 3) {
-                  console.log(`[TradeExpiryHandler] Will retry balance update in 1 second...`);
-                  await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second before retrying
-                }
-              }
-            } catch (directUpdateError) {
-              console.error(`[TradeExpiryHandler] ❌ Error in winning trade update (attempt #${attempts}):`, directUpdateError);
-              
-              if (attempts < 3) {
-                console.log(`[TradeExpiryHandler] Will retry after error in 1 second...`);
-                await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second before retrying
-              }
-            }
+          if (updateSuccess) {
+            processedCount++;
+            console.log(`[TradeExpiryHandler] Successfully processed winning trade ${trade.id}`);
+          } else {
+            console.error(`[TradeExpiryHandler] Failed to process winning trade ${trade.id}`);
           }
+        } else {
+          // For losing trades, only update stats (stake is already deducted)
+          const updateSuccess = await updateLosingTrade(userId, trade.id, amount);
           
-          // If all update attempts failed, try a final fallback method
-          if (!updateSuccess) {
-            console.log(`[TradeExpiryHandler] ⚠️ All update attempts failed, trying fallback method...`);
-            
-            try {
-              // Direct SQL as final fallback
-              await client.query(`
-                UPDATE user_${userId}
-                SET balance = balance + ${amountToAdd}
-              `);
-              
-              console.log(`[TradeExpiryHandler] ✅ FALLBACK BALANCE UPDATE SUCCESSFUL for trade ${trade.id}`);
-              
-              // Mark the trade as completed
-              await client.query(`
-                UPDATE ${transactionsTable}
-                SET status = 'completed', balance_updated = true
-                WHERE id = $1
-              `, [trade.id]);
-              
-              updateSuccess = true; // Mark as successful for processing count
-            } catch (fallbackError) {
-              console.error(`[TradeExpiryHandler] ❌ Even fallback balance update failed:`, fallbackError);
-            }
-          }
-          
-          // Skip incrementing processed count if all update attempts failed
-          if (!updateSuccess) {
-            console.error(`[TradeExpiryHandler] ⚠️ SKIPPING trade ${trade.id} due to balance update failures`);
-            continue;
-          }
-          
-        } else { // Handle loss case (no balance update, just mark trade)
-          console.log(`[TradeExpiryHandler] Trade ${trade.id} was a loss, only marking as completed.`);
-          // PROMINENT LOSS MESSAGE
-          console.log(`
-====== TRADE LOSS ======
-TRADE ${trade.id} RESULT: LOSS
-AMOUNT LOST: ${parseFloat(trade.amount).toFixed(2)} USDT
-NO FUNDS RETURNED TO BALANCE
-========================
-          `);
-          
-          // Mark the trade as completed and balance updated (balance_updated=true still, means processed)
-          try {
-            await client.query(`
-              UPDATE ${transactionsTable}
-              SET status = 'completed', balance_updated = true
-              WHERE id = $1
-            `, [trade.id]);
-             console.log(`[TradeExpiryHandler] Loss trade ${trade.id} marked as completed.`);
-          } catch (lossUpdateError) {
-             console.error(`[TradeExpiryHandler] Error marking loss trade ${trade.id} as completed:`, lossUpdateError);
-             continue; // Skip incrementing processed count if update fails
+          if (updateSuccess) {
+            processedCount++;
+            console.log(`[TradeExpiryHandler] Successfully processed losing trade ${trade.id}`);
+          } else {
+            console.error(`[TradeExpiryHandler] Failed to process losing trade ${trade.id}`);
           }
         }
-        
-        // Increment processed count ONLY if successfully processed (win tx committed or loss marked)
-        processedCount++;
-        console.log(`[TradeExpiryHandler] Trade ${trade.id} processing completed. Processed count: ${processedCount}`);
-
-        // BOLD, CAPS CONSOLE LOGGING WITH TRADE DETAILS
-        console.log(`
-████████████████████████████████████████████████████████████████
-█                                                            █
-█                   TRADE ${trade.id} CLOSED                   
-█                                                            █
-█  TRADE TYPE: ${trade.type.toUpperCase()}                   
-█  AMOUNT BET: ${parseFloat(trade.amount).toFixed(2)} USDT       
-█  RESULT: ${trade.preliminary_result === 'win' ? '✅ WIN' : '❌ LOSS'}
-█  ${trade.preliminary_result === 'win' ? 
-           `PROFIT: +${parseFloat(trade.profit_loss).toFixed(2)} USDT` : 
-           `LOSS: ${parseFloat(trade.profit_loss).toFixed(2)} USDT`}
-█  ${trade.preliminary_result === 'win' ? 
-           `RETURNED TO BALANCE: +${parseFloat(trade.amount).toFixed(2)} USDT (ORIGINAL STAKE)` : 
-           `ORIGINAL STAKE LOST: ${parseFloat(trade.amount).toFixed(2)} USDT`}
-█  ${trade.preliminary_result === 'win' ? 
-           `TOTAL ADDED TO BALANCE: +${(parseFloat(trade.amount) + parseFloat(trade.profit_loss)).toFixed(2)} USDT (STAKE + PROFIT)` : 
-           `NOTHING RETURNED TO BALANCE`}
-█                                                            █
-████████████████████████████████████████████████████████████████
-        `);
       }
       
       return processedCount;
     });
   } catch (error) {
-    console.error('[TradeExpiryHandler] Error processing expired trades:', error);
-    throw error;
+    console.error(`[TradeExpiryHandler] Error processing expired trades:`, error);
+    return 0;
   } finally {
     // Check final balance after all processing
     try {

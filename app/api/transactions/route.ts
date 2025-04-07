@@ -222,231 +222,97 @@ export async function PATCH(request: Request) {
   try {
     const { userId, transactionId, updates } = await request.json();
     
-    if (!userId || !transactionId) {
-      return NextResponse.json({ error: "userId та transactionId обов'язкові" }, { status: 400 });
+    if (!userId || !transactionId || !updates) {
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
     
-    console.log(`
-========= TRANSACTION UPDATE REQUEST =========
-User ID: ${userId}
-Transaction ID: ${transactionId}
-Updates: ${JSON.stringify(updates)}
-Timestamp: ${new Date().toISOString()}
-==============================
-    `);
-
-    const result = await executeQuery(async (client) => {
-      const userTransactionsTable = `transactions_${userId}`;
-      const userTable = `user_${userId}`;
-      const statTable = `stat_${userId}`;
-      
-      // Перевіряємо, чи існує таблиця
-      const tableExists = await client.query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_name = $1
-        )
-      `, [userTransactionsTable.toLowerCase()]);
-      
-      if (!tableExists.rows[0].exists) {
-        throw new Error(`Таблиця ${userTransactionsTable} не існує`);
-      }
-      
-      // Перевіряємо, чи існує транзакція
-      const transactionExists = await client.query(`
-        SELECT EXISTS (
-          SELECT FROM ${userTransactionsTable}
-          WHERE id = $1
-        )
-      `, [transactionId]);
-      
-      if (!transactionExists.rows[0].exists) {
-        throw new Error(`Транзакція з ID ${transactionId} не знайдена`);
-      }
-      
-      // Отримуємо поточний sdelka_mode і баланс користувача
-      const userResult = await client.query(`
-        SELECT sdelka_mode, balance FROM ${userTable}
-        WHERE id = (SELECT MIN(id) FROM ${userTable})
-      `);
-      
-      let sdelkaMode = 'off';
-      let currentBalance = 0;
-      
-      if (userResult.rows.length > 0) {
-        sdelkaMode = userResult.rows[0].sdelka_mode;
-        currentBalance = parseFloat(userResult.rows[0].balance) || 0;
-      }
-      
-      // Отримуємо поточний стан угоди перед оновленням
+    const client = await pool.connect();
+    const userTransactionsTable = `transactions_${userId}`;
+    
+    try {
+      // Отримуємо поточну угоду
       const currentTradeResult = await client.query(`
         SELECT * FROM ${userTransactionsTable}
         WHERE id = $1
       `, [transactionId]);
       
+      if (currentTradeResult.rows.length === 0) {
+        return NextResponse.json({ error: "Trade not found" }, { status: 404 });
+      }
+      
       const currentTrade = currentTradeResult.rows[0];
+      const now = Date.now();
       
-      // Перевіряємо, чи це закриття угоди і чи потрібно оновити баланс
-      let shouldUpdateBalance = false;
-      let balanceChangeAmount = 0;
+      // Перевіряємо, чи настав час експірації
+      const isExpired = now >= parseInt(currentTrade.expiry_time);
       
-      if (updates.status === 'completed') {  // Прибираємо перевірку balance_updated
-        // Перевіряємо, чи угода вже закрита і баланс оновлено
-        const balanceAlreadyUpdated = currentTrade.status === 'completed' && 
-                                      currentTrade.balance_updated === true;
+      // Оновлюємо баланс тільки якщо:
+      // 1. Угода закрита (status = 'completed')
+      // 2. Настав час експірації
+      // 3. Баланс ще не оновлено
+      if (updates.status === 'completed' && isExpired && !currentTrade.balance_updated) {
+        const amount = parseFloat(currentTrade.amount);
+        const isWin = currentTrade.preliminary_result === 'win';
         
-        if (!balanceAlreadyUpdated) {
-          // Отримуємо суму угоди
-          const amount = parseFloat(currentTrade.amount);
-          const isWin = sdelkaMode === 'win';
-          
-          // Розраховуємо правильний прибуток згідно з режимом
-          let correctProfit;
-          if (isWin) {
-            correctProfit = amount * 0.8; // 80% від суми для режиму "win"
-          } else {
-            correctProfit = -Math.abs(amount); // Повна втрата для режиму "off"
-          }
-          
-          // Округляємо до двох знаків після коми
-          const roundedProfit = Math.round(correctProfit * 100) / 100;
-          
-          // Оновлюємо результат відповідно до режиму
-          updates.profitLoss = roundedProfit;
-          updates.preliminaryResult = isWin ? 'win' : 'loss';
-          updates.balanceUpdated = true; // Позначаємо, що баланс буде оновлено
-          
-          // Встановлюємо параметри для оновлення балансу
-          shouldUpdateBalance = true;
-          balanceChangeAmount = roundedProfit;
-          
-          console.log(`
-========= КОРЕКЦІЯ РЕЗУЛЬТАТУ ЗГІДНО З РЕЖИМОМ =========
+        // Розраховуємо правильний прибуток
+        let correctProfit;
+        if (isWin) {
+          correctProfit = amount * 0.8; // 80% від суми для режиму "win"
+        } else {
+          correctProfit = -Math.abs(amount); // Повна втрата для режиму "off"
+        }
+        
+        // Округляємо до двох знаків після коми
+        const roundedProfit = Math.round(correctProfit * 100) / 100;
+        
+        // Оновлюємо результат відповідно до режиму
+        updates.profitLoss = roundedProfit;
+        updates.preliminaryResult = isWin ? 'win' : 'loss';
+        updates.balanceUpdated = true;
+        
+        // Баланс не оновлюється, це залишається незмінним
+        
+        console.log(`
+========= ОНОВЛЕННЯ СТАТУСУ ПРИ ЕКСПІРАЦІЇ =========
 User ID: ${userId}
 Trade ID: ${transactionId}
-sdelka_mode: ${sdelkaMode}
-isWin: ${isWin}
 Сума угоди: ${amount}
-Розрахований правильний прибуток: ${roundedProfit}
-Поточний баланс: ${currentBalance}
-Новий баланс буде: ${currentBalance + roundedProfit}
+Прибуток: ${roundedProfit}
+Час експірації: ${new Date(parseInt(currentTrade.expiry_time)).toLocaleString()}
+Поточний час: ${new Date(now).toLocaleString()}
 ======================================================
-          `);
-        } else {
-          console.log(`Угода ${transactionId} вже закрита і баланс оновлено. Пропускаємо оновлення балансу.`);
-        }
+        `);
       }
       
-      // Формуємо SQL запит для оновлення
-      const updateFields = [];
-      const updateValues = [transactionId]; // Перший параметр - transactionId
-      let paramCounter = 2; // Починаємо з 2, бо перший параметр - transactionId
+      // Оновлюємо статус угоди
+      await client.query(`
+        UPDATE ${userTransactionsTable}
+        SET status = $1,
+            preliminary_result = $2,
+            profit_loss = $3,
+            balance_updated = $4
+        WHERE id = $5
+      `, [
+        updates.status,
+        updates.preliminaryResult,
+        updates.profitLoss,
+        updates.balanceUpdated,
+        transactionId
+      ]);
       
-      // Перетворюємо оновлення в SQL запит
-      for (const [key, value] of Object.entries(updates)) {
-        // Перетворюємо camelCase в snake_case
-        const dbKey = key.replace(/([A-Z])/g, '_$1').toLowerCase();
-        updateFields.push(`${dbKey} = $${paramCounter}`);
-        updateValues.push(value);
-        paramCounter++;
-      }
+      return NextResponse.json({ 
+        success: true, 
+        message: "Угода успішно оновлена"
+      });
       
-      // Виконуємо оновлення транзакції
-      if (updateFields.length > 0) {
-        const updateQuery = `
-          UPDATE ${userTransactionsTable}
-          SET ${updateFields.join(', ')}
-          WHERE id = $1
-          RETURNING *
-        `;
-        
-        console.log(`SQL запит на оновлення: ${updateQuery}`);
-        const updateResult = await client.query(updateQuery, updateValues);
-        
-        // Якщо потрібно оновити баланс і статистику
-        if (shouldUpdateBalance) {
-          try {
-            // Оновлюємо баланс користувача
-            const newBalance = currentBalance + balanceChangeAmount;
-            await client.query(`
-              UPDATE ${userTable}
-              SET balance = $1
-              WHERE id = (SELECT MIN(id) FROM ${userTable})
-            `, [newBalance]);
-            
-            // Тільки після цього позначаємо угоду як таку, що вже оновила баланс
-            await client.query(`
-              UPDATE ${userTransactionsTable}
-              SET balance_updated = true
-              WHERE id = $1
-            `, [transactionId]);
-            
-            console.log(`
-========= BALANCE UPDATED =========
-User ID: ${userId}
-Previous Balance: ${currentBalance}
-Change Amount: ${balanceChangeAmount}
-New Balance: ${newBalance}
-Balance Update Flag: true
-================================
-            `);
-            
-            // Оновлюємо статистику
-            const column = balanceChangeAmount > 0 ? 'green' : 'red';
-            
-            // Перевіряємо існування таблиці статистики
-            const statTableExists = await client.query(`
-              SELECT EXISTS (
-                SELECT FROM information_schema.tables 
-                WHERE table_name = $1
-              )
-            `, [statTable.toLowerCase()]);
-            
-            if (statTableExists.rows[0].exists) {
-              // Оновлюємо статистику - зменшуємо white і збільшуємо green або red
-              await client.query(`
-                UPDATE ${statTable}
-                SET 
-                  white = GREATEST(white - 1, 0),
-                  ${column} = ${column} + 1
-                WHERE id = (SELECT MIN(id) FROM ${statTable})
-              `);
-              
-              console.log(`Статистику оновлено: ${column} +1, white -1`);
-            }
-            
-            return {
-              success: true,
-              message: "Угоду успішно оновлено",
-              transaction: updateResult.rows[0],
-              balanceUpdated: shouldUpdateBalance,
-              balanceChange: balanceChangeAmount
-            };
-          } catch (error) {
-            console.error("Помилка при оновленні балансу:", error);
-            
-            // Важливо! Якщо виникла помилка, баланс не був оновлений,
-            // тому balance_updated має залишатися false
-            updates.balanceUpdated = false;
-          }
-        } else {
-          return {
-            success: false,
-            message: "Немає полів для оновлення"
-          };
-        }
-      }
-    });
-    
-    return NextResponse.json(result);
-    
+    } finally {
+      client.release();
+    }
   } catch (error) {
-    console.error("ПОМИЛКА В API /api/transactions (PATCH):", error);
-    
-    return NextResponse.json({
-      error: "Помилка при оновленні угоди",
-      details: error instanceof Error ? error.message : "Невідома помилка",
-      stack: error instanceof Error ? error.stack : null
+    console.error("Помилка при оновленні угоди:", error);
+    return NextResponse.json({ 
+      error: "Database error",
+      message: error instanceof Error ? error.message : "Unknown error"
     }, { status: 500 });
   }
 }
