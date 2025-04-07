@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { NextResponse } from 'next/server';
 import { updateUserBalance } from '@/lib/direct-balance-updater';
 

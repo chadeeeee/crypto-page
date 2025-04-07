@@ -1,6 +1,15 @@
+export const dynamic = 'force-dynamic';
+
 import { NextResponse } from 'next/server';
 import { processExpiredTrades } from '@/lib/trade-expiry-handler';
 import { executeQuery } from '@/lib/db-pool';
+
+// Define an interface for the trade row structure
+interface TradeRow {
+  id: string;
+  created_at: string;
+  expiry_time: string;
+}
 
 export async function GET(request: Request) {
   try {
@@ -33,7 +42,8 @@ export async function GET(request: Request) {
           AND balance_updated = false
         `);
         
-        const eligibleTrades = eligibleTradesResult.rows.filter(trade => {
+        // Apply the TradeRow type to the trade parameter
+        const eligibleTrades = eligibleTradesResult.rows.filter((trade: TradeRow) => {
           const createdAt = parseInt(trade.created_at);
           const expiryTime = parseInt(trade.expiry_time);
           const elapsedTime = now - createdAt;
@@ -89,16 +99,24 @@ export async function GET(request: Request) {
       });
     } catch (tradeError) {
       console.error('[API] Error in processExpiredTrades:', tradeError);
-      // Log detailed error for debugging
-      console.error('[API] Error details:', {
-        message: tradeError.message,
-        stack: tradeError.stack,
-        name: tradeError.name
-      });
+      
+      // Check if tradeError is an Error instance
+      let errorMessage = 'Unknown error';
+      if (tradeError instanceof Error) {
+        errorMessage = tradeError.message;
+        // Log detailed error for debugging
+        console.error('[API] Error details:', {
+          message: tradeError.message,
+          stack: tradeError.stack,
+          name: tradeError.name
+        });
+      } else {
+         console.error('[API] Caught non-Error object:', tradeError);
+      }
       
       return NextResponse.json({ 
         error: 'Error processing expired trades', 
-        details: tradeError.message
+        details: errorMessage // Use the extracted or default message
       }, { status: 500 });
     }
   } catch (error) {

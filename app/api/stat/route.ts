@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { NextResponse } from "next/server";
 import { pool } from "@/lib/db-pool";
 
@@ -106,8 +108,13 @@ export async function GET(request: Request) {
         stats: result.rows[0] || { white: 0, red: 0, green: 0 }
       });
     } catch (queryError) {
+      // Check if queryError is an Error instance before accessing message
+      let errorMessage = "Unknown query error";
+      if (queryError instanceof Error) {
+        errorMessage = queryError.message;
+      }
       // Якщо виникла помилка з колонкою, спробуємо запит без last_updated
-      console.log(`📊 Error with query including last_updated: ${queryError.message}. Trying without this column...`);
+      console.log(`📊 Error with query including last_updated: ${errorMessage}. Trying without this column...`);
       
       const result = await pool.query(`
         SELECT white, red, green

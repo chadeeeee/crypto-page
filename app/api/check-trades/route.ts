@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { processExpiredTrades } from "@/lib/trade-expiry-handler";
 
+// Mark the route as dynamic
+export const dynamic = 'force-dynamic';
+
 // Трекер активних перевірок (по userId)
 const activeChecks = new Set<string>();
 
 export async function GET(request: Request) {
+  let userId: string | null = null; // Define userId outside try
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
+    userId = searchParams.get("userId"); // Assign userId
     const forceCheck = searchParams.get("forceCheck") === "true";
     
     if (!userId) {
@@ -64,12 +68,9 @@ Request Time: ${new Date().toLocaleTimeString()}
     console.error("[CHECK-TRADES] ❌ Error:", error);
     
     // Переконуємося, що користувач видалений з активних перевірок навіть у випадку помилки
-    if (searchParams) {
-      const userId = searchParams.get("userId");
-      if (userId) {
-        activeChecks.delete(userId);
-        console.log(`[CHECK-TRADES] ⚠️ Removed user ${userId} from active checks after error`);
-      }
+    if (userId) {
+      activeChecks.delete(userId);
+      console.log(`[CHECK-TRADES] ⚠️ Removed user ${userId} from active checks after error`);
     }
     
     return NextResponse.json(
