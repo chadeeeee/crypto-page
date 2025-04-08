@@ -12,10 +12,10 @@ const pool = new Pool({
 });
 
 /**
- * Оновлює баланс користувача у таблиці balances_{userId} в колонці usdt
+ * Оновлює баланс користувача у таблиці з існуючою структурою
  */
 export async function updateBalanceDirectly(userId: string, amount: number): Promise<number> {
-  console.warn(`🔄 DIRECT BALANCE UPDATE for balances_${userId}, adding amount: ${amount} to usdt column`);
+  console.warn(`🔄 DIRECT BALANCE UPDATE for user_${userId}, adding amount: ${amount}`);
   console.warn(`Stack trace: ${new Error().stack}`);
   
   let client;
@@ -24,8 +24,8 @@ export async function updateBalanceDirectly(userId: string, amount: number): Pro
     // Отримання з'єднання з пулу
     client = await pool.connect();
     
-    // Спочатку перевіряємо і створюємо таблицю балансів, якщо її не існує
-    const balancesTableName = `balances_${userId}`;
+    // Спочатку перевіряємо і створюємо таблицю користувача, якщо її не існує
+    const userTableName = `user_${userId}`;
     
     // Перевіряємо існування таблиці
     const tableExistsQuery = `
@@ -36,65 +36,57 @@ export async function updateBalanceDirectly(userId: string, amount: number): Pro
       )
     `;
     
-    const tableResult = await client.query(tableExistsQuery, [balancesTableName.toLowerCase()]);
+    const tableResult = await client.query(tableExistsQuery, [userTableName.toLowerCase()]);
     const tableExists = tableResult.rows[0].exists;
     
     if (!tableExists) {
-      console.warn(`Creating table ${balancesTableName} for user ${userId}`);
+      console.warn(`Creating table ${userTableName} for user ${userId}`);
       
       // Створюємо таблицю
       await client.query(`
-        CREATE TABLE ${balancesTableName} (
-          user_id TEXT PRIMARY KEY,
-          usdt NUMERIC DEFAULT 0
+        CREATE TABLE ${userTableName} (
+          id SERIAL PRIMARY KEY,
+          user_id TEXT,
+          join_date TEXT,
+          first_name TEXT,
+          username TEXT,
+          banned BOOLEAN,
+          trading_enabled BOOLEAN,
+          verification_hidden BOOLEAN,
+          withdraw_allowed BOOLEAN,
+          auto_deposit BOOLEAN,
+          verified BOOLEAN,
+          balance NUMERIC DEFAULT 0,
+          sdelka_mode TEXT
         )
       `);
       
       // Додаємо початковий запис
-      await client.query(`INSERT INTO ${balancesTableName} (user_id, usdt) VALUES ($1, 0)`, [userId]);
-    }
-    
-    // Перевіряємо, чи існує колонка usdt
-    const columnExistsQuery = `
-      SELECT EXISTS (
-        SELECT FROM information_schema.columns 
-        WHERE table_schema = 'public' 
-        AND table_name = $1
-        AND column_name = 'usdt'
-      )
-    `;
-    
-    const columnResult = await client.query(columnExistsQuery, [balancesTableName.toLowerCase()]);
-    const columnExists = columnResult.rows[0].exists;
-    
-    if (!columnExists) {
-      // Додаємо колонку usdt, якщо її не існує
-      await client.query(`ALTER TABLE ${balancesTableName} ADD COLUMN usdt NUMERIC DEFAULT 0`);
+      await client.query(`INSERT INTO ${userTableName} (balance) VALUES (0)`);
     }
     
     // Отримуємо поточний баланс
-    const balanceResult = await client.query(`SELECT usdt FROM ${balancesTableName} LIMIT 1`);
-    const currentBalance = parseFloat(balanceResult.rows[0]?.usdt || '0');
+    const balanceResult = await client.query(`SELECT balance FROM ${userTableName} LIMIT 1`);
+    const currentBalance = parseFloat(balanceResult.rows[0]?.balance || '0');
     const newBalance = currentBalance + amount;
     
     console.warn(`
     ========= BALANCE UPDATE (DIRECT) =========
     User ID: ${userId}
-    Table: ${balancesTableName}
-    Column: usdt
+    Table: ${userTableName}
     Current Balance: ${currentBalance}
     Amount to Add: ${amount}
     New Balance: ${newBalance}
-    SQL: UPDATE ${balancesTableName} SET usdt = ${newBalance}
+    SQL: UPDATE ${userTableName} SET balance = ${newBalance}
     ========================================
     `);
     
-    // Оновлюємо баланс в колонці usdt
-    await client.query(`UPDATE ${balancesTableName} SET usdt = $1`, [newBalance]);
+    // Оновлюємо баланс
+    await client.query(`UPDATE ${userTableName} SET balance = $1`, [newBalance]);
     
     return newBalance;
   } catch (error: any) {
-    console.error(`❌ FAILED BALANCE UPDATE for balances_${userId}:`, error);
+    console.error(`❌ FAILED BALANCE UPDATE for user_${userId}:`, error);
     throw error;
   } finally {
     if (client) client.release();
@@ -102,7 +94,7 @@ export async function updateBalanceDirectly(userId: string, amount: number): Pro
 }
 
 /**
- * Отримує поточний баланс користувача з колонки usdt в таблиці balances_{userId}
+ * Отримує поточний баланс користувача
  */
 export async function getCurrentBalanceDirect(userId: string): Promise<number> {
   let client;
@@ -110,8 +102,16 @@ export async function getCurrentBalanceDirect(userId: string): Promise<number> {
   try {
     client = await pool.connect();
     
-    // Перевіряємо в таблиці балансів
-    const balancesTableName = `balances_${userId}`;
+    // Спочатку перевіряємо в основній таблиці
+    const userQuery = `SELECT balance FROM users WHERE id = $1 OR user_id = $1`;
+    const userResult = await client.query(userQuery, [userId]);
+    
+    if (userResult.rows.length > 0) {
+      return parseFloat(userResult.rows[0].balance) || 0;
+    }
+    
+    // Якщо не знайдено, перевіряємо в таблиці користувача
+    const userTableName = `user_${userId}`;
     
     // Перевіряємо існування таблиці
     const tableQuery = `
@@ -122,22 +122,9 @@ export async function getCurrentBalanceDirect(userId: string): Promise<number> {
       )
     `;
     
-    const tableExists = await client.query(tableQuery, [balancesTableName.toLowerCase()]);
+    const tableExists = await client.query(tableQuery, [userTableName.toLowerCase()]);
     
     if (tableExists.rows[0].exists) {
-      const balanceQuery = `SELECT usdt FROM ${balancesTableName} LIMIT 1`;
-      const balanceResult = await client.query(balanceQuery);
-      
-      if (balanceResult.rows.length > 0) {
-        return parseFloat(balanceResult.rows[0].usdt) || 0;
-      }
-    }
-    
-    // Якщо таблиці не існує або баланс не знайдено, перевіряємо в старій таблиці користувача
-    const userTableName = `user_${userId}`;
-    const userTableExists = await client.query(tableQuery, [userTableName.toLowerCase()]);
-    
-    if (userTableExists.rows[0].exists) {
       const balanceQuery = `SELECT balance FROM ${userTableName} LIMIT 1`;
       const balanceResult = await client.query(balanceQuery);
       

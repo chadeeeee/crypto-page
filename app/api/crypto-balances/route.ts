@@ -248,10 +248,40 @@ export async function GET(request: NextRequest) {
     // Skip the calculation previously done here
     // calculatedTotalUsdtBalance is already set from user_{userId}.balance
 
+    // --- RECALCULATE TOTAL FROM SPECIFIC CURRENCIES: USDT, RUB, KZT, BYN ---
+    // This now becomes the source of truth for totalUsdtBalance
+    let combinedUsdtBalance = 0;
+    const currenciesToSum = ['usdt', 'rub', 'kzt', 'byn'];
+    
+    console.log(`[API /crypto-balances] Calculating total from specific currencies: ${currenciesToSum.join(', ')}`);
+    
+    for (const currencyKey of currenciesToSum) {
+      if (finalRawData[currencyKey]) {
+        const balanceValue = parseFloat(finalRawData[currencyKey]) || 0;
+        if (balanceValue > 0) {
+          const upperCurrency = currencyKey.toUpperCase();
+          // Get rate (USDT equivalent for 1 unit of currency)
+          const rate = upperCurrency === 'USDT' ? 1 : 
+            FALLBACK_RATES[upperCurrency] || await getUsdtRate(upperCurrency);
+          
+          const usdtValue = balanceValue * rate;
+          console.log(`[API /crypto-balances] Currency ${upperCurrency}: ${balanceValue} * ${rate} = ${usdtValue} USDT`);
+          combinedUsdtBalance += usdtValue;
+        }
+      }
+    }
+    
+    // Round to 2 decimal places for display
+    const roundedCombinedBalance = Math.round(combinedUsdtBalance * 100) / 100;
+    console.log(`[API /crypto-balances] Final combined balance from currencies: ${roundedCombinedBalance} USDT`);
+    
+    // Override the calculatedTotalUsdtBalance with our combined balance
+    calculatedTotalUsdtBalance = roundedCombinedBalance;
+
     // Повертаємо результат
     // rawData contains individual balances from balances_ table
-    // totalUsdtBalance is from user_{userId}.balance ONLY
-    console.log(`[API /crypto-balances] Returning response with totalUsdtBalance ${calculatedTotalUsdtBalance} (from ${userTableName}.balance ONLY)`); 
+    // totalUsdtBalance is now calculated from combined currencies (USDT, RUB, KZT, BYN)
+    console.log(`[API /crypto-balances] Returning response with totalUsdtBalance ${calculatedTotalUsdtBalance} (calculated from USDT + RUB + KZT + BYN)`); 
     return NextResponse.json({
       success: true,
       rawData: finalRawData, 

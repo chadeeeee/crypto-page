@@ -61,14 +61,45 @@ export function ExchangeModal({
 
     const fetchBalances = async () => {
       try {
-        console.log('Fetching balances...')
-        const response = await fetch(`/api/exchange?userId=${userId}&action=getBalances`)
-        const data = await response.json()
-        console.log('[ExchangeModal] Fetched Balances:', data)
-        if (!response.ok) throw new Error(data.error || 'Ошибка получения балансов')
-        setBalances(data.balances || { USDT: 0, RUB: 0 })
+        console.log('[ExchangeModal] Fetching balances using crypto-balances endpoint...')
+        
+        // First get the combined total balance
+        const combinedResponse = await fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
+        
+        if (!combinedResponse.ok) {
+          throw new Error('Failed to fetch combined balance');
+        }
+        
+        const combinedData = await combinedResponse.json();
+        console.log('[ExchangeModal] Combined balance data:', combinedData);
+        
+        // Then get individual currencies for exchange specific operations
+        const specificResponse = await fetch(`/api/exchange?userId=${userId}&action=getBalances`)
+        const specificData = await specificResponse.json()
+        console.log('[ExchangeModal] Currency-specific balances:', specificData)
+        
+        if (!specificResponse.ok) {
+          throw new Error(specificData.error || 'Error getting specific balances');
+        }
+        
+        // Create a comprehensive balance object that includes all currencies
+        const allBalances = {
+          ...(specificData.balances || {}),
+          TOTAL_USDT: parseFloat(combinedData.totalUsdtBalance || 0).toFixed(2)
+        };
+        
+        console.log('[ExchangeModal] Setting comprehensive balances:', allBalances);
+        setBalances(allBalances);
       } catch (error) {
-        console.error('Ошибка при получении балансов:', error)
+        console.error('[ExchangeModal] Error fetching balances:', error)
+        // Set at least empty balances so the UI doesn't break
+        setBalances({ USDT: 0, RUB: 0, TOTAL_USDT: 0 });
       }
     }
 

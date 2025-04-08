@@ -37,14 +37,26 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
 
   useEffect(() => {
     if (open && userId) {
-      fetch(`/api/crypto-balances?user_id=${userId}`)
+      fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
+        headers: {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0'
+        }
+      })
         .then((response) => response.json())
         .then((data) => {
           console.log("Withdraw flow balance data:", data);
           
-          // Встановлюємо баланси з API
+          // Set total USDT equivalent balance
+          if (data.totalUsdtBalance !== undefined) {
+            const totalValue = parseFloat(data.totalUsdtBalance);
+            console.log("✅ Total USDT equivalent balance:", totalValue);
+          }
+          
+          // Set individual currency balances
           if (data.rawData) {
-            // Фіатні валюти (нижній регістр)
+            // Fiat currencies
             if (data.rawData.rub !== undefined) {
               const rubValue = parseFloat(data.rawData.rub);
               setRubBalance(isNaN(rubValue) ? 0 : rubValue);
@@ -54,7 +66,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
               setRubBalance(availableBalance?.RUB || 0);
             }
             
-            // Криптовалюти
+            // Crypto currencies
             if (data.rawData.usdt !== undefined) {
               const usdtValue = parseFloat(data.rawData.usdt);
               setUsdtBalance(isNaN(usdtValue) ? 0 : usdtValue);

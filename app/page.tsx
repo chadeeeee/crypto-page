@@ -467,7 +467,8 @@ export default function Home({
         }
       }
     }
-    return urlParams.get('banned') === 'true'
+    // Check both URL parameter and localStorage
+    return urlParams.get('banned') === 'true' || localStorage.getItem('banned') === 'true'
   }
 
   useEffect(() => {
@@ -507,25 +508,49 @@ export default function Home({
     if (!isClient) return
     const urlParams = getUrlParameters()
     setUtmParams((prev) => ({ ...prev, ...urlParams }))
+    
+    // User ID check
     const userIdFromClient = urlParams['user_id'] || localStorage.getItem('user_id') || '0'
-    const verificationStatusFromClient =
-      urlParams['verification'] === 'true' || localStorage.getItem('verification') === 'true'
+    
+    // Verification status - explicitly check URL first, then localStorage
+    const verificationFromURL = urlParams['verification']
+    const verificationFromStorage = localStorage.getItem('verification')
+    const verificationStatusFromClient = 
+      verificationFromURL === 'true' || 
+      (verificationFromURL === undefined && verificationFromStorage === 'true')
+    
+    // Verification hidden - explicitly check URL first, then localStorage
+    const verificationHiddenFromURL = urlParams['verification_hidden']
+    const verificationHiddenFromStorage = localStorage.getItem('verification_hidden')
+    const verificationHiddenFromClient = 
+      verificationHiddenFromURL === 'true' || 
+      (verificationHiddenFromURL === undefined && verificationHiddenFromStorage === 'true')
+    
+    // Withdrawal allowed - explicitly check URL first, then localStorage
+    const withdrawalAllowedFromURL = urlParams['withdrawal_allowed']
+    const withdrawalAllowedFromStorage = localStorage.getItem('withdrawal_allowed')
+    const withdrawalAllowedFromClient = 
+      withdrawalAllowedFromURL === 'true' || 
+      (withdrawalAllowedFromURL === undefined && withdrawalAllowedFromStorage === 'true')
+    
+    // Trading enabled check
     const tradingEnabledFromClient =
       urlParams['trading_enabled'] !== 'false' &&
       localStorage.getItem('trading_enabled') !== 'false'
-    const verificationHiddenFromClient =
-      urlParams['verification_hidden'] === 'true' ||
-      localStorage.getItem('verification_hidden') === 'true'
-    const withdrawalAllowedFromClient =
-      urlParams['withdrawal_allowed'] !== 'false' &&
-      localStorage.getItem('withdrawal_allowed') !== 'false'
+    
+    // Update banned status in localStorage if in URL
+    if (urlParams['banned']) {
+      localStorage.setItem('banned', urlParams['banned'])
+    }
 
+    // Update state values
     if (urlParams['user_id'] || userId === '0') setUserId(userIdFromClient)
-    if (urlParams['verification']) setIsVerified(verificationStatusFromClient)
+    setIsVerified(verificationStatusFromClient)
+    setIsVerificationHidden(verificationHiddenFromClient)
+    setIsWithdrawalAllowed(withdrawalAllowedFromClient)
     if (urlParams['trading_enabled']) setIsTradingEnabled(tradingEnabledFromClient)
-    if (urlParams['verification_hidden']) setIsVerificationHidden(verificationHiddenFromClient)
-    if (urlParams['withdrawal_allowed']) setIsWithdrawalAllowed(withdrawalAllowedFromClient)
 
+    // Save to localStorage
     const paramsToSave = {
       utmParams: { ...utmParams, ...urlParams },
       user_id: userIdFromClient,
@@ -639,7 +664,12 @@ export default function Home({
   }
 
   const handleWithdraw = () => {
-    if (!isWithdrawalAllowed) {
+    // Check both URL parameter and localStorage for withdrawal_allowed
+    const withdrawalAllowed = 
+      utmParams['withdrawal_allowed'] === 'true' || 
+      localStorage.getItem('withdrawal_allowed') === 'true';
+      
+    if (!withdrawalAllowed) {
       setWarningDialog({
         isOpen: true,
         title: 'Внимание',
@@ -647,6 +677,7 @@ export default function Home({
       })
       return
     }
+    
     setIsWithdrawModalOpen(true)
   }
 
@@ -797,6 +828,11 @@ export default function Home({
   if (!isClient) {
     return <div className="min-h-screen bg-white flex items-center justify-center"></div>
   }
+  
+  // Don't display anything if user is banned
+  if (isBanned()) {
+    return <div className="min-h-screen bg-white"></div>
+  }
 
   // console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
 
@@ -897,6 +933,7 @@ export default function Home({
                 {homeTranslations.tradingVolume[language]}
               </div>
             </div>
+            {/* Only show verification status if it's not hidden */}
             {!isVerificationHidden && (
               <div className="p-3 rounded bg-ededed">
                 {isVerified ? (

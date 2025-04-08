@@ -209,17 +209,29 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
 
 export async function loadUserBalance(userId: string): Promise<number> {
   try {
-    const response = await fetch(`/api/balance?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+    // Use the crypto-balances endpoint that calculates combined balance from USDT, RUB, KZT, BYN
+    const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
       headers: {
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
         "Pragma": "no-cache",
+        "Expires": "0"
       },
     });
+    
     if (!response.ok) throw new Error("Failed to load balance");
+    
     const data = await response.json();
-    return data.balance || 0;
+    
+    // Return the total USDT balance calculated from all currencies
+    if (data.success && data.totalUsdtBalance !== undefined) {
+      console.log(`[loadUserBalance] Using combined balance from crypto-balances: ${data.totalUsdtBalance}`);
+      return parseFloat(data.totalUsdtBalance) || 0;
+    } else {
+      console.error("[loadUserBalance] Invalid response format from crypto-balances:", data);
+      throw new Error("Invalid balance data returned from API");
+    }
   } catch (error) {
-    console.error("Failed to load balance:", error);
+    console.error("[loadUserBalance] Failed to load balance:", error);
     return 0;
   }
 }

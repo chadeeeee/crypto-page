@@ -48,6 +48,43 @@ const DURATION_MAP = {
   '1h': 60 * 60 * 1000,
 }
 
+// Add a custom hook to handle countdown timer for active trades
+const useCountdown = (endTime: number) => {
+  const [timeLeft, setTimeLeft] = useState<number>(0);
+  
+  useEffect(() => {
+    // Calculate initial time left
+    const calculateTimeLeft = () => {
+      const diff = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+      setTimeLeft(diff);
+      return diff > 0;
+    };
+
+    // Initialize and check if we need to start the timer
+    const shouldContinue = calculateTimeLeft();
+    if (!shouldContinue) return;
+
+    // Set up the interval
+    const timerId = setInterval(() => {
+      const shouldContinue = calculateTimeLeft();
+      if (!shouldContinue) {
+        clearInterval(timerId);
+      }
+    }, 1000);
+
+    // Clean up on unmount or when endTime changes
+    return () => clearInterval(timerId);
+  }, [endTime]);
+
+  return timeLeft;
+};
+
+// Extract timer display into a separate component to avoid hook within loops issue
+const TimerDisplay = ({expiryTime}: {expiryTime: number}) => {
+  const timeLeft = useCountdown(expiryTime);
+  return <div className="text-xs text-blue-500">Активна: {timeLeft}s</div>;
+};
+
 export default function TradingPairPage() {
   const params = useParams()
   const searchParams = useSearchParams()
@@ -113,6 +150,9 @@ export default function TradingPairPage() {
   const [showError, setShowError] = useState(false)
   const [statistics, setStatistics] = useState<any>(null)
   const [sdelkaMode, setSdelkaMode] = useState<string>('off')
+
+  // Add message state for notifications
+  const [message, setMessage] = useState<{type: 'success' | 'error', text: string} | null>(null);
 
   // --- Fetch initial data (pair, candles, language, trading enabled, sdelka_mode) ---
   useEffect(() => {
@@ -258,15 +298,29 @@ export default function TradingPairPage() {
       return parseFloat(userBalance || '0');
     }
     try {
-      const response = await fetch(`/api/balance?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
-        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', Pragma: 'no-cache' },
+      // Use the crypto-balances endpoint that calculates combined balance from USDT, RUB, KZT, BYN
+      const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
+        headers: { 
+          'Cache-Control': 'no-cache, no-store, must-revalidate', 
+          'Pragma': 'no-cache',
+          'Expires': '0' 
+        },
       });
+      
       if (!response.ok) throw new Error('Failed to refresh balance');
+      
       const data = await response.json();
-      const balance = data.balance?.toString() ?? '0';
-      setUserBalance(balance);
-      console.log('🔄 Balance refreshed to:', balance);
-      return parseFloat(balance);
+      
+      if (data.success && data.totalUsdtBalance !== undefined) {
+        const totalBalance = parseFloat(data.totalUsdtBalance.toString());
+        const balanceStr = totalBalance.toString();
+        setUserBalance(balanceStr);
+        console.log('🔄 Balance refreshed to:', balanceStr, '(calculated from USDT, RUB, KZT, BYN)');
+        return totalBalance;
+      } else {
+        console.error('Invalid response format from crypto-balances:', data);
+        throw new Error('Invalid balance data returned from API');
+      }
     } catch (err) {
       console.error('Failed to refresh balance:', err);
       setShowError(true);
@@ -688,7 +742,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
 
   // --- Rendering Logic ---
   const tradesToDisplay = showActiveOnly
-    ? transactions.filter((trade) => trade.status === 'active')
+    ? transactions.filter((t) => t.status === 'active')
     : transactions;
 
   const getTranslation = (key: keyof Translations) => {
@@ -722,161 +776,95 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
               <ArrowLeft className="h-6 w-6" />
             </Link>
             <div className="ml-4 text-[#6b7280]">
-              <div className="font-medium">{pair.name}/USDT</div>
+              <div className="font-medium">{pair.name}</div>
             </div>
           </div>
-          {/* <div className="text-sm text-gray-600">
-             Баланс: {parseFloat(userBalance).toFixed(2)} USDT
-          </div> */}
         </div>
 
         <div ref={chartContainerRef} className="w-full h-[300px]" />
 
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex-1 p-4 overflow-hidden">
           <div className="p-4 bg-white border-t">
             <div className="flex gap-4">
               <button
                 onClick={() => handleTradeButtonClick('buy')}
-                className={`flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500 ${!isTradingEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className="flex-1 py-3 rounded-xl text-white font-medium bg-emerald-500"
                 disabled={!isTradingEnabled}
               >
                 {getTranslation('buy')}
               </button>
               <button
                 onClick={() => handleTradeButtonClick('sell')}
-                className={`flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444] ${!isTradingEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                className="flex-1 py-3 rounded-xl text-white font-medium bg-[#ef4444]"
                 disabled={!isTradingEnabled}
               >
                 {getTranslation('sell')}
               </button>
             </div>
-          </div>
-          <div className="p-4 bg-gray-50 rounded-t-xl flex-1 overflow-y-auto">
-            {tradesToDisplay.length === 0 ? (
-              <div className="text-center text-[#6b7280] pt-10">
-                 <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                 </svg>
-                 <div className="mt-2">{getTranslation('noDeals')}</div>
-               </div>
-            ) : (
-              <div className="space-y-2">
-                {tradesToDisplay.map((transaction) => (
-                  <div
-                    key={transaction.id}
-                    className="p-2 bg-white rounded-md cursor-pointer hover:bg-gray-100 transition-colors text-sm shadow-sm"
-                    onClick={() => setSelectedTrade(transaction)}
-                  >
-                    <div className="flex justify-between items-center">
-                      <div className="text-gray-700">
-                        <div className={`font-medium ${transaction.type === 'buy' ? 'text-emerald-600' : 'text-red-600'}`}>
-                          {transaction.pair} - {transaction.type === 'buy' ? getTranslation('buy') : getTranslation('sell')}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {new Date(Number(transaction.timestamp)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </div>
-                      </div>
-                      <div className="text-right text-gray-700">
-                        <div>{transaction.amount} USDT</div>
-                        {transaction.status === 'active' ? (
-                          <div className="text-xs text-blue-500">
-                            Активна: {Math.max(0, Math.ceil((transaction.expiryTime - Date.now()) / 1000))}s
-                          </div>
-                        ) : (
-                           transaction.profitLoss !== undefined ? (
-                            <div
-                              className={`text-xs font-semibold ${ 
-                                transaction.profitLoss >= 0 ? 'text-green-500' : 'text-red-500'
-                              }`}
-                            >
-                              {transaction.profitLoss >= 0 ? '+' : ''}
-                              {transaction.profitLoss.toFixed(2)} USDT
-                              ({transaction.result})
-                            </div>
-                          ) : (
-                            <div className="text-xs text-gray-500">Завершено</div>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-            </div>
 
             {showTradeMenu && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 z-40" onClick={() => setShowTradeMenu(false)}></div>
-        )}
-        <div className={`fixed bottom-0 left-0 right-0 bg-white z-50 transition-transform duration-300 ease-out ${showTradeMenu ? 'translate-y-0' : 'translate-y-full'}`}>
-            <div className="flex flex-col max-h-[80vh]">
+              <div className="fixed bottom-0 left-0 right-0 bg-white z-50">
+                <div className="flex flex-col h-full">
                   <div className="p-4 border-b flex items-center">
-                   <button onClick={() => setShowTradeMenu(false)} className="text-gray-600 p-1 -ml-1">
+                    <button onClick={() => setShowTradeMenu(false)} className="text-gray-600">
                       <ArrowLeft className="h-6 w-6" />
                     </button>
-                   <div className="ml-4 text-[#6b7280] font-medium">
-                      {tradeType === 'buy' ? getTranslation('buying') : getTranslation('selling')} {pair.base}/USDT
+                    <div className="ml-4 text-[#6b7280]">
+                      <div className="font-medium">
+                        {tradeType === 'buy' ? getTranslation('buying') : getTranslation('selling')}
+                      </div>
                     </div>
                   </div>
 
-                 <div className="p-4 flex-1 overflow-y-auto">
+                  <div className="p-4 flex-1">
                     <div className="mb-4">
-                     <label className="block text-sm font-medium text-gray-700 mb-1">Сума сделки</label>
-                     <div className="flex items-baseline gap-2 border-b pb-1 focus-within:border-blue-500">
+                      <div className="flex items-baseline gap-2">
                         <input
                           type="number"
                           value={amount}
                           onChange={(e) => {
-                           const val = e.target.value;
-                           if (val === '' || /^\d*\.?\d*$/.test(val)) {
-                               setAmount(val);
-                               const numAmount = parseFloat(val);
-                               if (!isNaN(numAmount) && numAmount <= parseFloat(userBalance)) {
-                                   setShowError(false);
-                                   setBalanceError('');
-                               } else if (val === '') {
-                                   setShowError(false);
-                                   setBalanceError('');
-                               }
-                           }
-                         }}
-                         onBlur={(e) => {
-                             const numAmount = parseFloat(e.target.value);
-                             if (!isNaN(numAmount) && numAmount > parseFloat(userBalance)) {
-                                 setShowError(true);
-                                 setBalanceError(`Недостаточно средств. Доступно: ${parseFloat(userBalance).toFixed(2)} USDT`);
-                             }
-                         }}
-                         className={`text-4xl font-light bg-transparent text-[#1c1c1c] w-full outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
-                         placeholder="0.00"
-                         step="0.01"
-                         min="0"
-                       />
-                       <span className="text-xl text-gray-400">USDT</span>
+                            setAmount(e.target.value)
+                            // Очищаємо повідомлення про помилку при зміні суми
+                            if (Number(e.target.value) <= Number(userBalance)) {
+                              setShowError(false)
+                              setBalanceError('')
+                            }
+                          }}
+                          className={`text-6xl bg-transparent text-[#1c1c1c] w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                            Number(amount) > Number(userBalance) ? 'border-b-2 border-red-500' : ''
+                          }`}
+                          placeholder="0"
+                        />
+                        <span className="text-3xl text-gray-400">USDT</span>
                       </div>
-                     <div className="text-sm text-gray-500 mt-2 flex justify-between">
-                       <span>{getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT</span>
-                       {showError && <span className="text-red-500 text-right">{balanceError}</span>}
+                      <div className="text-sm text-gray-400 mt-2">
+                        {getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT
+                        {balanceError && <div className="text-red-500 mt-1">{balanceError}</div>}
                       </div>
-                      {Number(amount) > 0 && Number(amount) > parseFloat(userBalance) && (
-                         <div className={`mt-1 text-xs text-red-500`}>
-                           Не хватает {(Number(amount) - parseFloat(userBalance)).toFixed(2)} USDT
+                      {Number(amount) > 0 && (
+                        <div
+                          className={`mt-1 text-sm ${
+                            Number(amount) > Number(userBalance) ? 'text-red-500' : 'text-green-500'
+                          }`}
+                        >
+                          {Number(amount) > Number(userBalance)
+                            ? `Недостаточно средств. Не хватает ${(
+                                Number(amount) - Number(userBalance)
+                              ).toFixed(2)} USDT`
+                            : `Достаточно средств`}
                         </div>
                       )}
                     </div>
 
-                   <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Тривалість</label>
-                        <div className="flex gap-2 flex-wrap">
+                    <div className="flex gap-2 mb-4 overflow-x-auto">
                       {Object.keys(DURATION_MAP).map((time) => (
                         <button
                           key={time}
                           onClick={() => setSelectedDuration(time)}
-                              className={`px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap transition-colors ${ 
+                          className={`px-4 py-2 rounded whitespace-nowrap ${
                             selectedDuration === time
-                                  ? 'bg-blue-500 text-white'
-                                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                              ? 'bg-gray-200 text-gray-800'
+                              : 'bg-gray-100 text-gray-600'
                           }`}
                         >
                           {time}
@@ -885,18 +873,19 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                     </div>
                   </div>
 
-                 </div>
-
-                 <div className="p-4 border-t bg-gray-50">
+                  <div className="p-4 border-t">
                     <button
-                     onClick={handleTrade}
+                      onClick={() => {
+                        handleTrade()
+                        setShowTradeMenu(false)
+                      }}
                       disabled={
-                       !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance) || !isTradingEnabled
+                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
                       }
-                     className={`w-full py-3 rounded-xl text-white font-medium transition-opacity ${ 
-                       tradeType === 'buy' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-[#ef4444] hover:bg-red-600'
+                      className={`w-full py-4 rounded-xl text-white font-medium ${
+                        tradeType === 'buy' ? 'bg-emerald-500' : 'bg-[#ef4444]'
                       } ${
-                       !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance) || !isTradingEnabled
+                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
                           ? 'opacity-50 cursor-not-allowed'
                           : ''
                       }`}
@@ -907,11 +896,70 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                     </button>
                     <button
                       onClick={() => setShowTradeMenu(false)}
-                     className="w-full mt-2 py-3 text-gray-600 font-medium hover:bg-gray-100 rounded-xl"
+                      className="w-full mt-2 py-4 text-gray-600 font-medium"
                     >
                       {getTranslation('back')}
                     </button>
                   </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="p-4 bg-gray-50 rounded-xl h-full overflow-y-auto">
+            {tradesToDisplay.length === 0 ? (
+              <div className="text-center text-[#6b7280]">
+                <div className="mb-2">
+                  <svg
+                    className="w-12 h-12 mx-auto text-gray-400"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                </div>
+                <div>{getTranslation('noDeals')}</div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {tradesToDisplay
+                  .sort((a, b) => b.timestamp - a.timestamp)
+                  .map((transaction) => (
+                    <div
+                      key={transaction.id}
+                      className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
+                      onClick={() => {
+                        console.log('Transaction clicked:', transaction)
+                        setSelectedTrade(transaction)
+                      }}
+                    >
+                      <div className="flex justify-between items-center">
+                        <div className="text-[#6b7280]">
+                          <div>
+                            {transaction.type === 'buy'
+                              ? getTranslation('buy')
+                              : getTranslation('sell')}
+                          </div>
+                          <div className="text-xs">
+                            {new Date(Number(transaction.timestamp)).toLocaleTimeString()}
+                          </div>
+                        </div>
+                        <div className="text-right text-[#6b7280]">
+                          <div>{transaction.amount} USDT</div>
+                          {transaction.status === 'active' && (
+                            <TimerDisplay expiryTime={transaction.expiryTime} />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -920,20 +968,29 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
           trade={selectedTrade!}
           onClose={() => setSelectedTrade(null)}
         />
+
         <WarningDialog
           isOpen={isWarningOpen}
           onClose={() => setIsWarningOpen(false)}
-          title="Торгівлю вимкнено"
-          message="На даний момент ви не можете відкрити угоду. Спробуйте пізніше."
+          title="Уведомление"
+          message="На данный момент вы не можете открыть сделку"
         />
-
       </div>
 
-      {showError && !balanceError.includes("Доступно") && (
-        <div className="fixed top-4 right-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded shadow-lg z-50 flex items-center">
-           <span className="block sm:inline">{balanceError}</span>
-           <button onClick={() => setShowError(false)} className="ml-4 text-red-500 hover:text-red-700">
-             <svg className="fill-current h-6 w-6" role="button" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><title>Close</title><path d="M14.348 14.849a1.2 1.2 0 0 1-1.697 0L10 11.819l-2.651 3.029a1.2 1.2 0 1 1-1.697-1.697l2.758-3.15-2.759-3.152a1.2 1.2 0 1 1 1.697-1.697L10 8.183l2.651-3.031a1.2 1.2 0 1 1 1.697 1.697l-2.758 3.152 2.758 3.15a1.2 1.2 0 0 1 0 1.698z"/></svg>
+      {showError && (
+        <div className="fixed top-4 right-4 bg-red-500 text-white px-4 py-2 rounded shadow-lg z-50">
+          {balanceError}
+          <button onClick={() => setShowError(false)} className="ml-2 font-bold">
+            ×
+          </button>
+        </div>
+      )}
+
+      {message && (
+        <div className={`fixed top-4 right-4 ${message.type === 'success' ? 'bg-green-500' : 'bg-red-500'} text-white px-4 py-2 rounded shadow-lg z-50`}>
+          {message.text}
+          <button onClick={() => setMessage(null)} className="ml-2 font-bold">
+            ×
           </button>
         </div>
       )}

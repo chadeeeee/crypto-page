@@ -36,7 +36,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  console.log("========= TRADE BALANCE UPDATE =========");
+  console.log("========= USDT BALANCE UPDATE (from Trade Close/Open) =========");
   
   try {
     const body = await request.json();
@@ -45,48 +45,92 @@ export async function POST(request: Request) {
     const { userId, amount, operation, trade_details } = body;
     
     if (!userId || amount === undefined) {
+      console.error("[API Error] User ID and amount are required");
       return NextResponse.json({ error: "User ID and amount are required" }, { status: 400 });
     }
+
+    const numericAmount = parseFloat(amount);
+    if (isNaN(numericAmount)) {
+      console.error("[API Error] Invalid amount provided:", amount);
+      return NextResponse.json({ error: "Invalid amount provided" }, { status: 400 });
+    }
     
-    const userTable = `user_${userId}`;
+    // Target the specific balances table and USDT column
+    const balancesTable = `balances_${userId}`;
+    const targetColumn = 'usdt'; // Explicitly target USDT column
     
-    // Get current balance
-    console.log(`Getting current balance for user_${userId}`);
-    const result = await db.query(`SELECT balance FROM ${userTable} LIMIT 1`);
+    // Check if table exists
+    try {
+        await db.query(`SELECT 1 FROM ${balancesTable} LIMIT 1`);
+        console.log(`[DB] Balances table '${balancesTable}' exists.`);
+    } catch (tableError: any) {
+        if (tableError.code === '42P01') { // Code for undefined table
+            console.warn(`[DB Warn] Balances table '${balancesTable}' not found. Returning 404.`);
+            return NextResponse.json({ error: `Balances table for user ${userId} not found.` }, { status: 404 });
+        } else {
+            console.error(`[DB Error] Error checking balances table '${balancesTable}':`, tableError);
+            throw tableError; // Re-throw other DB errors
+        }
+    }
+
+    // Get current USDT balance
+    console.log(`[DB] Getting current ${targetColumn} balance from ${balancesTable}`);
+    const result = await db.query(`SELECT ${targetColumn} FROM ${balancesTable} LIMIT 1`);
     
     if (result.rows && result.rows.length > 0) {
-      const currentBalance = parseFloat(result.rows[0].balance) || 0;
-      const newBalance = currentBalance + parseFloat(amount);
+      // Ensure the column exists and handle potential null/undefined values
+      const currentUsdtBalance = parseFloat(result.rows[0][targetColumn] || '0');
+      if (isNaN(currentUsdtBalance)) {
+          console.error(`[API Error] Failed to parse current USDT balance from DB for ${userId}. Value:`, result.rows[0][targetColumn]);
+          return NextResponse.json({ error: `Invalid current balance found for ${targetColumn}.` }, { status: 500 });
+      }
+      
+      const newUsdtBalance = currentUsdtBalance + numericAmount;
       
       console.log(`
-=== TRADE BALANCE UPDATE ===
+=== USDT BALANCE UPDATE ===
 User ID: ${userId}
-Table: ${userTable}
-Current balance: ${currentBalance}
-Amount to add: ${amount} (${operation})
-New balance: ${newBalance}
+Table: ${balancesTable}
+Column: ${targetColumn}
+Current balance: ${currentUsdtBalance.toFixed(8)}
+Amount to add/subtract: ${numericAmount.toFixed(8)} (${operation || 'N/A'})
+New balance: ${newUsdtBalance.toFixed(8)}
 ${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : ''}
 ===========================
       `);
       
-      // Update user balance
-      await db.query(`UPDATE ${userTable} SET balance = ${newBalance}`);
+      // Update user's USDT balance
+      console.log(`[DB] Updating ${targetColumn} to ${newUsdtBalance} in ${balancesTable}`);
+      // Use parameterized query to prevent SQL injection
+      await db.query(`UPDATE ${balancesTable} SET ${targetColumn} = $1`, [newUsdtBalance]);
+      console.log(`[DB] ${targetColumn} balance updated successfully for ${userId}.`);
       
-      // Log the transaction
-      if (operation === 'trade_close_win') {
-        await db.query(`
-          INSERT INTO balance_history (user_id, operation, amount, balance_before, balance_after, details)
-          VALUES ($1, $2, $3, $4, $5, $6)
-        `, [userId, operation, amount, currentBalance, newBalance, JSON.stringify(trade_details)]);
+      // Log the transaction to balance_history (optional, keep if needed)
+      if (operation && (operation.startsWith('trade_') || operation === 'deposit' || operation === 'withdraw')) { // Log relevant operations
+        try {
+          await db.query(`
+            INSERT INTO balance_history (user_id, operation, currency, amount, balance_before, balance_after, details)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `, [userId, operation, targetColumn.toUpperCase(), numericAmount, currentUsdtBalance, newUsdtBalance, JSON.stringify(trade_details || {})]);
+          console.log(`[DB] Balance history logged for operation: ${operation}`);
+        } catch (logError) {
+          console.error(`[DB Error] Failed to log balance history for ${userId}:`, logError);
+          // Don't fail the whole request if logging fails, but log the error
+        }
       }
       
-      return NextResponse.json({ success: true, newBalance });
+      // Return the updated USDT balance
+      return NextResponse.json({ success: true, newBalance: newUsdtBalance });
+      
     } else {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      // This case should ideally be caught by the table check above, but keep as fallback
+      console.error(`[API Error] No row found in ${balancesTable} for user ${userId}, though table exists.`);
+      return NextResponse.json({ error: "User balance record not found" }, { status: 404 });
     }
-  } catch (error) {
-    console.error("Database error:", error);
+  } catch (error: any) {
+    console.error("[API Error] Database error during balance update:", error);
     return NextResponse.json({ 
+      success: false,
       error: "Database error", 
       details: error.message 
     }, { status: 500 });

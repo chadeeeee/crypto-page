@@ -22,8 +22,8 @@ export function BalanceDisplay() {
   
   const fetchUserBalance = async (userId: string) => {
     try {
-      console.log(`💰 Fetching balance for userId: ${userId}`);
-      const response = await fetch(`/api/balance?user_id=${userId}&t=${Date.now()}`, {
+      console.log(`💰 Fetching combined balance for userId: ${userId}`);
+      const response = await fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
         headers: {
           "Cache-Control": "no-cache, no-store, must-revalidate",
           "Pragma": "no-cache",
@@ -33,23 +33,27 @@ export function BalanceDisplay() {
       
       if (response.ok) {
         const data = await response.json();
-        // Гарантуємо правильне форматування з API
-        const balanceWithFormat = parseFloat(data.balance || "0").toFixed(2);
-        console.log("💰 Fetched balance:", balanceWithFormat, "USDT");
         
-        // Логируем перед обновлением состояния
-        const newBalance = parseFloat(data.balance) || 0;
-        console.log("💰 Updating balance to:", newBalance.toFixed(2), "USDT");
-        setUserState(prev => {
-          console.log("💰 Previous balance:", prev.balance.toFixed(2), "USDT, new balance:", newBalance.toFixed(2), "USDT");
-          return {
-            ...prev,
-            balance: newBalance
-          };
-        });
-        
-        // Додаємо лог після оновлення стану
-        setTimeout(() => console.log("💰 Balance after update:", userState.balance.toFixed(2), "USDT"), 0);
+        if (data.success && data.totalUsdtBalance !== undefined) {
+          // Get the total balance calculated from USDT, RUB, KZT, BYN
+          const newBalance = parseFloat(data.totalUsdtBalance) || 0;
+          const balanceWithFormat = newBalance.toFixed(2);
+          console.log("💰 Fetched combined balance (USDT+RUB+KZT+BYN):", balanceWithFormat, "USDT");
+          
+          // Update the state with the combined balance
+          setUserState(prev => {
+            console.log("💰 Previous balance:", prev.balance.toFixed(2), "USDT, new combined balance:", newBalance.toFixed(2), "USDT");
+            return {
+              ...prev,
+              balance: newBalance
+            };
+          });
+          
+          // Add log after state update
+          setTimeout(() => console.log("💰 Balance after update:", userState.balance.toFixed(2), "USDT"), 0);
+        } else {
+          console.error("❌ Invalid response format from crypto-balances:", data);
+        }
       } else {
         console.error("❌ Failed to fetch balance:", await response.text());
       }
