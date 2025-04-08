@@ -800,14 +800,14 @@ export default function Home({
 
   // console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
 
-  console.log(
-    '[Render] Рендеринг балансів криптовалют. rawBalanceData:',
-    rawBalanceData,
-    'cryptos:',
-    cryptos,
-    'rates:',
-    cryptoExchangeRates,
-  )
+  // console.log(
+  //   '[Render] Рендеринг балансів криптовалют. rawBalanceData:',
+  //   rawBalanceData,
+  //   'cryptos:',
+  //   cryptos,
+  //   'rates:',
+  //   cryptoExchangeRates,
+  // )
 
   return (
     <div className="min-h-screen bg-gray-100">

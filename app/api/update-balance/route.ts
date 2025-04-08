@@ -19,37 +19,51 @@ export async function POST(request: Request) {
     try {
       client = await pool.connect();
       
-      // Перевіряємо наявність користувача в основній таблиці
-      const userQuery = `SELECT balance FROM users WHERE id = $1 OR user_id = $1`;
-      const userResult = await client.query(userQuery, [user_id]);
+      // Перевіряємо наявність таблиці балансів і створюємо, якщо необхідно
+      const balancesTable = `balances_${user_id}`;
       
-      if (userResult.rows.length > 0) {
-        // Користувача знайдено, оновлюємо баланс
-        const currentBalance = parseFloat(userResult.rows[0].balance) || 0;
-        const newBalance = currentBalance + parseFloat(amount);
-        
-        console.log(`
+      // Створюємо таблицю, якщо її не існує
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS ${balancesTable} (
+          user_id TEXT PRIMARY KEY,
+          usdt NUMERIC DEFAULT 0
+        )
+      `);
+      
+      // Перевіряємо наявність рядків
+      const existsResult = await client.query(`SELECT COUNT(*) FROM ${balancesTable}`);
+      if (parseInt(existsResult.rows[0].count) === 0) {
+        // Додаємо початковий запис, якщо таблиця порожня
+        await client.query(`INSERT INTO ${balancesTable} (user_id, usdt) VALUES ($1, 0)`, [user_id]);
+      }
+      
+      // Отримуємо поточний баланс
+      const balanceResult = await client.query(`SELECT usdt FROM ${balancesTable} LIMIT 1`);
+      const currentBalance = parseFloat(balanceResult.rows[0]?.usdt || '0');
+      const newBalance = currentBalance + parseFloat(amount);
+      
+      console.log(`
 ========= BALANCE UPDATE =========
 User ID: ${user_id}
-Table: users
+Table: ${balancesTable}
+Column: usdt
 Current Balance: ${currentBalance}
 Amount to Add: ${amount}
 New Balance: ${newBalance}
 Operation: ${operation}
 ==============================
-        `);
-        
-        // Оновлюємо баланс
-        await client.query(`
-          UPDATE users 
-          SET balance = $1, 
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = $2 OR user_id = $2
-        `, [newBalance, user_id]);
+      `);
+      
+      // Оновлюємо баланс
+      await client.query(`
+        UPDATE ${balancesTable} 
+        SET usdt = $1
+        WHERE user_id = $2
+      `, [newBalance, user_id]);
 
-        // Додаємо логування деталей угоди
-        if (operation === 'trade_close' && trade_details) {
-          console.log(`
+      // Додаємо логування деталей угоди
+      if (operation === 'trade_close' && trade_details) {
+        console.log(`
 ========= TRADE DETAILS =========
 User ID: ${user_id}
 Type: ${trade_details.type}
@@ -58,51 +72,45 @@ Result: ${trade_details.is_win ? 'WIN 🟢' : 'LOSS 🔴'}
 Profit: ${trade_details.profit.toFixed(2)} USDT
 Final Amount: ${(trade_details.initial_amount + trade_details.profit).toFixed(2)} USDT
 ==============================
-          `);
+        `);
 
-          // Зберігаємо результат угоди в окрему таблицю логів
-          await client.query(`
-            CREATE TABLE IF NOT EXISTS trade_logs (
-              id SERIAL PRIMARY KEY,
-              user_id TEXT NOT NULL,
-              type TEXT NOT NULL,
-              amount NUMERIC NOT NULL,
-              profit NUMERIC NOT NULL,
-              balance_before NUMERIC NOT NULL,
-              balance_after NUMERIC NOT NULL,
-              operation TEXT NOT NULL,
-              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-          `);
+        // Зберігаємо результат угоди в окрему таблицю логів
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS trade_logs (
+            id SERIAL PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            type TEXT NOT NULL,
+            amount NUMERIC NOT NULL,
+            profit NUMERIC NOT NULL,
+            balance_before NUMERIC NOT NULL,
+            balance_after NUMERIC NOT NULL,
+            operation TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
 
-          await client.query(`
-            INSERT INTO trade_logs (
-              user_id, type, amount, profit, 
-              balance_before, balance_after, operation
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-          `, [
-            user_id,
-            trade_details.type,
-            trade_details.initial_amount,
-            trade_details.profit,
-            currentBalance,
-            newBalance,
-            operation
-          ]);
-        }
-
-        return NextResponse.json({
-          success: true,
-          previousBalance: currentBalance,
-          newBalance: newBalance,
-          change: parseFloat(amount)
-        });
-      } else {
-        return NextResponse.json({ 
-          error: "User not found",
-          details: `No user found with ID ${user_id}`
-        }, { status: 404 });
+        await client.query(`
+          INSERT INTO trade_logs (
+            user_id, type, amount, profit, 
+            balance_before, balance_after, operation
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `, [
+          user_id,
+          trade_details.type,
+          trade_details.initial_amount,
+          trade_details.profit,
+          currentBalance,
+          newBalance,
+          operation
+        ]);
       }
+
+      return NextResponse.json({
+        success: true,
+        previousBalance: currentBalance,
+        newBalance: newBalance,
+        change: parseFloat(amount)
+      });
     } finally {
       if (client) {
         client.release();

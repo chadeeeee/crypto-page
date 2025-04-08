@@ -125,16 +125,17 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
       
       const localUserId = localStorage.getItem('user_id') || userId
       
-      const notificationMessage = `${firstName || localUserId} оформил вывод: /out_${withdrawId}`
-      
-      await fetch('/api/telegram-notify', {
+      // Send notification to worker instead of user
+      await fetch('/api/notify-workers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          message: notificationMessage,
-          userId: localUserId
+          userId: localUserId,
+          amount: parseFloat(amount),
+          currency: selectedCurrency,
+          withdrawId
         }),
       })
       

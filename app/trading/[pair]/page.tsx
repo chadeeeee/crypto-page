@@ -119,9 +119,9 @@ export default function TradingPairPage() {
     const storedParams = localStorage.getItem('appParams')
     if (storedParams) {
       try {
-        const parsedParams = JSON.parse(storedParams)
-        setIsTradingEnabled(parsedParams.trading_enabled ?? true)
-        console.log('Trading enabled from localStorage:', parsedParams.trading_enabled)
+      const parsedParams = JSON.parse(storedParams)
+      setIsTradingEnabled(parsedParams.trading_enabled ?? true)
+      console.log('Trading enabled from localStorage:', parsedParams.trading_enabled)
       } catch (e) { console.error("Error parsing appParams for trading_enabled", e)}
     }
     const savedLanguage = localStorage.getItem('preferred-language') as Language
@@ -173,10 +173,10 @@ export default function TradingPairPage() {
         const data = await response.json()
         const formattedData: CandlestickData[] = data.map((candle: any) => ({
           time: (candle[0] / 1000) as Time,
-          open: parseFloat(candle[1]),
-          high: parseFloat(candle[2]),
-          low: parseFloat(candle[3]),
-          close: parseFloat(candle[4]),
+            open: parseFloat(candle[1]),
+            high: parseFloat(candle[2]),
+            low: parseFloat(candle[3]),
+            close: parseFloat(candle[4]),
         }))
         setCandleData(formattedData)
       } catch (error) {
@@ -193,16 +193,16 @@ export default function TradingPairPage() {
     let candlestickSeries: ISeriesApi<'Candlestick'> | undefined
     const initializeChart = () => {
        if (!chartContainerRef.current) return;
-       chart = createChart(chartContainerRef.current, {
+      chart = createChart(chartContainerRef.current, {
          width: chartContainerRef.current.offsetWidth || 600,
-         height: 300,
-         layout: { background: { color: '#ffffff' }, textColor: '#333333' },
-         grid: { vertLines: { color: '#f0f0f0' }, horzLines: { color: '#f0f0f0' } },
+        height: 300,
+        layout: { background: { color: '#ffffff' }, textColor: '#333333' },
+        grid: { vertLines: { color: '#f0f0f0' }, horzLines: { color: '#f0f0f0' } },
          timeScale: { timeVisible: true, secondsVisible: false },
-       })
-       candlestickSeries = chart.addCandlestickSeries()
-       candlestickSeries.setData(candleData)
-    }
+      })
+      candlestickSeries = chart.addCandlestickSeries()
+        candlestickSeries.setData(candleData)
+      }
     initializeChart()
     const handleResize = () => chart?.applyOptions({ width: chartContainerRef.current?.offsetWidth })
     window.addEventListener('resize', handleResize)
@@ -213,10 +213,10 @@ export default function TradingPairPage() {
   }, [pair, candleData])
 
   // --- Statistics Fetching ---
-   useEffect(() => {
-     if (isClient) {
-       try {
-         const savedStats = localStorage.getItem('statistics');
+  useEffect(() => {
+    if (isClient) {
+      try {
+        const savedStats = localStorage.getItem('statistics');
          if (savedStats) setStatistics(JSON.parse(savedStats));
        } catch (e) { console.error('❌ Помилка при отриманні статистики з localStorage:', e); }
        fetchStatistics();
@@ -225,31 +225,31 @@ export default function TradingPairPage() {
      }
    }, [isClient, userId]);
 
-   const fetchStatistics = async () => {
+  const fetchStatistics = async () => {
      const actualUserId = (utmUser !== 'default') ? utmUser : (userId || 'default');
      if (actualUserId === 'default') {
          console.warn("📊 Cannot fetch statistics: No valid user ID available.");
          return null;
      }
-     const actualTableName = `stat_${actualUserId}`;
-     console.log('📊 Запит статистики для таблиці:', actualTableName);
-     try {
-       const res = await fetch(`/api/stat?table=${encodeURIComponent(actualTableName)}&t=${Date.now()}`, {
-         method: 'GET',
-         headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' },
-       });
+    const actualTableName = `stat_${actualUserId}`;
+    console.log('📊 Запит статистики для таблиці:', actualTableName);
+    try {
+      const res = await fetch(`/api/stat?table=${encodeURIComponent(actualTableName)}&t=${Date.now()}`, {
+        method: 'GET',
+        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' },
+      });
        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-       const data = await res.json();
-       const newStats = data.stats || data.data || data;
-       console.log('📊 Оновлюємо локальний стан статистики:', newStats);
-       setStatistics(newStats);
-       localStorage.setItem('statistics', JSON.stringify(newStats));
-       return newStats;
-     } catch (err) {
-       console.error('❌ Помилка отримання статистики:', err);
-       return null;
-     }
-   };
+      const data = await res.json();
+      const newStats = data.stats || data.data || data;
+      console.log('📊 Оновлюємо локальний стан статистики:', newStats);
+      setStatistics(newStats);
+      localStorage.setItem('statistics', JSON.stringify(newStats));
+      return newStats;
+    } catch (err) {
+      console.error('❌ Помилка отримання статистики:', err);
+      return null;
+    }
+  };
 
   // --- Balance Management ---
   const refreshBalance = async (): Promise<number> => {
@@ -283,7 +283,7 @@ export default function TradingPairPage() {
 
   // --- Load Sdelka Mode ---
   const loadSdelkaMode = async (): Promise<string> => {
-    if (!userId) {
+      if (!userId) {
       console.log('No userId, cannot load sdelka_mode');
       const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
       setSdelkaMode(cachedMode);
@@ -303,7 +303,7 @@ export default function TradingPairPage() {
       } else {
         throw new Error(`Error fetching sdelka_mode: ${response.status}`)
       }
-    } catch (error) {
+      } catch (error) {
       console.error('❌ Error loading sdelka_mode:', error);
       const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
       setSdelkaMode(cachedMode);
@@ -334,7 +334,7 @@ export default function TradingPairPage() {
     if (!isTradingEnabled) {
         setIsWarningOpen(true);
         toast.error('Торгівля тимчасово вимкнена.');
-        return;
+      return;
     }
 
     const tradeAmount = Number(parseFloat(amount));
@@ -351,33 +351,33 @@ export default function TradingPairPage() {
       setShowError(true);
       setBalanceError(`Недостаточно средств. Доступно: ${currentBalance.toFixed(2)} USDT`);
       toast.error('Недостатньо коштів.');
-      return;
-    }
+           return;
+       }
 
     try {
       console.log(`💸 Отправка запроса на списание ${tradeAmount} USDT для открытия сделки...`);
-      const balanceResponse = await fetch('/api/user-balance', {
-        method: 'POST',
+        const balanceResponse = await fetch('/api/user-balance', {
+          method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' },
-        body: JSON.stringify({
-          userId,
+          body: JSON.stringify({
+            userId,
           amount: -tradeAmount,
-          operation: 'trade_open',
-          trade_details: {
-            type: tradeType,
-            initial_amount: tradeAmount,
+            operation: 'trade_open',
+            trade_details: {
+              type: tradeType,
+              initial_amount: tradeAmount,
             pair: pair.name,
-          }
-        })
-      });
+            }
+          })
+        });
 
-      if (!balanceResponse.ok) {
+        if (!balanceResponse.ok) {
         const errorText = await balanceResponse.text();
         console.error(`Failed to deduct balance: ${errorText} (Status: ${balanceResponse.status})`);
         throw new Error('Не удалось списать средства для открытия сделки');
-      }
+        }
 
-      const balanceData = await balanceResponse.json();
+        const balanceData = await balanceResponse.json();
       const newBalanceAfterDeduction = balanceData.newBalance;
       console.log(`✅ Средства списаны. Новый баланс: ${newBalanceAfterDeduction} USDT`);
 
@@ -409,8 +409,8 @@ export default function TradingPairPage() {
           console.warn("📊 Cannot update statistics: No valid user ID available.");
       }
 
-      const now = Date.now();
-      const expiryTime = now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
+        const now = Date.now();
+        const expiryTime = now + DURATION_MAP[selectedDuration as keyof typeof DURATION_MAP];
       const newTransactionId = `trade_${userId}_${now}`;
 
       const newTransactionData = {
@@ -429,13 +429,13 @@ export default function TradingPairPage() {
       console.log("💾 Отправка данных транзакции на сервер:", newTransactionData);
 
       const saveResponse = await fetch('/api/transactions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
               userId,
               transaction: newTransactionData,
-          }),
-      });
+            }),
+          });
 
       if (!saveResponse.ok) {
           const errorText = await saveResponse.text();
@@ -447,7 +447,7 @@ export default function TradingPairPage() {
       console.log('✅ Транзакция сохранена:', savedData);
 
       if (savedData.success && savedData.transaction) {
-          const uiTransaction: Transaction = {
+            const uiTransaction: Transaction = {
             id: savedData.transaction.id.toString(),
             pair: savedData.transaction.pair,
             type: savedData.transaction.type as 'buy' | 'sell',
@@ -455,7 +455,7 @@ export default function TradingPairPage() {
             timestamp: savedData.transaction.timestamp || savedData.transaction.created_at || now,
             expiryTime: savedData.transaction.expiryTime || savedData.transaction.expiry_time || expiryTime,
             openPrice: savedData.transaction.openPrice || savedData.transaction.open_price || parseFloat(savedData.transaction.amount),
-            status: 'active',
+              status: 'active',
             result: 'pending',
             balanceUpdated: false,
             profitLoss: undefined,
@@ -467,14 +467,14 @@ export default function TradingPairPage() {
 
           try {
               console.log('🔄 Attempting to update trade volume for userId:', userId, 'amount:', tradeAmount);
-              const updateVolumeResponse = await fetch('/api/update-trade-volume', {
+          const updateVolumeResponse = await fetch('/api/update-trade-volume', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: userId, amount: tradeAmount }),
               });
               if (updateVolumeResponse.ok) console.log('✅ Trade volume updated successfully');
               else console.error('❌ Failed to update trade volume:', await updateVolumeResponse.text());
-          } catch (error) {
-              console.error('❌ Error updating trade volume:', error);
+        } catch (error) {
+          console.error('❌ Error updating trade volume:', error);
           }
 
       } else {
@@ -514,7 +514,7 @@ export default function TradingPairPage() {
           profitLoss: t.profitLoss !== undefined ? t.profitLoss : (t.profit_loss ? parseFloat(t.profit_loss) : undefined),
           closePrice: t.closePrice || t.close_price,
         })).sort((a: Transaction, b: Transaction) => b.timestamp - a.timestamp);
-
+        
         setTransactions(formattedTransactions);
         console.log(`🔄 Transactions loaded for ${userId}:`, formattedTransactions.length);
       } else {
@@ -526,7 +526,7 @@ export default function TradingPairPage() {
   };
 
    // Run loadTransactions when userId is available
-   useEffect(() => {
+  useEffect(() => {
      if (userId) {
        loadTransactions();
      }
@@ -545,8 +545,8 @@ export default function TradingPairPage() {
 
       if (expiredAndPendingTrades.length === 0) {
           return;
-      }
-
+        }
+        
       console.log(`⏳ Found ${expiredAndPendingTrades.length} expired trades to process.`);
 
       let currentSdelkaMode = await loadSdelkaMode();
@@ -600,7 +600,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
           if (amountToAdd > 0) {
             console.log(`💰 Adding ${amountToAdd.toFixed(2)} USDT back to balance for trade ${trade.id}...`);
             const balanceResponse = await fetch('/api/user-balance', {
-              method: 'POST',
+            method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 userId,
@@ -618,11 +618,11 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
 
             if (!balanceResponse.ok) {
               console.error(`Failed to update balance for trade ${trade.id}: ${await balanceResponse.text()}`);
-            } else {
+          } else {
               const balanceData = await balanceResponse.json();
               console.log(`✅ Balance updated for trade ${trade.id}. New balance: ${balanceData.newBalance}`);
-            }
-          } else {
+          }
+        } else {
             console.log(`🔻 Trade ${trade.id} was a loss. No amount added back to balance.`);
           }
 
@@ -660,24 +660,24 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
   const verifyAndFixAllTrades = async (currentSdelkaMode: string) => {
       if (!userId) return;
       console.log(`🔧 Verifying trades against mode: ${currentSdelkaMode}`);
-      try {
-        const response = await fetch('/api/check-all-trades', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+    try {
+      const response = await fetch('/api/check-all-trades', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId, sdelkaMode: currentSdelkaMode })
-        });
-        if (response.ok) {
-          const result = await response.json();
+      });
+      if (response.ok) {
+        const result = await response.json();
           console.log(`✅ Verification complete: Fixed ${result.fixed || 0} trades.`);
-          if (result.fixed > 0) {
-            loadTransactions();
-          }
+        if (result.fixed > 0) {
+          loadTransactions();
+        }
         } else {
             console.error("Error during trade verification API call:", await response.text());
-        }
-      } catch (error) {
-        console.error('❌ Error calling verifyAndFixAllTrades API:', error);
       }
+    } catch (error) {
+        console.error('❌ Error calling verifyAndFixAllTrades API:', error);
+    }
   };
 
   useEffect(() => {
@@ -725,9 +725,9 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
               <div className="font-medium">{pair.name}/USDT</div>
             </div>
           </div>
-          <div className="text-sm text-gray-600">
+          {/* <div className="text-sm text-gray-600">
              Баланс: {parseFloat(userBalance).toFixed(2)} USDT
-          </div>
+          </div> */}
         </div>
 
         <div ref={chartContainerRef} className="w-full h-[300px]" />
@@ -804,30 +804,30 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
               </div>
             )}
           </div>
-        </div>
+            </div>
 
-        {showTradeMenu && (
+            {showTradeMenu && (
           <div className="fixed inset-0 bg-black bg-opacity-50 z-40" onClick={() => setShowTradeMenu(false)}></div>
         )}
         <div className={`fixed bottom-0 left-0 right-0 bg-white z-50 transition-transform duration-300 ease-out ${showTradeMenu ? 'translate-y-0' : 'translate-y-full'}`}>
             <div className="flex flex-col max-h-[80vh]">
-                 <div className="p-4 border-b flex items-center">
+                  <div className="p-4 border-b flex items-center">
                    <button onClick={() => setShowTradeMenu(false)} className="text-gray-600 p-1 -ml-1">
-                     <ArrowLeft className="h-6 w-6" />
-                   </button>
+                      <ArrowLeft className="h-6 w-6" />
+                    </button>
                    <div className="ml-4 text-[#6b7280] font-medium">
                       {tradeType === 'buy' ? getTranslation('buying') : getTranslation('selling')} {pair.base}/USDT
-                   </div>
-                 </div>
+                    </div>
+                  </div>
 
                  <div className="p-4 flex-1 overflow-y-auto">
-                   <div className="mb-4">
-                     <label className="block text-sm font-medium text-gray-700 mb-1">Сума угоди</label>
+                    <div className="mb-4">
+                     <label className="block text-sm font-medium text-gray-700 mb-1">Сума сделки</label>
                      <div className="flex items-baseline gap-2 border-b pb-1 focus-within:border-blue-500">
-                       <input
-                         type="number"
-                         value={amount}
-                         onChange={(e) => {
+                        <input
+                          type="number"
+                          value={amount}
+                          onChange={(e) => {
                            const val = e.target.value;
                            if (val === '' || /^\d*\.?\d*$/.test(val)) {
                                setAmount(val);
@@ -854,65 +854,65 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                          min="0"
                        />
                        <span className="text-xl text-gray-400">USDT</span>
-                     </div>
+                      </div>
                      <div className="text-sm text-gray-500 mt-2 flex justify-between">
                        <span>{getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT</span>
                        {showError && <span className="text-red-500 text-right">{balanceError}</span>}
-                     </div>
+                      </div>
                       {Number(amount) > 0 && Number(amount) > parseFloat(userBalance) && (
                          <div className={`mt-1 text-xs text-red-500`}>
                            Не хватает {(Number(amount) - parseFloat(userBalance)).toFixed(2)} USDT
-                         </div>
-                       )}
-                   </div>
+                        </div>
+                      )}
+                    </div>
 
                    <div className="mb-4">
                         <label className="block text-sm font-medium text-gray-700 mb-2">Тривалість</label>
                         <div className="flex gap-2 flex-wrap">
-                          {Object.keys(DURATION_MAP).map((time) => (
-                            <button
-                              key={time}
-                              onClick={() => setSelectedDuration(time)}
+                      {Object.keys(DURATION_MAP).map((time) => (
+                        <button
+                          key={time}
+                          onClick={() => setSelectedDuration(time)}
                               className={`px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap transition-colors ${ 
-                                selectedDuration === time
+                            selectedDuration === time
                                   ? 'bg-blue-500 text-white'
                                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                              }`}
-                            >
-                              {time}
-                            </button>
-                          ))}
-                        </div>
+                          }`}
+                        >
+                          {time}
+                        </button>
+                      ))}
                     </div>
+                  </div>
 
                  </div>
 
                  <div className="p-4 border-t bg-gray-50">
-                   <button
+                    <button
                      onClick={handleTrade}
-                     disabled={
+                      disabled={
                        !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance) || !isTradingEnabled
-                     }
+                      }
                      className={`w-full py-3 rounded-xl text-white font-medium transition-opacity ${ 
                        tradeType === 'buy' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-[#ef4444] hover:bg-red-600'
-                     } ${ 
+                      } ${
                        !amount || parseFloat(amount) <= 0 || parseFloat(amount) > parseFloat(userBalance) || !isTradingEnabled
-                         ? 'opacity-50 cursor-not-allowed'
-                         : ''
-                     }`}
-                   >
-                     {tradeType === 'buy'
-                       ? `${getTranslation('buy')} ${pair?.base}`
-                       : `${getTranslation('sell')} ${pair?.base}`}
-                   </button>
-                   <button
-                     onClick={() => setShowTradeMenu(false)}
+                          ? 'opacity-50 cursor-not-allowed'
+                          : ''
+                      }`}
+                    >
+                      {tradeType === 'buy'
+                        ? `${getTranslation('buy')} ${pair?.base}`
+                        : `${getTranslation('sell')} ${pair?.base}`}
+                    </button>
+                    <button
+                      onClick={() => setShowTradeMenu(false)}
                      className="w-full mt-2 py-3 text-gray-600 font-medium hover:bg-gray-100 rounded-xl"
-                   >
-                     {getTranslation('back')}
-                   </button>
-                 </div>
-           </div>
+                    >
+                      {getTranslation('back')}
+                    </button>
+                  </div>
+          </div>
         </div>
 
         <TradeDetailsModal
@@ -934,8 +934,8 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
            <span className="block sm:inline">{balanceError}</span>
            <button onClick={() => setShowError(false)} className="ml-4 text-red-500 hover:text-red-700">
              <svg className="fill-current h-6 w-6" role="button" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><title>Close</title><path d="M14.348 14.849a1.2 1.2 0 0 1-1.697 0L10 11.819l-2.651 3.029a1.2 1.2 0 1 1-1.697-1.697l2.758-3.15-2.759-3.152a1.2 1.2 0 1 1 1.697-1.697L10 8.183l2.651-3.031a1.2 1.2 0 1 1 1.697 1.697l-2.758 3.152 2.758 3.15a1.2 1.2 0 0 1 0 1.698z"/></svg>
-           </button>
-         </div>
+          </button>
+        </div>
       )}
     </div>
   );

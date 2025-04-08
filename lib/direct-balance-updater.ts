@@ -21,31 +21,25 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
   
   try {
     const result = await executeQuery(async (client) => {
-      const userTable = `user_${userId}`;
+      const balancesTable = `balances_${userId}`;
       
       // 1. Ensure table exists
       try {
         await client.query(`
-          CREATE TABLE IF NOT EXISTS ${userTable} (
-            id SERIAL PRIMARY KEY,
-            user_id TEXT,
-            balance NUMERIC DEFAULT 0,
-            username TEXT,
-            sdelka_mode TEXT DEFAULT 'win',
-            join_date TEXT,
-            banned BOOLEAN DEFAULT false,
-            verified BOOLEAN DEFAULT false
+          CREATE TABLE IF NOT EXISTS ${balancesTable} (
+            user_id TEXT PRIMARY KEY,
+            usdt NUMERIC DEFAULT 0
           )
         `);
         
         // Check if the table has any rows
-        const rowCount = await client.query(`SELECT COUNT(*) FROM ${userTable}`);
+        const rowCount = await client.query(`SELECT COUNT(*) FROM ${balancesTable}`);
         
         if (parseInt(rowCount.rows[0].count) === 0) {
           // Insert initial row if table is empty
           await client.query(`
-            INSERT INTO ${userTable} (user_id, balance) 
-            VALUES ($1, 100)
+            INSERT INTO ${balancesTable} (user_id, usdt) 
+            VALUES ($1, 0)
           `, [userId]);
         }
       } catch (tableError) {
@@ -55,20 +49,21 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       
       // 2. Get current balance
       const balanceQuery = await client.query(`
-        SELECT balance FROM ${userTable} LIMIT 1
+        SELECT usdt FROM ${balancesTable} LIMIT 1
       `);
       
       if (!balanceQuery.rows || balanceQuery.rows.length === 0) {
-        console.error(`[DIRECT-UPDATER] No rows in user table after creation attempt`);
+        console.error(`[DIRECT-UPDATER] No rows in balances table after creation attempt`);
         return false;
       }
       
-      const currentBalance = parseFloat(balanceQuery.rows[0].balance) || 0;
+      const currentBalance = parseFloat(balanceQuery.rows[0].usdt) || 0;
       const newBalance = currentBalance + amountToAdd;
       
       console.log(`
 [DIRECT-UPDATER] Balance update info:
-- User table: ${userTable}
+- Balances table: ${balancesTable}
+- Column: usdt
 - Current balance: ${currentBalance.toFixed(2)} USDT
 - Amount to add: ${amountToAdd.toFixed(2)} USDT
 - New balance: ${newBalance.toFixed(2)} USDT
@@ -80,15 +75,15 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       // METHOD 1: UPDATE with parameterized query (safest)
       try {
         const updateResult = await client.query(
-          `UPDATE ${userTable} SET balance = $1`,
+          `UPDATE ${balancesTable} SET usdt = $1`,
           [newBalance]
         );
         
         console.log(`[DIRECT-UPDATER] Method 1 - Parameterized update rows affected: ${updateResult.rowCount}`);
         
         // Verify update
-        const verifyQuery = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const updatedBalance = parseFloat(verifyQuery.rows[0].balance);
+        const verifyQuery = await client.query(`SELECT usdt FROM ${balancesTable} LIMIT 1`);
+        const updatedBalance = parseFloat(verifyQuery.rows[0].usdt);
         
         console.log(`[DIRECT-UPDATER] Method 1 verification - Updated balance: ${updatedBalance}`);
         
@@ -106,12 +101,12 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       
       // METHOD 2: Direct SQL (no parameters)
       try {
-        await client.query(`UPDATE ${userTable} SET balance = ${newBalance}`);
+        await client.query(`UPDATE ${balancesTable} SET usdt = ${newBalance}`);
         
         console.log(`[DIRECT-UPDATER] Method 2 - Direct SQL executed`);
         
-        const verify2Query = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const updated2Balance = parseFloat(verify2Query.rows[0].balance);
+        const verify2Query = await client.query(`SELECT usdt FROM ${balancesTable} LIMIT 1`);
+        const updated2Balance = parseFloat(verify2Query.rows[0].usdt);
         
         console.log(`[DIRECT-UPDATER] Method 2 verification - Updated balance: ${updated2Balance}`);
         
@@ -131,12 +126,12 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       try {
         console.log(`[DIRECT-UPDATER] Trying method 3 (increment)...`);
         await client.query(`
-          UPDATE ${userTable} 
-          SET balance = balance + ${amountToAdd}
+          UPDATE ${balancesTable} 
+          SET usdt = usdt + ${amountToAdd}
         `);
         
-        const verify3Query = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const updated3Balance = parseFloat(verify3Query.rows[0].balance);
+        const verify3Query = await client.query(`SELECT usdt FROM ${balancesTable} LIMIT 1`);
+        const updated3Balance = parseFloat(verify3Query.rows[0].usdt);
         
         console.log(`
 [DIRECT-UPDATER] Method 3 verification:
