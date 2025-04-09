@@ -156,14 +156,6 @@ export default function TradingPairPage() {
 
   // --- Fetch initial data (pair, candles, language, trading enabled, sdelka_mode) ---
   useEffect(() => {
-    const storedParams = localStorage.getItem('appParams')
-    if (storedParams) {
-      try {
-      const parsedParams = JSON.parse(storedParams)
-      setIsTradingEnabled(parsedParams.trading_enabled ?? true)
-      console.log('Trading enabled from localStorage:', parsedParams.trading_enabled)
-      } catch (e) { console.error("Error parsing appParams for trading_enabled", e)}
-    }
     const savedLanguage = localStorage.getItem('preferred-language') as Language
     setLanguage(savedLanguage || 'ru')
   }, [])
@@ -294,37 +286,62 @@ export default function TradingPairPage() {
   // --- Balance Management ---
   const refreshBalance = async (): Promise<number> => {
     if (!userId) {
-      console.warn('No userId available for balance refresh');
+      console.warn('[refreshBalance] No userId available');
       return parseFloat(userBalance || '0');
     }
     try {
-      // Use the crypto-balances endpoint that calculates combined balance from USDT, RUB, KZT, BYN
+      // Fetch from /api/crypto-balances, but parse rawData for specific USDT value
+      console.log(`[refreshBalance] Requesting from /api/crypto-balances (parsing rawData) for user ${userId}`);
       const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
         headers: { 
           'Cache-Control': 'no-cache, no-store, must-revalidate', 
           'Pragma': 'no-cache',
           'Expires': '0' 
-        },
+        }
       });
       
-      if (!response.ok) throw new Error('Failed to refresh balance');
+      if (!response.ok) {
+          const errorText = await response.text();
+          console.error(`[refreshBalance] Failed fetch (${response.status}): ${errorText}`);
+          throw new Error(`Failed to fetch crypto balances: ${response.status}`); 
+      }
       
-      const data = await response.json();
-      
-      if (data.success && data.totalUsdtBalance !== undefined) {
-        const totalBalance = parseFloat(data.totalUsdtBalance.toString());
-        const balanceStr = totalBalance.toString();
-        setUserBalance(balanceStr);
-        console.log('🔄 Balance refreshed to:', balanceStr, '(calculated from USDT, RUB, KZT, BYN)');
-        return totalBalance;
+      const data = await response.json(); 
+      console.log('[refreshBalance] Received response:', JSON.stringify(data));
+
+      // Attempt to extract USDT value specifically from rawData.usdt
+      if (data && data.success && data.rawData && data.rawData.usdt !== undefined) { 
+          const usdtBalance = parseFloat(data.rawData.usdt.toString()); 
+          if (isNaN(usdtBalance)) {
+              console.error('[refreshBalance] Found rawData.usdt but value is NaN:', data.rawData.usdt);
+              throw new Error('Invalid USDT balance value in rawData');
+          }
+          const balanceStr = usdtBalance.toFixed(2); // Format to 2 decimal places
+          setUserBalance(balanceStr);
+          console.log(`[refreshBalance] ✅ USDT balance extracted from rawData.usdt and set: ${balanceStr}`); 
+          return usdtBalance;
       } else {
-        console.error('Invalid response format from crypto-balances:', data);
-        throw new Error('Invalid balance data returned from API');
+        // Log the error clearly if rawData.usdt is missing
+        console.error('[refreshBalance] Invalid response format - rawData or rawData.usdt is missing. Backend needs fix! Data received:', data);
+        // Optionally, use totalUsdtBalance as a fallback, but log a warning
+        if (data && data.totalUsdtBalance !== undefined) {
+          console.warn('[refreshBalance] WARNING: Falling back to totalUsdtBalance as rawData.usdt is missing. Display may be incorrect.');
+          const fallbackBalance = parseFloat(data.totalUsdtBalance.toString());
+          if (!isNaN(fallbackBalance)) {
+            setUserBalance(fallbackBalance.toFixed(2));
+            return fallbackBalance;
+          } else {
+             throw new Error('Invalid balance data format from API (rawData.usdt missing, totalUsdtBalance is NaN)'); 
+          }
+        } else {
+           throw new Error('Invalid balance data format from API (rawData.usdt and totalUsdtBalance missing)'); 
+        }
       }
     } catch (err) {
-      console.error('Failed to refresh balance:', err);
+      console.error('[refreshBalance] ❌ Error during balance refresh:', err);
       setShowError(true);
-      setBalanceError('Ошибка при обновлении баланса');
+      const errorMessage = err instanceof Error ? err.message : 'Ошибка при обновлении баланса USDT';
+      setBalanceError(errorMessage);
       return parseFloat(userBalance || '0');
     }
   };
@@ -338,31 +355,48 @@ export default function TradingPairPage() {
   // --- Load Sdelka Mode ---
   const loadSdelkaMode = async (): Promise<string> => {
       if (!userId) {
-      console.log('No userId, cannot load sdelka_mode');
+      console.log('No userId, cannot load sdelka_mode or trading_enabled');
+      // Optionally read from cache/localStorage as fallback if needed, but API is preferred
       const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
+      // const cachedTradingEnabled = localStorage.getItem('trading_enabled_cache') === 'true'; // Example cache read
       setSdelkaMode(cachedMode);
+      // setIsTradingEnabled(cachedTradingEnabled); // Example cache set
       return cachedMode;
     }
     try {
+      console.log(`🔄 Fetching user data for ${userId} to get sdelka_mode and trading_enabled`);
       const response = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
         headers: { "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0" }
       });
       if (response.ok) {
         const userData = await response.json();
         const currentSdelkaMode = userData.sdelka_mode || 'off';
+        const currentTradingEnabled = userData.trading_enabled ?? true; // Default to true if missing
+
         setSdelkaMode(currentSdelkaMode);
-        localStorage.setItem('current_sdelka_mode', currentSdelkaMode);
-        console.log(`✅ sdelka_mode loaded: ${currentSdelkaMode}`);
+        setIsTradingEnabled(currentTradingEnabled); // Set trading enabled status from API
+
+        localStorage.setItem('current_sdelka_mode', currentSdelkaMode); // Cache sdelka_mode
+        // localStorage.setItem('trading_enabled_cache', String(currentTradingEnabled)); // Example cache write
+
+        console.log(`✅ User data loaded: sdelka_mode=${currentSdelkaMode}, trading_enabled=${currentTradingEnabled}`);
         return currentSdelkaMode;
       } else {
-        throw new Error(`Error fetching sdelka_mode: ${response.status}`)
+          console.error(`Failed to fetch user data: ${response.status}`);
+          // Keep existing/default state on error? Or set to a safe default?
+          // For now, we keep the existing state.
+          const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off'; // Fallback to cache on error
+          setSdelkaMode(cachedMode);
+          // Optionally fallback isTradingEnabled too
+          return cachedMode;
       }
-      } catch (error) {
-      console.error('❌ Error loading sdelka_mode:', error);
-      const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off';
-      setSdelkaMode(cachedMode);
-      console.log(`🔍 Using cached sdelka_mode: ${cachedMode}`);
-      return cachedMode;
+    } catch (error) {
+        console.error('Error loading user data:', error);
+        // Keep existing/default state on error
+        const cachedMode = localStorage.getItem('current_sdelka_mode') || 'off'; // Fallback to cache on error
+        setSdelkaMode(cachedMode);
+        // Optionally fallback isTradingEnabled too
+        return cachedMode;
     }
   };
 

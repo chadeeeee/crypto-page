@@ -35,25 +35,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "user_id is required" }, { status: 400 });
     }
     
-    // Перевіряємо наявність користувача в основній таблиці
-    const userQuery = `SELECT * FROM users WHERE id = $1 OR user_id = $1`;
-    const userResult = await client.query(userQuery, [userId]);
-    
-    if (userResult.rows.length > 0) {
-      // Повертаємо інформацію про користувача (без конфіденційних полів, якщо такі є)
-      const user = userResult.rows[0];
-      
-      return NextResponse.json({
-        success: true,
-        userFound: true,
-        inMainTable: true,
-        userId,
-        user: user,
-        balance: parseFloat(user.balance) || 0,
-        lastUpdated: user.updated_at || null
-      });
-    }
-    
     // Перевіряємо наявність таблиці для користувача
     const userTableName = `user_${userId}`;
     const tableQuery = `
@@ -87,7 +68,6 @@ export async function GET(request: Request) {
         return NextResponse.json({
           success: true,
           userFound: true,
-          inMainTable: false,
           userId,
           user: userData,
           tableName: userTableName,
@@ -98,7 +78,6 @@ export async function GET(request: Request) {
         return NextResponse.json({
           success: true,
           userFound: false,
-          inMainTable: false,
           userId,
           tableName: userTableName,
           tableExists: true,
@@ -111,7 +90,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: false,
       userFound: false,
-      message: "Користувача не знайдено ні в основній таблиці, ні в окремій таблиці",
+      message: "Користувача не знайдено в окремій таблиці",
       userId
     });
   } catch (error) {

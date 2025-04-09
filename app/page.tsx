@@ -898,9 +898,7 @@ export default function Home({
               <button
                 className="flex flex-col items-center text-blue-500"
                 onClick={() => {
-                  if (handleTradingAction()) {
-                    setIsExchangeOpen(true)
-                  }
+                  setIsExchangeOpen(true)
                 }}
               >
                 <div className="p-2 rounded-full bg-blue-500/10">
@@ -1057,7 +1055,9 @@ export default function Home({
           </div>
 
           <div className="space-y-3 mt-6">
-            <div className="text-sm text-blue-500/80"></div>
+            <div className="text-sm text-blue-500/80">
+                <h1>ㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤㅤ</h1>
+            </div>
           </div>
         </div>
 
