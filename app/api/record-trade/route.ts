@@ -20,6 +20,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Відсутні обов'язкові поля" }, { status: 400 });
     }
 
+    // Check if trading is enabled from the request
+    const tradingEnabled = body.tradingEnabled !== false; // Default to true if not provided
+    
+    // Also check if trading_enabled was explicitly passed as false
+    if (body.trading_enabled === false || !tradingEnabled) {
+      console.warn(`[record-trade] Trading disabled for user ${userId}`);
+      return NextResponse.json({ error: "Торгівля відключена для вашого аккаунта" }, { status: 403 });
+    }
+
     const numericAmount = parseFloat(amount);
     if (isNaN(numericAmount) || numericAmount <= 0) {
         console.warn(`[record-trade] Invalid amount for user ${userId}:`, amount);

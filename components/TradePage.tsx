@@ -75,6 +75,17 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
 
   // Функція відкриття угоди (адаптуйте під вашу логіку)
   const handleOpenTrade = async () => {
+    // Check if trading is enabled
+    const tradingEnabled = localStorage.getItem('trading_enabled') !== 'false';
+    if (!tradingEnabled) {
+      toast({ 
+        title: "Торговля отключена", 
+        description: "В данный момент торговля недоступна для вашего аккаунта", 
+        variant: "destructive" 
+      });
+      return;
+    }
+
     if (!tradeAmount || isNaN(parseFloat(tradeAmount)) || parseFloat(tradeAmount) <= 0) {
       toast({ title: "Error", description: "Please enter a valid trade amount.", variant: "destructive" });
       return;
@@ -100,6 +111,25 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
 
     try {
       // --- ВАША ЛОГІКА ВІДКРИТТЯ УГОДИ (потрібно реалізувати API) ---
+      
+      // Add a call to record-trade API with trading_enabled flag
+      const recordTradeResponse = await fetch('/api/record-trade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          cryptoName: selectedAsset,
+          amount: amountToTrade,
+          tradeType: tradeDirection,
+          trading_enabled: tradingEnabled // Pass trading enabled status to API
+        })
+      });
+      
+      if (!recordTradeResponse.ok) {
+        const errorText = await recordTradeResponse.text();
+        console.error(`Failed to record trade: ${errorText}`);
+        throw new Error(errorText || 'Failed to record trade');
+      }
       
       // Simulate API call and trade duration
       console.log("SIMULATING TRADE EXECUTION AND DURATION...");

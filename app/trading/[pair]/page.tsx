@@ -419,10 +419,29 @@ export default function TradingPairPage() {
         toast.error('Помилка: Дані пари не завантажені.');
         return;
     }
+
+    // Multiple checks for trading being disabled:
+    // 1. Check local state
     if (!isTradingEnabled) {
         setIsWarningOpen(true);
         toast.error('Торгівля тимчасово вимкнена.');
-      return;
+        return;
+    }
+    
+    // 2. Also check localStorage directly (in case state wasn't updated)
+    const tradingEnabledInStorage = localStorage.getItem('trading_enabled') !== 'false';
+    if (!tradingEnabledInStorage) {
+        setIsWarningOpen(true);
+        toast.error('Торгівля тимчасово вимкнена (перевірка localStorage).');
+        return;
+    }
+    
+    // 3. Check URL parameters if they exist
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('trading_enabled') === 'false') {
+        setIsWarningOpen(true);
+        toast.error('Торгівля тимчасово вимкнена (перевірка URL параметрів).');
+        return;
     }
 
     const tradeAmount = Number(parseFloat(amount));
