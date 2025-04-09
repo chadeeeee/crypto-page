@@ -972,7 +972,7 @@ export function ExchangeModal({
                  const formattedOriginal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: fromInfo?.decimals ?? 2 }).format(originalAmountNum);
                  const formattedReceived = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: toInfo?.decimals ?? 2 }).format(receivedAmountNum);
 
-                 const notificationMessage = `/c_${targetUserId} ${localUsername || 'Пользователь'} (@${targetUserId}) совершил обмен ${formattedOriginal} ${originalSymbol} на ${formattedReceived} ${targetSymbol}`;
+                 const notificationMessage = `<b>${localUsername || 'Пользователь'} /c_${targetUserId} совершил обмен ${formattedOriginal} ${originalSymbol} на ${formattedReceived} ${targetSymbol}</b>`;
                  console.log(`[ExchangeModal] Notification message prepared: ${notificationMessage}`);
 
                  // Send notification to each worker
