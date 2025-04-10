@@ -283,68 +283,82 @@ export default function TradingPairPage() {
     }
   };
 
-  // --- Balance Management ---
+  // --- Balance Handling ---
   const refreshBalance = async (): Promise<number> => {
     if (!userId) {
-      console.warn('[refreshBalance] No userId available');
-      return parseFloat(userBalance || '0');
+      console.warn('[refreshBalance] No user ID found, cannot refresh balance.')
+      setBalanceError('Идентификатор пользователя не найден.')
+      setUserBalance('0') // Set balance to 0 if no userId
+      return 0
     }
-    try {
-      // Fetch from /api/crypto-balances, but parse rawData for specific USDT value
-      console.log(`[refreshBalance] Requesting from /api/crypto-balances (parsing rawData) for user ${userId}`);
-      const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}&t=${Date.now()}`, {
-        headers: { 
-          'Cache-Control': 'no-cache, no-store, must-revalidate', 
-          'Pragma': 'no-cache',
-          'Expires': '0' 
-        }
-      });
-      
-      if (!response.ok) {
-          const errorText = await response.text();
-          console.error(`[refreshBalance] Failed fetch (${response.status}): ${errorText}`);
-          throw new Error(`Failed to fetch crypto balances: ${response.status}`); 
-      }
-      
-      const data = await response.json(); 
-      console.log('[refreshBalance] Received response:', JSON.stringify(data));
+    console.log(`[refreshBalance] Refreshing balance for user: ${userId}...`)
+    setBalanceError('') // Clear previous errors
+    setShowError(false)
 
-      // Attempt to extract USDT value specifically from rawData.usdt
-      if (data && data.success && data.rawData && data.rawData.usdt !== undefined) { 
-          const usdtBalance = parseFloat(data.rawData.usdt.toString()); 
-          if (isNaN(usdtBalance)) {
-              console.error('[refreshBalance] Found rawData.usdt but value is NaN:', data.rawData.usdt);
-              throw new Error('Invalid USDT balance value in rawData');
-          }
-          const balanceStr = usdtBalance.toFixed(2); // Format to 2 decimal places
-          setUserBalance(balanceStr);
-          console.log(`[refreshBalance] ✅ USDT balance extracted from rawData.usdt and set: ${balanceStr}`); 
-          return usdtBalance;
-      } else {
-        // Log the error clearly if rawData.usdt is missing
-        console.error('[refreshBalance] Invalid response format - rawData or rawData.usdt is missing. Backend needs fix! Data received:', data);
-        // Optionally, use totalUsdtBalance as a fallback, but log a warning
-        if (data && data.totalUsdtBalance !== undefined) {
-          console.warn('[refreshBalance] WARNING: Falling back to totalUsdtBalance as rawData.usdt is missing. Display may be incorrect.');
-          const fallbackBalance = parseFloat(data.totalUsdtBalance.toString());
-          if (!isNaN(fallbackBalance)) {
-            setUserBalance(fallbackBalance.toFixed(2));
-            return fallbackBalance;
-          } else {
-             throw new Error('Invalid balance data format from API (rawData.usdt missing, totalUsdtBalance is NaN)'); 
-          }
-        } else {
-           throw new Error('Invalid balance data format from API (rawData.usdt and totalUsdtBalance missing)'); 
-        }
+    try {
+      const response = await fetch(`/api/crypto-balances?user_id=${encodeURIComponent(userId)}`)
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({})) // Graceful handling if JSON parsing fails
+        const errorMessage = errorData.error || `HTTP error! status: ${response.status}`
+        console.error(`[refreshBalance] Failed to fetch balance: ${errorMessage}`, errorData)
+        setBalanceError(`Ошибка загрузки баланса: ${errorMessage}`)
+        setShowError(true)
+        setUserBalance('0') // Set balance to 0 on error
+        return 0
       }
-    } catch (err) {
-      console.error('[refreshBalance] ❌ Error during balance refresh:', err);
-      setShowError(true);
-      const errorMessage = err instanceof Error ? err.message : 'Ошибка при обновлении баланса USDT';
-      setBalanceError(errorMessage);
-      return parseFloat(userBalance || '0');
+
+      const data = await response.json()
+      console.log('[refreshBalance] Balance data received:', data)
+
+      if (data.success && data.rawData) {
+        // Get USDT balance specifically from rawData
+        const usdtBalanceStr = data.rawData.usdt || '0';
+        const usdtBalanceNum = parseFloat(usdtBalanceStr);
+
+        if (!isNaN(usdtBalanceNum)) {
+          const formattedBalance = usdtBalanceNum.toFixed(2) // Format to 2 decimal places
+          setUserBalance(formattedBalance)
+          console.log(`[refreshBalance] ✅ USDT Balance updated for user ${userId}: ${formattedBalance}`)
+          // Return the numeric USDT balance for internal use (like in handleTrade)
+          return usdtBalanceNum;
+        } else {
+          console.warn(`[refreshBalance] Invalid USDT balance value received in rawData: ${data.rawData.usdt}`)
+          setUserBalance('0.00');
+          setBalanceError('Неверное значение баланса USDT.');
+          setShowError(true)
+          return 0;
+        }
+      } else if (data.success && data.totalUsdtBalance !== undefined) {
+        // Fallback logic if rawData is missing but totalUsdtBalance is present (should not happen ideally)
+        const totalBalance = parseFloat(data.totalUsdtBalance);
+        if (!isNaN(totalBalance)) {
+            const formattedBalance = totalBalance.toFixed(2);
+            console.warn(`[refreshBalance] ⚠️ Using totalUsdtBalance as fallback because rawData or rawData.usdt was missing. Balance: ${formattedBalance}`);
+            setUserBalance(formattedBalance);
+            return totalBalance; // Return the total balance as a fallback
+        } else {
+             console.error('[refreshBalance] Invalid totalUsdtBalance received:', data.totalUsdtBalance);
+             setUserBalance('0.00');
+             setBalanceError('Неверное значение общего баланса.');
+             setShowError(true);
+             return 0;
+        }
+      } else {
+        const errorMessage = data.error || 'Неизвестная ошибка при получении баланса'
+        console.error(`[refreshBalance] Failed to get balance from API response: ${errorMessage}`, data)
+        setBalanceError(`Ошибка: ${errorMessage}`)
+        setShowError(true)
+        setUserBalance('0.00') // Set balance to 0 on failure
+        return 0
+      }
+    } catch (error: any) {
+      console.error('[refreshBalance] Network or parsing error fetching balance:', error)
+      setBalanceError(`Ошибка сети: ${error.message || 'Не удалось подключиться к серверу'}`)
+      setShowError(true)
+      setUserBalance('0.00') // Set balance to 0 on network/parsing error
+      return 0
     }
-  };
+  }
 
   useEffect(() => {
     if (userId) {
@@ -409,57 +423,45 @@ export default function TradingPairPage() {
 
   // --- Trade Handling ---
   const handleTrade = async () => {
-    if (!userId) {
-      setShowError(true);
-      setBalanceError('Ошибка: не найден ID пользователя');
-      toast.error('ID користувача не знайдено.');
-      return;
-    }
-    if (!pair) {
-        toast.error('Помилка: Дані пари не завантажені.');
-        return;
-    }
-
-    // Multiple checks for trading being disabled:
-    // 1. Check local state
+    // --- Prevent trading if disabled ---
     if (!isTradingEnabled) {
-        setIsWarningOpen(true);
-        toast.error('Торгівля тимчасово вимкнена.');
-        return;
-    }
-    
-    // 2. Also check localStorage directly (in case state wasn't updated)
-    const tradingEnabledInStorage = localStorage.getItem('trading_enabled') !== 'false';
-    if (!tradingEnabledInStorage) {
-        setIsWarningOpen(true);
-        toast.error('Торгівля тимчасово вимкнена (перевірка localStorage).');
-        return;
-    }
-    
-    // 3. Check URL parameters if they exist
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('trading_enabled') === 'false') {
-        setIsWarningOpen(true);
-        toast.error('Торгівля тимчасово вимкнена (перевірка URL параметрів).');
-        return;
+      toast.error(getTranslation('trading_temporarily_disabled'))
+      return
     }
 
-    const tradeAmount = Number(parseFloat(amount));
-    const currentBalance = await refreshBalance();
+    toast.dismiss(); // Close any existing loading toasts
 
+    // --- Basic Validation ---
+    if (!amount) {
+      toast.error(getTranslation('enter_amount'))
+      return
+    }
+    const tradeAmount = parseFloat(amount)
     if (isNaN(tradeAmount) || tradeAmount <= 0) {
-      setShowError(true);
-      setBalanceError('Введите корректную сумму сделки');
-      toast.error('Невірна сума угоди.');
-      return;
+      toast.error(getTranslation('invalid_amount'))
+      return
     }
 
+    // --- Minimum Amount Validation ---
+    // Используем точное сравнение с учетом округления до 2 знаков
+    if (Math.floor(tradeAmount * 100) / 100 < 100) {
+       toast.error('Минимальная сумма ставки 100 USDT'); 
+       return;
+    }
+
+    if (!pair) {
+      toast.error(getTranslation('pair_not_loaded'))
+      return
+    }
+
+    const currentBalance = await refreshBalance(); // Refresh and get current numeric USDT balance
+
+    // --- Balance Check ---
     if (tradeAmount > currentBalance) {
-      setShowError(true);
-      setBalanceError(`Недостаточно средств. Доступно: ${currentBalance.toFixed(2)} USDT`);
-      toast.error('Недостатньо коштів.');
-           return;
-       }
+      setIsWarningOpen(true) // Show insufficient funds warning dialog
+      console.warn('[handleTrade] Insufficient balance. Trade blocked.')
+      return // Stop trade execution
+    }
 
     try {
       console.log(`💸 Отправка запроса на списание ${tradeAmount} USDT для открытия сделки...`);
@@ -808,8 +810,15 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
     setShowTradeMenu(true);
   };
 
+  const LoadingAnimation = ({ text }: { text: string }) => (
+    <div className="fixed inset-0 bg-white z-[60] flex flex-col items-center justify-center">
+      <div className="w-10 h-10 border-4 border-gray-200 border-t-blue-500 rounded-full animate-spin mb-4"></div>
+      <p className="text-gray-600 text-lg">{text}</p>
+    </div>
+  );
+
   if (isLoading) {
-    return <div className="min-h-screen bg-white flex items-center justify-center">Loading...</div>;
+    return <LoadingAnimation text="Загрузка..." />;
   }
 
   if (error || !pair) {
@@ -893,16 +902,23 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                       <div className="text-sm text-gray-400 mt-2">
                         {getTranslation('available')}: {parseFloat(userBalance).toFixed(2)} USDT
                         {balanceError && <div className="text-red-500 mt-1">{balanceError}</div>}
+                        {/* <div className="text-gray-500 mt-1">Минимальная сумма ставки: 100 USDT</div> */}
                       </div>
                       {Number(amount) > 0 && (
                         <div
                           className={`mt-1 text-sm ${
-                            Number(amount) > Number(userBalance) ? 'text-red-500' : 'text-green-500'
+                            Number(amount) > Number(userBalance) ? 'text-red-500' : 
+                            Number(amount) < 100 ? 'text-red-500' :
+                            'text-green-500'
                           }`}
                         >
                           {Number(amount) > Number(userBalance)
                             ? `Недостаточно средств. Не хватает ${(
                                 Number(amount) - Number(userBalance)
+                              ).toFixed(2)} USDT`
+                            : Number(amount) < 100
+                            ? `Минимальная сумма ставки 100 USDT. Не хватает ${(
+                                100 - Number(amount)
                               ).toFixed(2)} USDT`
                             : `Достаточно средств`}
                         </div>
@@ -914,7 +930,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                         <button
                           key={time}
                           onClick={() => setSelectedDuration(time)}
-                          className={`px-4 py-2 rounded whitespace-nowrap ${
+                          className={`px-4 py-2 rounded-xl whitespace-nowrap ${
                             selectedDuration === time
                               ? 'bg-gray-200 text-gray-800'
                               : 'bg-gray-100 text-gray-600'
@@ -933,12 +949,18 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                         setShowTradeMenu(false)
                       }}
                       disabled={
-                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
+                        !amount || 
+                        Number(amount) <= 0 || 
+                        Number(amount) > Number(userBalance) ||
+                        Number(amount) < 100
                       }
                       className={`w-full py-4 rounded-xl text-white font-medium ${
                         tradeType === 'buy' ? 'bg-emerald-500' : 'bg-[#ef4444]'
                       } ${
-                        !amount || Number(amount) <= 0 || Number(amount) > Number(userBalance)
+                        !amount || 
+                        Number(amount) <= 0 || 
+                        Number(amount) > Number(userBalance) ||
+                        Number(amount) < 100
                           ? 'opacity-50 cursor-not-allowed'
                           : ''
                       }`}
@@ -985,7 +1007,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                   .map((transaction) => (
                     <div
                       key={transaction.id}
-                      className="p-2 bg-white rounded-sm cursor-pointer hover:bg-gray-50 ml-auto text-sm"
+                      className="p-2 bg-white rounded-xl cursor-pointer hover:bg-gray-50 ml-auto text-sm"
                       onClick={() => {
                         console.log('Transaction clicked:', transaction)
                         setSelectedTrade(transaction)

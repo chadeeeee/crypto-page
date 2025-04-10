@@ -234,24 +234,6 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
 
   if (!open) return null
 
-  // Show error screen when on amount step
-  if (step === 'amount' as 'method' | 'amount') {
-    return (
-      <div className="fixed inset-0 bg-black z-[60] flex flex-col items-center justify-center">
-      {/* <div className="bg-red-100 text-red-700 p-6 rounded-lg max-w-md w-full text-center"> */}
-        {/* <h2 className="text-2xl font-bold mb-4">Ошибка</h2> */}
-        <p className="text-lg text-white">405 | Method Not Allowed</p>
-        {/* <button 
-          onClick={onClose}
-          className="mt-4 px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-        >
-          Закрыть
-        </button> */}
-      {/* </div> */}
-    </div>
-    )
-  }
-
   return (
     <div className="fixed inset-0 bg-white z-50">
       <div className="flex flex-col h-full">

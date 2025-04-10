@@ -75,8 +75,13 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
 
   // Функція відкриття угоди (адаптуйте під вашу логіку)
   const handleOpenTrade = async () => {
-    // Check if trading is enabled
-    const tradingEnabled = localStorage.getItem('trading_enabled') !== 'false';
+    // Check if trading is enabled - исправляем проверку
+    const tradingEnabledValue = localStorage.getItem('trading_enabled');
+    const tradingEnabled = tradingEnabledValue === null || tradingEnabledValue === 'true' || tradingEnabledValue === true;
+    
+    // Выводим userId и статус tradingEnabled в консоль
+    console.log(`[handleOpenTrade] User ID: ${userId}, Trading Enabled Status: ${tradingEnabled}`);
+    
     if (!tradingEnabled) {
       toast({ 
         title: "Торговля отключена", 
@@ -87,27 +92,59 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
     }
 
     if (!tradeAmount || isNaN(parseFloat(tradeAmount)) || parseFloat(tradeAmount) <= 0) {
-      toast({ title: "Error", description: "Please enter a valid trade amount.", variant: "destructive" });
+      toast({ title: "Ошибка", description: "Пожалуйста, введите корректную сумму", variant: "destructive" });
       return;
     }
+    
     const amountToTrade = parseFloat(tradeAmount);
+    
+    // Проверка на минимальную сумму сделки (100 USDT)
+    if (selectedAsset === 'USDT' && amountToTrade < 100) {
+      toast({ 
+        title: "Ошибка", 
+        description: "Минимальная сумма сделки - 100 USDT", 
+        variant: "destructive" 
+      });
+      return;
+    }
+    
+    // Для других криптовалют проверяем эквивалент в USDT
+    if (selectedAsset !== 'USDT') {
+      // Находим актив USDT в массиве cryptos
+      const usdtAsset = cryptos.find(c => c.id === 'USDT');
+      const currentAsset = cryptos.find(c => c.id === selectedAsset);
+      
+      if (currentAsset && usdtAsset) {
+        // Получаем приблизительный курс конвертации
+        const assetPrice = currentAsset.price || 0;
+        const usdtEquivalent = amountToTrade * assetPrice;
+        
+        if (usdtEquivalent < 100) {
+          toast({ 
+            title: "Ошибка", 
+            description: `Минимальная сумма сделки - эквивалент 100 USDT (примерно ${(100 / assetPrice).toFixed(6)} ${selectedAsset})`, 
+            variant: "destructive" 
+          });
+          return;
+        }
+      }
+    }
+    
     if (!userId || userId === "0") {
-       toast({ title: "Error", description: "User not identified.", variant: "destructive" });
+       toast({ title: "Ошибка", description: "Пользователь не идентифицирован", variant: "destructive" });
        return;
     }
 
     setIsLoading(true);
     console.log(`Opening ${tradeDirection} trade for ${amountToTrade} ${selectedAsset} for user ${userId}`);
-
-    // SIMULATED Initial balance before trade
-    const initialSimulatedBalance = getCurrentBalance(); 
-    console.log(`SIMULATED: INITIAL BALANCE FOR ${selectedAsset}: ${initialSimulatedBalance}`);
-    // SIMULATED Deduction for opening trade
-    const simulatedBalanceAfterOpen = initialSimulatedBalance - amountToTrade;
-    console.log(`------- TRADE OPERATION (SIMULATED) -------`);
-    console.log(`DEDUCTING TRADE AMOUNT: ${amountToTrade} ${selectedAsset}`);
-    console.log(`SIMULATED BALANCE AFTER OPENING TRADE: ${simulatedBalanceAfterOpen} ${selectedAsset}`);
-    console.log(`-------------------------------------------`);
+    console.log('[TradePage] Preparing to call /api/record-trade with payload:', {
+      userId,
+      cryptoName: selectedAsset,
+      amount: amountToTrade,
+      tradeType: tradeDirection,
+      trading_enabled: true,
+      tradingEnabled: true
+    });
 
     try {
       // --- ВАША ЛОГІКА ВІДКРИТТЯ УГОДИ (потрібно реалізувати API) ---
@@ -121,14 +158,34 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
           cryptoName: selectedAsset,
           amount: amountToTrade,
           tradeType: tradeDirection,
-          trading_enabled: tradingEnabled // Pass trading enabled status to API
+          trading_enabled: true, // Устанавливаем явное значение true
+          tradingEnabled: true // Добавляем также параметр tradingEnabled=true
         })
       });
       
+      console.log('[TradePage] Received response from /api/record-trade:', {
+        status: recordTradeResponse.status,
+        ok: recordTradeResponse.ok,
+      });
+      
       if (!recordTradeResponse.ok) {
-        const errorText = await recordTradeResponse.text();
-        console.error(`Failed to record trade: ${errorText}`);
-        throw new Error(errorText || 'Failed to record trade');
+        let errorText = 'Failed to record trade';
+        try {
+            // Попытка прочитать тело ответа как текст
+            errorText = await recordTradeResponse.text();
+            console.error(`[TradePage] API Error Response Text: ${errorText}`);
+            // Попытка распарсить как JSON, если это возможно
+             try {
+                const errorJson = JSON.parse(errorText);
+                errorText = errorJson.error || errorText; // Используем поле error, если есть
+            } catch (jsonError) {
+                // Не удалось распарсить как JSON, используем текстовый ответ
+            }
+        } catch (readError) {
+            console.error('[TradePage] Failed to read error response body:', readError);
+        }
+        console.error(`[TradePage] API call failed with status ${recordTradeResponse.status}. Error: ${errorText}`);
+        throw new Error(errorText);
       }
       
       // Simulate API call and trade duration

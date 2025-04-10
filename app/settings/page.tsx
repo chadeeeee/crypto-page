@@ -378,9 +378,18 @@ const SettingsContent = () => {
     })
   }
 
+  const LoadingAnimation = ({ text }: { text: string }) => (
+    <div className="fixed inset-0 bg-white z-[60] flex flex-col items-center justify-center">
+      <div className="w-10 h-10 border-4 border-gray-200 border-t-blue-500 rounded-full animate-spin mb-4"></div>
+      <p className="text-gray-600 text-lg">{text}</p>
+    </div>
+  );
+
   if (!language || !currencies || !cryptos) {
-    return <div className="min-h-screen bg-white pt-16 p-4">Loading...</div>
+    return <LoadingAnimation text="Загрузка..." />;
   }
+  
+
 
   return (
     <>
@@ -458,6 +467,7 @@ const SettingsContent = () => {
 }
 
 export default function SettingsPage() {
+  
   return (
     <main className="min-h-screen bg-white">
       <div className="fixed top-0 left-0 right-0 bg-white border-b border-gray-200 z-10">

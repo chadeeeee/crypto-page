@@ -13,19 +13,27 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     userId = body.userId;
+    console.log('[record-trade] Received request with body:', JSON.stringify(body)); // Логируем весь body
+    
     const { cryptoName, amount, tradeType /*, openPrice */ } = body; // openPrice прибрано з використання
 
     if (!userId || !cryptoName || !amount || !tradeType) {
       console.warn('[record-trade] Missing required fields:', { userId, cryptoName, amount, tradeType });
       return NextResponse.json({ error: "Відсутні обов'язкові поля" }, { status: 400 });
     }
+    
+    console.log(`[record-trade] Extracted trading flags: trading_enabled=${body.trading_enabled}, tradingEnabled=${body.tradingEnabled}`);
 
     // Check if trading is enabled from the request
-    const tradingEnabled = body.tradingEnabled !== false; // Default to true if not provided
+    // Улучшаем проверку - считаем, что торговля включена, если явно не отключена
+    const trading_enabled = body.trading_enabled !== false;
+    const tradingEnabled = body.tradingEnabled !== false;
     
-    // Also check if trading_enabled was explicitly passed as false
-    if (body.trading_enabled === false || !tradingEnabled) {
-      console.warn(`[record-trade] Trading disabled for user ${userId}`);
+    // Торговля разрешена, если оба флага не запрещают ее
+    const isTradingAllowed = trading_enabled && tradingEnabled;
+    
+    if (!isTradingAllowed) {
+      console.warn(`[record-trade] Trading disabled for user ${userId}. Trading flags: trading_enabled=${body.trading_enabled}, tradingEnabled=${body.tradingEnabled}`);
       return NextResponse.json({ error: "Торгівля відключена для вашого аккаунта" }, { status: 403 });
     }
 
