@@ -4,16 +4,19 @@ import { X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { isBrowser, safeLocalStorage } from "@/lib/client-utils";
 import { calculateTradeResult, type TradeType } from "@/lib/trade-details-handler";
+import { translations } from "@/utils/translations";
+import type { Language } from "@/app/types/app";
 
 interface TradeDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   trade: TradeType | null;
   onBalanceUpdate?: () => void;
+  language?: Language;
 }
 
 // Модальное окно "read-only" для отображения информации о сделке
-export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: TradeDetailsModalProps) {
+export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, language = 'ru' }: TradeDetailsModalProps) {
   // Состояние для хранения расчетного результата
   const [calculatedResult, setCalculatedResult] = useState<number | null>(null);
   
@@ -126,7 +129,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white text-black rounded-xl w-full max-w-sm shadow-md">
         <div className="flex justify-between items-center p-4 border-b">
-          <div className="font-medium text-lg">Детали сделки</div>
+          <div className="font-medium text-lg">{translations.dealDetails?.[language] || 'Детали сделки'}</div>
           <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
             <X className="h-5 w-5" />
           </button>
@@ -134,17 +137,25 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         
         <div className="p-4 space-y-4">
           <div>
-            <div className="text-gray-500 text-sm">Статус</div>
-            <div className="font-medium">{trade.status === 'active' ? 'Сделка активна' : 'Сделка закрыта'}</div>
+            <div className="text-gray-500 text-sm">{translations.status?.[language] || 'Статус'}</div>
+            <div className="font-medium">
+              {trade.status === 'active' 
+                ? translations.activeDeal?.[language] || 'Сделка активна' 
+                : translations.closedDeal?.[language] || 'Сделка закрыта'}
+            </div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">Тип операции</div>
-            <div className="font-medium">{trade.type === 'buy' ? 'Покупка' : 'Продажа'}</div>
+            <div className="text-gray-500 text-sm">{translations.operationType?.[language] || 'Тип операции'}</div>
+            <div className="font-medium">
+              {trade.type === 'buy' 
+                ? translations.purchase?.[language] || 'Покупка'
+                : translations.sale?.[language] || 'Продажа'}
+            </div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">Цена открытия</div>
+            <div className="text-gray-500 text-sm">{translations.openingPrice?.[language] || 'Цена открытия'}</div>
             <div className="font-medium">{trade.openPrice || '—'}</div>
           </div>
           
@@ -156,17 +167,17 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
           )} */}
           
           <div>
-            <div className="text-gray-500 text-sm">Время открытия</div>
+            <div className="text-gray-500 text-sm">{translations.openingTime?.[language] || 'Время открытия'}</div>
             <div className="font-medium">{formatDisplayTime(trade.timestamp)}</div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">Экспирация</div>
+            <div className="text-gray-500 text-sm">{translations.expiration?.[language] || 'Экспирация'}</div>
             <div className="font-medium">{formatDisplayTime(trade.expiryTime)}</div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">Результат</div>
+            <div className="text-gray-500 text-sm">{translations.result?.[language] || 'Результат'}</div>
             <div className={`font-medium ${profitLossColor}`}>
               {profitLossText}
             </div>

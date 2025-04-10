@@ -936,8 +936,8 @@ export default function Home({
               <div className="p-3 rounded bg-ededed">
                 {isVerified ? (
                   <>
-                    <div className="text-gray-900">Верификация пройдена</div>
-                    <div className="text-gray-500 text-sm">Аккаунт подтвержден</div>
+                    <div className="text-gray-900">{translations.verificationCompleted?.[language] || 'Верификация пройдена'}</div>
+                    <div className="text-gray-500 text-sm">{translations.accountConfirmed?.[language] || 'Аккаунт подтвержден'}</div>
                   </>
                 ) : (
                   <>
@@ -1087,6 +1087,7 @@ export default function Home({
             RUB: parseFloat(rawBalanceData['rub'] || '0') || 0,
             USDT: parseFloat(rawBalanceData['usdt'] || '0') || 0,
           }}
+          language={language}
         />
 
         <WarningDialog
@@ -1103,6 +1104,7 @@ export default function Home({
           onClose={() => setIsTradeDetailsModalOpen(false)}
           trade={selectedTrade}
           onBalanceUpdate={handleBalanceUpdate}
+          language={language}
         />
 
         <div className="mt-6"></div>

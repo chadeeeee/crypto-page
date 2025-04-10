@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { translations } from "@/utils/translations"
 import type { WithdrawModalProps } from "@/app/types/app"
 
-export function WithdrawModal({ isOpen, onClose }: WithdrawModalProps) {
+export function WithdrawModal({ isOpen, onClose, language = 'en' }: WithdrawModalProps) {
   if (!isOpen) return null
 
   return (
@@ -12,7 +12,7 @@ export function WithdrawModal({ isOpen, onClose }: WithdrawModalProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {translations.insufficientFunds?.ru || "Недостаточно средств"}
+            {translations.insufficientFunds[language]}
           </DialogTitle>
         </DialogHeader>
       </DialogContent>

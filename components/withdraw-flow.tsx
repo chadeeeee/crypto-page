@@ -19,9 +19,10 @@ interface WithdrawFlowProps {
     RUB: number
     USDT: number
   }
+  language?: 'ru' | 'en'
 }
 
-export function WithdrawFlow({ open, onClose, userId, availableBalance }: WithdrawFlowProps) {
+export function WithdrawFlow({ open, onClose, userId, availableBalance, language = 'en' }: WithdrawFlowProps) {
   const [step, setStep] = useState<'method' | 'amount'>('method')
   const [withdrawMethod, setWithdrawMethod] = useState<WithdrawMethod>(null)
   const [selectedCurrency, setSelectedCurrency] = useState<'RUB' | 'USDT'>('RUB')
@@ -204,16 +205,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
   }
 
   const getAddressPlaceholder = () => {
-    switch (network) {
-      case 'TRC-20':
-        return 'Ваш TRC-20 адрес'
-      case 'BEP-20':
-        return 'Ваш BEP-20 адрес'
-      case 'TON':
-        return 'Ваш TON адрес'
-      default:
-        return 'Ваш криптовалютный адрес'
-    }
+    return getNetworkAddressPlaceholder(language, network);
   }
 
   const canSubmit = () => {
@@ -243,10 +235,10 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
           </button>
           <h2 className="ml-4 text-xl font-medium text-gray-900">
             {step === 'method'
-              ? 'Что вывести'
+              ? translations.whatToWithdraw[language]
               : withdrawMethod === 'bank_card'
-              ? 'Вывод на банковскую карту'
-              : 'Вывод на внешний кошелек'}
+              ? translations.withdrawToBank[language]
+              : translations.withdrawToExternalWallet[language]}
           </h2>
         </div>
 
@@ -262,8 +254,8 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                     <CreditCard className="w-6 h-6 text-gray-700" />
                   </div>
                   <div className="text-left">
-                    <div className="font-medium text-gray-900">Банковская карта</div>
-                    <div className="text-sm text-gray-600">Вывод на карту</div>
+                    <div className="font-medium text-gray-900">{translations.bankCard[language]}</div>
+                    <div className="text-sm text-gray-600">{translations.withdrawToCard[language]}</div>
                   </div>
                 </div>
                 <ChevronRight className="w-5 h-5 text-gray-600" />
@@ -278,8 +270,8 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                     <QrCode className="w-6 h-6 text-gray-700" />
                   </div>
                   <div className="text-left">
-                    <div className="font-medium text-gray-900">External Wallets</div>
-                    <div className="text-sm text-gray-600">Вывод на внешний кошелек</div>
+                    <div className="font-medium text-gray-900">{translations.externalWallets[language]}</div>
+                    <div className="text-sm text-gray-600">{translations.withdrawToExternalWallet[language]}</div>
                   </div>
                 </div>
                 <ChevronRight className="w-5 h-5 text-gray-600" />
@@ -305,7 +297,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                   <span className="text-2xl text-gray-500">₽</span>
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
-                  Доступно: {rubBalance.toFixed(2)} RUB
+                  {translations.available[language]}: {rubBalance.toFixed(2)} RUB
                 </div>
                 {Number(amount) > 0 && (
                   <div
@@ -314,10 +306,10 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                     }`}
                   >
                     {Number(amount) > rubBalance
-                      ? `Недостаточно средств. Не хватает ${(
+                      ? `${translations.insufficientFunds[language]}. ${translations.missing[language]} ${(
                           Number(amount) - rubBalance
                         ).toFixed(2)} RUB`
-                      : 'Достаточно средств'}
+                      : translations.sufficientFunds[language]}
                   </div>
                 )}
               </div>
@@ -325,11 +317,11 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
               <div className="p-4">
                 <div className="mb-6">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Номер карты
+                    {translations.cardNumber[language]}
                   </label>
                   <Input
                     type="text"
-                    placeholder="Номер карты"
+                    placeholder={translations.cardNumber[language]}
                     value={cardNumber}
                     onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
                     className="bg-white border-0 border-b border-gray-300 text-gray-900 font-mono rounded-none shadow-none px-0"
@@ -337,11 +329,11 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                 </div>
                 <div className="mb-6">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    ФИО держателя карты
+                    {translations.cardholderName[language]}
                   </label>
                   <Input
                     type="text"
-                    placeholder="ФИО держателя карты"
+                    placeholder={translations.cardholderName[language]}
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
                     className="bg-white border-0 border-b border-gray-300 text-gray-900 font-mono rounded-none shadow-none px-0"
@@ -351,12 +343,12 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
 
               <div className="mt-6">
                 <div className="p-4 rounded-lg bg-gray-50 mb-4">
-                  <div className="text-sm text-gray-500">Способ вывода</div>
+                  <div className="text-sm text-gray-500">{translations.withdrawMethod[language]}</div>
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
                     <CreditCard className="w-6 h-6 text-gray-700" />
                     </div>
-                    <div className="text-gray-900">Банковская карта</div>
+                    <div className="text-gray-900">{translations.bankCard[language]}</div>
                   </div>
                 </div>
 
@@ -365,7 +357,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                   disabled={isSubmitting || !canSubmit() || Number(amount) > rubBalance}
                   className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? 'Обработка...' : 'Вывести средства'}
+                  {isSubmitting ? translations.processing[language] : translations.withdrawFunds[language]}
                 </button>
               </div>
             </div>
@@ -389,7 +381,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                   <span className="text-2xl text-gray-500">USDT</span>
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
-                  Доступно: {usdtBalance.toFixed(2)} USDT
+                  {translations.available[language]}: {usdtBalance.toFixed(2)} USDT
                 </div>
                 {Number(amount) > 0 && (
                   <div
@@ -398,17 +390,17 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                     }`}
                   >
                     {Number(amount) > usdtBalance
-                      ? `Недостаточно средств. Не хватает ${(
+                      ? `${translations.insufficientFunds[language]}. ${translations.missing[language]} ${(
                           Number(amount) - usdtBalance
                         ).toFixed(2)} USDT`
-                      : 'Достаточно средств'}
+                      : translations.sufficientFunds[language]}
                   </div>
                 )}
               </div>
 
               <div className="mb-6">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Выберите сеть
+                  {translations.selectNetwork[language]}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -449,7 +441,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
 
               <div className="mb-6">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Адрес кошелька
+                  {translations.walletAddress[language]}
                 </label>
                 <Input
                   type="text"
@@ -462,12 +454,12 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
 
               <div className="mt-6">
                 <div className="p-4 rounded-lg bg-gray-50 mb-4">
-                  <div className="text-sm text-gray-500">Способ вывода</div>
+                  <div className="text-sm text-gray-500">{translations.withdrawMethod[language]}</div>
                   <div className="flex items-center gap-2 mt-2">
                     <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
                       <QrCode className="w-5 h-5 text-gray-700" />
                     </div>
-                    <div className="text-gray-900">External Wallet</div>
+                    <div className="text-gray-900">{translations.externalWallet[language]}</div>
                   </div>
                 </div>
 
@@ -476,7 +468,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
                   disabled={isSubmitting || !canSubmit() || Number(amount) > usdtBalance}
                   className="w-full py-4 bg-blue-500 text-white rounded-xl font-medium hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? 'Обработка...' : 'Вывести средства'}
+                  {isSubmitting ? translations.processing[language] : translations.withdrawFunds[language]}
                 </button>
               </div>
             </div>
@@ -485,4 +477,18 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance }: Withdr
       </div>
     </div>
   )
+}
+
+// Функция для получения плейсхолдера в зависимости от выбранной сети и языка
+function getNetworkAddressPlaceholder(language: 'ru' | 'en' = 'en', network?: CryptoNetwork): string {
+  switch (network) {
+    case 'TRC-20':
+      return translations.yourTrc20Address[language];
+    case 'BEP-20':
+      return language === 'ru' ? 'Ваш BEP-20 адрес' : 'Your BEP-20 address';
+    case 'TON':
+      return language === 'ru' ? 'Ваш TON адрес' : 'Your TON address';
+    default:
+      return language === 'ru' ? 'Ваш криптовалютный адрес' : 'Your cryptocurrency address';
+  }
 }

@@ -1,3 +1,5 @@
+import { ReactNode } from "react";
+
 export type Language = "ru" | "en"
 export type CryptoId1 = "rub" | "btc" | "eth"
 export type CurrencyId = "RUB" | "KZT" | "BYN"
@@ -42,7 +44,7 @@ export interface TranslationKey {
 }
 
 export type CurrencyTranslations = Record<
-  CurrencyId,
+  CurrencyId | CryptoId,
   {
     ru: string
     en: string
@@ -50,42 +52,366 @@ export type CurrencyTranslations = Record<
 >
 
 export interface Translations {
-  totalBalance: Record<Language, string>
-  deposit: Record<Language, string>
-  withdraw: Record<Language, string>
-  exchange: Record<Language, string>
-  profile: Record<Language, string>
-  accountId: Record<Language, string>
-  statistics: Record<Language, string>
-  tradingVolume: Record<Language, string>
-  fiatAccounts: Record<Language, string>
-  cryptocurrencies: Record<Language, string>
-  settings: Record<Language, string>
-  whatToDeposit: Record<Language, string>
-  youAreDepositing: Record<Language, string>
-  balance: Record<Language, string>
-  paymentMethod: Record<Language, string>
-  continue: Record<Language, string>
-  currencyNames: CurrencyTranslations
-  russian: Record<Language, string>
-  english: Record<Language, string>
+  totalBalance: {
+    ru: string;
+    en: string;
+  };
+  deposit: {
+    ru: string;
+    en: string;
+  };
+  withdraw: {
+    ru: string;
+    en: string;
+  };
+  exchange: {
+    ru: string;
+    en: string;
+  };
+  profile: {
+    ru: string;
+    en: string;
+  };
+  accountId: {
+    ru: string;
+    en: string;
+  };
+  statistics: {
+    ru: string;
+    en: string;
+  };
+  tradingVolume: {
+    ru: string;
+    en: string;
+  };
+  fiatAccounts: {
+    ru: string;
+    en: string;
+  };
+  cryptocurrencies: {
+    ru: string;
+    en: string;
+  };
+  settings: {
+    ru: string;
+    en: string;
+  };
+  whatToDeposit: {
+    ru: string;
+    en: string;
+  };
+  youAreDepositing: {
+    ru: string;
+    en: string;
+  };
+  balance: {
+    ru: string;
+    en: string;
+  };
+  paymentMethod: {
+    ru: string;
+    en: string;
+  };
+  continue: {
+    ru: string;
+    en: string;
+  };
+  currencyNames: {
+    [key: string]: {
+      ru: string;
+      en: string;
+    };
+  };
+  russian: {
+    ru: string;
+    en: string;
+  };
+  english: {
+    ru: string;
+    en: string;
+  };
   navigation: {
-    assets: Record<Language, string>
-    trading: Record<Language, string>
+    assets: {
+      ru: string;
+      en: string;
+    };
+    trading: {
+      ru: string;
+      en: string;
+    };
+  };
+  buying: {
+    ru: string;
+    en: string;
+  };
+  selling: {
+    ru: string;
+    en: string;
+  };
+  buy: {
+    ru: string;
+    en: string;
+  };
+  sell: {
+    ru: string;
+    en: string;
+  };
+  noDeals: {
+    ru: string;
+    en: string;
+  };
+  back: {
+    ru: string;
+    en: string;
+  };
+  available: {
+    ru: string;
+    en: string;
+  };
+  tradingPair: {
+    ru: string;
+    en: string;
+  };
+  insufficientFunds: {
+    ru: string;
+    en: string;
+  };
+  exchangeTitle: {
+    ru: string;
+    en: string;
+  };
+  collapse: {
+    ru: string;
+    en: string;
+  };
+  showAll: {
+    ru: string;
+    en: string;
+  };
+  processing: {
+    ru: string;
+    en: string;
   }
-  buying: Record<Language, string>
-  selling: Record<Language, string>
-  buy: Record<Language, string>
-  sell: Record<Language, string>
-  noDeals: Record<Language, string>
-  back: Record<Language, string>
-  available: Record<Language, string>
-  tradingPair: Record<Language, string>
-  insufficientFunds: Record<Language, string>
-  exchangeTitle: Record<Language, string>
-  collapse: Record<Language, string>
-  showAll: Record<Language, string>
-  processing: Record<Language, string>
+  depositViaCryptoBot: {
+    ru: string;
+    en: string;
+  };
+  externalWallets: {
+    ru: string;
+    en: string;
+  };
+  depositViaExternal: {
+    ru: string;
+    en: string;
+  };
+  failedDeposit: {
+    ru: string;
+    en: string;
+  };
+  copy: {
+    ru: string;
+    en: string;
+  };
+  depositDetails: {
+    ru: string;
+    en: string;
+  };
+  cryptoBot: {
+    ru: string;
+    en: string;
+  };
+  minimumAmount: {
+    ru: string;
+    en: string;
+  };
+  currencyEquivalent: {
+    ru: string;
+    en: string;
+  };
+  invalidAmount: {
+    ru: string;
+    en: string;
+  };
+  fillAllFields: {
+    ru: string;
+    en: string;
+  };
+  verificationCompleted: {
+    ru: string;
+    en: string;
+  };
+  accountConfirmed: {
+    ru: string;
+    en: string;
+  };
+  withdrawToBank: {
+    ru: string;
+    en: string;
+  };
+  cardNumber: {
+    ru: string;
+    en: string;
+  };
+  cardholderName: {
+    ru: string;
+    en: string;
+  };
+  withdrawMethod: {
+    ru: string;
+    en: string;
+  };
+  bankCard: {
+    ru: string;
+    en: string;
+  };
+  withdrawToCard: {
+    ru: string;
+    en: string;
+  };
+  withdrawFunds: {
+    ru: string;
+    en: string;
+  };
+  withdrawToExternalWallet: {
+    ru: string;
+    en: string;
+  };
+  selectNetwork: {
+    ru: string;
+    en: string;
+  };
+  walletAddress: {
+    ru: string;
+    en: string;
+  };
+  yourTrc20Address: {
+    ru: string;
+    en: string;
+  };
+  externalWallet: {
+    ru: string;
+    en: string;
+  };
+  assets: {
+    ru: string;
+    en: string;
+  };
+  trading: {
+    ru: string;
+    en: string;
+  };
+  dealDetails: {
+    ru: string;
+    en: string;
+  };
+  status: {
+    ru: string;
+    en: string;
+  };
+  activeDeal: {
+    ru: string;
+    en: string;
+  };
+  closedDeal: {
+    ru: string;
+    en: string;
+  };
+  operationType: {
+    ru: string;
+    en: string;
+  };
+  purchase: {
+    ru: string;
+    en: string;
+  };
+  sale: {
+    ru: string;
+    en: string;
+  };
+  openingPrice: {
+    ru: string;
+    en: string;
+  };
+  openingTime: {
+    ru: string;
+    en: string;
+  };
+  expiration: {
+    ru: string;
+    en: string;
+  };
+  result: {
+    ru: string;
+    en: string;
+  };
+  selectCurrency: {
+    ru: string;
+    en: string;
+  };
+  noCurrenciesAvailable: {
+    ru: string;
+    en: string;
+  };
+  minimumExchangeAmount: {
+    ru: string;
+    en: string;
+  };
+  error: {
+    ru: string;
+    en: string;
+  };
+  userIdMissing: {
+    ru: string;
+    en: string;
+  };
+  close: {
+    ru: string;
+    en: string;
+  };
+  loadingData: {
+    ru: string;
+    en: string;
+  };
+  findingBestOffer: {
+    ru: string;
+    en: string;
+  };
+  calculatingRate: {
+    ru: string;
+    en: string;
+  };
+  exchangeTemporarilyUnavailable: {
+    ru: string;
+    en: string;
+  };
+  offersExchange: {
+    ru: string;
+    en: string;
+  };
+  exchangeInProgress: {
+    ru: string;
+    en: string;
+  };
+  acceptOffer: {
+    ru: string;
+    en: string;
+  };
+  decline: {
+    ru: string;
+    en: string;
+  };
+  whatToWithdraw: {
+    ru: string;
+    en: string;
+  };
+  missing: {
+    ru: string;
+    en: string;
+  };
+  sufficientFunds: {
+    ru: string;
+    en: string;
+  };
 }
 
 export interface Currency {

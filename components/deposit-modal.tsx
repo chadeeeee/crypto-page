@@ -12,24 +12,40 @@ interface DepositModalProps {
   language: Language
 }
 
+// Для переводов, необходимых при инициализации
+const getFiatName = (id: CurrencyId, language: Language = 'ru'): string => {
+  // По умолчанию используем русские названия, если переводы не доступны
+  const defaultNames: Record<CurrencyId, string> = {
+    RUB: 'Российский рубль',
+    KZT: 'Казахстанский тенге',
+    BYN: 'Белорусский рубль'
+  };
+  
+  try {
+    return translations.currencyNames?.[id]?.[language] || defaultNames[id];
+  } catch (error) {
+    return defaultNames[id];
+  }
+}
+
 const FIAT_CURRENCIES: DepositCurrency[] = [
   {
     id: 'RUB' as const,
-    name: 'Российский рубль',
+    name: getFiatName('RUB'), // Будет заменено при рендеринге на актуальный перевод
     symbol: '₽',
     icon: '/rub-icon.svg',
     shortName: 'RUB',
   },
   {
     id: 'KZT' as const,
-    name: 'Казахстанский тенге',
+    name: getFiatName('KZT'),
     symbol: '₸',
     icon: '/kzt-icon.svg',
     shortName: 'KZT',
   },
   {
     id: 'BYN' as const,
-    name: 'Белорусский рубль',
+    name: getFiatName('BYN'),
     symbol: 'Br',
     icon: '/byn-icon.svg',
     shortName: 'BYN',
@@ -301,20 +317,20 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
 
   const handleContinue = async () => {
     if (!selectedCurrency || !amount || !depositMethod) {
-      setError('Пожалуйста, заполните все поля');
+      setError(translations.fillAllFields?.[language] || 'Please fill in all fields');
       return;
     }
 
     const numAmount = parseFloat(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
-      setError('Пожалуйста, введите корректную сумму');
+      setError(translations.invalidAmount?.[language] || 'Please enter a valid amount');
       return;
     }
     
     // Проверка на минимальную сумму депозита для фиатных валют
     if (['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id)) {
       if (selectedCurrency.id === 'RUB' && numAmount < 1000) {
-        setError('Минимальная сумма пополнения - 1000 ₽');
+        setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - 1000 ₽`);
         return;
       }
       
@@ -322,7 +338,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       if (selectedCurrency.id === 'KZT') {
         const rubEquivalent = numAmount * 0.2; // примерный курс KZT к RUB
         if (rubEquivalent < 1000) {
-          setError('Минимальная сумма пополнения - эквивалент 1000 ₽');
+          setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
           return;
         }
       }
@@ -330,7 +346,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       if (selectedCurrency.id === 'BYN') {
         const rubEquivalent = numAmount * 30; // примерный курс BYN к RUB
         if (rubEquivalent < 1000) {
-          setError('Минимальная сумма пополнения - эквивалент 1000 ₽');
+          setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
           return;
         }
       }
@@ -346,7 +362,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       const rubEquivalent = usdtAmount * 90;
       
       if (rubEquivalent < 1000) {
-        setError('Минимальная сумма пополнения - эквивалент 1000 ₽');
+        setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
         return;
       }
     }
@@ -357,7 +373,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       const urlParams = new URLSearchParams(window.location.search);
       const userId = urlParams.get('user_id') || localStorage.getItem('user_id');
       if (!userId) {
-        throw new Error('Не найден ID пользователя');
+        throw new Error('ID пользователя не найден');
       }
 
       const payload = {
@@ -449,7 +465,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           {FIAT_CURRENCIES.slice(0, isExpanded ? undefined : 1).map((currency) => (
             <button
               key={currency.id}
-              className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+              className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
               onClick={() => handleCurrencySelect(currency)}
             >
               <div className="flex items-center gap-3">
@@ -481,7 +497,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         {CRYPTO_CURRENCIES.map((currency) => (
           <button
             key={currency.id}
-            className="w-full flex items-center justify-between p-4 rounded-lg bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
+            className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
             onClick={() => handleCurrencySelect(currency)}
           >
             <div className="flex items-center gap-3">
@@ -496,7 +512,9 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
               </div>
               <div className="text-left">
                 <div className="font-medium text-gray-900">{currency.id}</div>
-                <div className="text-sm text-gray-600">{currency.name}</div>
+                <div className="text-sm text-gray-600">
+                  {translations.currencyNames?.[currency.id]?.[language] || currency.name}
+                </div>
               </div>
             </div>
             <ChevronRight className="w-5 h-5 text-gray-600" />
@@ -513,7 +531,12 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       const formattedUsdt = convertedAmount.replace(',', '.')
       const displayAmount = parseFloat(amount);
       const estimatedFinalAmount = Math.floor(parseFloat(amount) / 10) * 10; // Округлення до найближчих 10
-      const userMessage = `Вы пополняете <code>${formattedUsdt} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения`;
+      
+      // Многоязычное сообщение
+      const userMessage = language === 'ru' 
+        ? `Вы пополняете <code>${formattedUsdt} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения` 
+        : `You're depositing <code>${formattedUsdt} RUB</code> via Crypto Bot. Click the button below to continue`;
+      
       return (
         <div className="flex flex-col items-center justify-center h-full p-4">
           <h3 className="text-xl font-medium text-center mb-4 text-black">
@@ -533,7 +556,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
               className="text-gray-800 text-lg break-all"
               style={{ wordBreak: 'break-all', overflowWrap: 'break-word' }}
             >
-              {address || 'Адрес не найден'}
+              {address || (language === 'ru' ? 'Адрес не найден' : 'Address not found')}
             </p>
           </div>
           <button
@@ -548,7 +571,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           </button>
           <div>
             <div className="text-sm text-black text-3xl">
-              <p className="text-xl font-semibold">Скопировать</p>
+              <p className="text-xl font-semibold">{translations.copy?.[language] || 'Copy'}</p>
             </div>
           </div>
         </div>
@@ -678,7 +701,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
               ? translations.whatToDeposit?.[language] || 'What to deposit'
               : step === 'currency'
               ? depositMethod === 'cryptobot'
-                ? 'CryptoBot'
+                ? translations.cryptoBot?.[language] || 'CryptoBot'
                 : translations.externalWallets?.[language] || 'External Wallets'
               : step === 'image'
               ? `${selectedCurrency?.name} (${selectedCurrency?.id})`

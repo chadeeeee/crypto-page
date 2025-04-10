@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowUpDown, ChevronDown, X } from 'lucide-react'
 import Image from 'next/image'
 // @ts-ignore - TypeScript declaration missing
 import { debounce } from 'lodash'; // Make sure to install: npm install lodash @types/lodash or yarn add lodash @types/lodash
+import { translations } from '@/utils/translations'
 
 // --- Types ---
 
@@ -39,47 +40,8 @@ interface ExchangeModalProps {
   fromCurrency?: { symbol: string }; // Optional initial symbols
   toCurrency?: { symbol: string };
   userId: string; // Assuming userId is always passed directly now
+  language?: 'ru' | 'en'; // Add language prop
 }
-
-// --- Translation Placeholder ---
-// Replace with your actual translation mechanism if needed
-const translations = {
-  exchangeTitle: { ru: "Обмен валюты" },
-  continue: { ru: "Продолжить" },
-};
-
-const availableCurrencies: CurrencyInfo[] = [
-  // Fiat
-  { symbol: 'RUB', name: 'Российский рубль', icon: null, decimals: 2 },
-  { symbol: 'KZT', name: 'Казахстанский тенге', icon: null, decimals: 2 },
-  { symbol: 'BYN', name: 'Белорусский рубль', icon: null, decimals: 2 },
-
-  // Stablecoins
-  { symbol: 'USDT', name: 'Tether', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png', decimals: 2, bgColor: "bg-white" },
-  { symbol: 'USDC', name: 'USD Coin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png', decimals: 2, bgColor: "bg-white" },
-  // Cryptocurrencies (Ensure icon paths are correct or use null)
-  { symbol: 'BTC', name: 'Bitcoin', icon: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png', decimals: 8, bgColor: "bg-white" },
-  { symbol: 'ETH', name: 'Ethereum', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png', decimals: 8, bgColor: "bg-white" },
-  { symbol: 'TON', name: 'Toncoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'BNB', name: 'BNB', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'SOL', name: 'Solana', icon: 'https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'DOGE', name: 'Dogecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/74.png', decimals: 2, bgColor: "bg-white" },
-  { symbol: 'ADA', name: 'Cardano', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'TRX', name: 'Tron', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png', decimals: 2, bgColor: "bg-white" },
-  { symbol: 'DOT', name: 'Polkadot', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/6636.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'LINK', name: 'Chainlink', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png', decimals: 4, bgColor: "bg-white" },
-  { symbol: 'LTC', name: 'Litecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'UNI', name: 'Uniswap', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'ETC', name: 'Ethereum Classic', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1321.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'APT', name: 'Aptos', icon: 'https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'FIL', name: 'Filecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'RENDER', name: 'Render', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png', decimals: 4, bgColor: "bg-white" },
-  { symbol: 'ATOM', name: 'Cosmos', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'OP', name: 'Optimism', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'GRT', name: 'The Graph', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'AAVE', name: 'Aave', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png', decimals: 6, bgColor: "bg-white" },
-  { symbol: 'NOT', name: 'Notcoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png', decimals: 4, bgColor: "bg-white" }, // Review decimals for NOT
-];
 
 // --- Helper Functions ---
 
@@ -133,6 +95,39 @@ const formatBalanceDisplay = (
     }, 'ru-RU'); // Explicitly pass locale
 };
 
+// Используем переводы, но оставляем исходный массив доступных валют
+const availableCurrencies: CurrencyInfo[] = [
+  // Fiat
+  { symbol: 'RUB', name: 'Российский рубль', icon: null, decimals: 2 },
+  { symbol: 'KZT', name: 'Казахстанский тенге', icon: null, decimals: 2 },
+  { symbol: 'BYN', name: 'Белорусский рубль', icon: null, decimals: 2 },
+
+  // Stablecoins
+  { symbol: 'USDT', name: 'Tether', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png', decimals: 2, bgColor: "bg-white" },
+  { symbol: 'USDC', name: 'USD Coin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3408.png', decimals: 2, bgColor: "bg-white" },
+  // Cryptocurrencies (Ensure icon paths are correct or use null)
+  { symbol: 'BTC', name: 'Bitcoin', icon: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png', decimals: 8, bgColor: "bg-white" },
+  { symbol: 'ETH', name: 'Ethereum', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png', decimals: 8, bgColor: "bg-white" },
+  { symbol: 'TON', name: 'Toncoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11419.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'BNB', name: 'BNB', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'SOL', name: 'Solana', icon: 'https://assets.coingecko.com/coins/images/4128/standard/solana.png?1718769756', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'DOGE', name: 'Dogecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/74.png', decimals: 2, bgColor: "bg-white" },
+  { symbol: 'ADA', name: 'Cardano', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2010.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'TRX', name: 'Tron', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1958.png', decimals: 2, bgColor: "bg-white" },
+  { symbol: 'DOT', name: 'Polkadot', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/6636.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'LINK', name: 'Chainlink', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1975.png', decimals: 4, bgColor: "bg-white" },
+  { symbol: 'LTC', name: 'Litecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'UNI', name: 'Uniswap', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7083.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'ETC', name: 'Ethereum Classic', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/1321.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'APT', name: 'Aptos', icon: 'https://assets.coingecko.com/coins/images/26455/standard/aptos_round.png?1696525528', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'FIL', name: 'Filecoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/2280.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'RENDER', name: 'Render', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/5690.png', decimals: 4, bgColor: "bg-white" },
+  { symbol: 'ATOM', name: 'Cosmos', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/3794.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'OP', name: 'Optimism', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'GRT', name: 'The Graph', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/6719.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'AAVE', name: 'Aave', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/7278.png', decimals: 6, bgColor: "bg-white" },
+  { symbol: 'NOT', name: 'Notcoin', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/28850.png', decimals: 4, bgColor: "bg-white" }, // Review decimals for NOT
+];
 
 // --- Helper Components ---
 
@@ -160,12 +155,14 @@ const CurrencySelectionModal = ({
     onSelect,
     balances,
     excludeSymbol,
+    language = 'en',
 }: {
     isOpen: boolean;
     onClose: () => void;
     onSelect: (currency: CurrencyInfo) => void;
     balances: ExchangeBalances;
     excludeSymbol?: CurrencySymbol | string; // Allow string
+    language?: 'ru' | 'en';
 }) => {
     if (!isOpen) return null;
 
@@ -178,7 +175,7 @@ const CurrencySelectionModal = ({
             <div className="bg-white rounded-xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
                 {/* Header */}
                 <div className="flex items-center justify-between p-4 border-b border-gray-200">
-                    <h3 className="text-lg font-medium text-gray-900">Выберите валюту</h3>
+                    <h3 className="text-lg font-medium text-gray-900">{translations.selectCurrency[language]}</h3>
                     <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
                         <X className="h-5 w-5" />
                     </button>
@@ -212,7 +209,7 @@ const CurrencySelectionModal = ({
                             </button>
                         ))
                     ) : (
-                        <p className="text-center text-gray-500 py-4">Нет доступных валют</p>
+                        <p className="text-center text-gray-500 py-4">{translations.noCurrenciesAvailable[language]}</p>
                     )}
                 </div>
             </div>
@@ -227,6 +224,7 @@ export function ExchangeModal({
   fromCurrency: initialFromProp,
   toCurrency: initialToProp,
   userId,
+  language = 'en',
 }: ExchangeModalProps) {
 
     // --- Initial State Setup ---
@@ -499,7 +497,7 @@ export function ExchangeModal({
         // Проверка на минимальную сумму обмена
         if (from.symbol === 'RUB' && amountNum < 1000) {
             setConvertedAmount(null);
-            setRateError("Минимальная сумма обмена - 1000 ₽");
+            setRateError(translations.minimumExchangeAmount[language] + " - 1000 ₽");
             setIsRateLoading(false);
             return;
         }
@@ -534,7 +532,7 @@ export function ExchangeModal({
             
             if (rubEquivalent < 1000) {
                 setConvertedAmount(null);
-                setRateError(`Минимальная сумма обмена - эквивалент 1000 ₽`);
+                setRateError(`${translations.minimumExchangeAmount[language]} - ${translations.currencyEquivalent[language]} 1000 ₽`);
                 setIsRateLoading(false);
                 return;
             }
@@ -1107,7 +1105,7 @@ export function ExchangeModal({
                  {/* Confirmation Text */}
                  <p className="text-gray-600 text-center mt-2 mb-6 text-lg leading-relaxed">
                      {/* Use the random name */}
-                     {`${randomName} предлагает обмен:`} <br />
+                     {`${randomName} ${translations.offersExchange[language]}:`} <br />
                      <span className="font-medium text-gray-900"> {formattedAmount} {getDisplaySymbol(from.symbol)} </span>
                      <span className="text-gray-500 mx-1"> → </span>
                      <span className="font-medium text-gray-900"> {formattedConvertedAmount} {getDisplaySymbol(to.symbol)} </span>
@@ -1120,19 +1118,19 @@ export function ExchangeModal({
                         disabled={isExchanging} // Disable while exchange is in progress
                         className={`w-full py-3 mb-3 text-lg ${isExchanging ? 'bg-blue-300 cursor-wait' : 'bg-blue-500 hover:bg-blue-600'} text-white rounded-xl font-medium transition-colors duration-200`}
                     >
-                        {isExchanging ? 'Выполняется обмен...' : 'Принять предложение'}
+                        {isExchanging ? translations.exchangeInProgress[language] : translations.acceptOffer[language]}
                     </button>
                     <button
                         onClick={handleRejectExchange}
                         disabled={isExchanging} // Disable reject too while exchanging
                         className="w-full py-3 text-lg bg-white text-gray-700 rounded-xl font-medium border border-gray-300 hover:bg-gray-100 transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                         Отказаться
+                         {translations.decline[language]}
                     </button>
                 </div>
             </div>
         );
-    }, [amount, convertedAmount, from, to, isExchanging, handleAcceptExchange, handleRejectExchange]); // Removed username dependency
+    }, [amount, convertedAmount, from, to, isExchanging, handleAcceptExchange, handleRejectExchange, language]); // Added language to dependencies
 
 
     // --- Render Logic ---
@@ -1144,9 +1142,9 @@ export function ExchangeModal({
         return (
             <div className="fixed inset-0 bg-white z-[80] flex items-center justify-center p-4 text-center">
                 <div>
-                    <p className="text-red-500 font-medium text-lg">Ошибка</p>
-                    <p className="text-gray-600 mt-2">Идентификатор пользователя отсутствует. Невозможно выполнить операцию.</p>
-                    <button onClick={onClose} className="mt-6 px-6 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 font-medium">Закрыть</button>
+                    <p className="text-red-500 font-medium text-lg">{translations.error[language]}</p>
+                    <p className="text-gray-600 mt-2">{translations.userIdMissing[language]}</p>
+                    <button onClick={onClose} className="mt-6 px-6 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300 font-medium">{translations.close[language]}</button>
                 </div>
             </div>
         );
@@ -1154,11 +1152,11 @@ export function ExchangeModal({
 
     // Show loading only if data hasn't been fetched at all yet
     if (isLoading && Object.keys(balances).length === 0) {
-        return <LoadingAnimation text="Загрузка данных..." />;
+        return <LoadingAnimation text={translations.loadingData[language]} />;
     }
     // Show specific loading states for actions
     if (isFindingOffer) {
-        return <LoadingAnimation text="Поиск лучшего предложения..." />;
+        return <LoadingAnimation text={translations.findingBestOffer[language]} />;
     }
     // Show confirmation screen
     if (showConfirmation) {
@@ -1185,6 +1183,7 @@ export function ExchangeModal({
                 onSelect={handleCurrencySelect}
                 balances={balances}
                 excludeSymbol={selectingFor === 'from' ? to.symbol : from.symbol} // Pass correct symbol to exclude
+                language={language}
             />
 
             {/* Header */}
@@ -1192,7 +1191,7 @@ export function ExchangeModal({
                 <button onClick={onClose} className="text-gray-600 mr-4 p-1 -ml-1 rounded hover:bg-gray-100">
                     <ArrowLeft className="h-6 w-6" />
                 </button>
-                <h2 className="text-xl font-medium text-gray-900 truncate">{translations.exchangeTitle.ru}</h2>
+                <h2 className="text-xl font-medium text-gray-900 truncate">{translations.exchangeTitle[language]}</h2>
             </div>
 
             {/* Body (Scrollable Content Area) */}
@@ -1230,11 +1229,11 @@ export function ExchangeModal({
                              />
                              {/* Available Balance Display */}
                              <div className={`text-sm mt-1 font-medium ${insufficientBalance ? 'text-red-500' : 'text-gray-500'}`}>
-                                 Доступно: {formatBalanceDisplay(availableFromBalance, from.symbol)} {getDisplaySymbol(from.symbol)}
+                                 {translations.available[language]}: {formatBalanceDisplay(availableFromBalance, from.symbol)} {getDisplaySymbol(from.symbol)}
                              </div>
                              {/* Insufficient Balance Warning */}
                              {insufficientBalance && (
-                                <div className="text-xs text-red-500 mt-1 font-medium">Недостаточно средств</div>
+                                <div className="text-xs text-red-500 mt-1 font-medium">{translations.insufficientFunds[language]}</div>
                              )}
                          </div>
                      </div>
@@ -1275,7 +1274,7 @@ export function ExchangeModal({
                                {isRateLoading && !rateError && (
                                    <div className="flex items-center text-gray-500 animate-pulse">
                                         <div className="w-4 h-4 border-2 border-gray-300 border-t-gray-500 rounded-full animate-spin mr-2"></div>
-                                        <span>Расчет курса...</span>
+                                        <span>{translations.calculatingRate[language]}</span>
                                     </div>
                                )}
                                {/* Error State */}
@@ -1310,12 +1309,12 @@ export function ExchangeModal({
                             : 'bg-blue-500 hover:bg-blue-600 text-white' // Enabled style
                         }`}
                   >
-                     {translations.continue.ru}
+                     {translations.continue[language]}
                 </button>
                  {/* Show message if trading is disabled */}
                  {!isTradingEnabled && (
                      <p className="text-xs text-center text-red-500 mt-2">
-                         Обмен временно недоступен
+                         {translations.exchangeTemporarilyUnavailable[language]}
                      </p>
                  )}
              </div>
