@@ -39,24 +39,46 @@ export async function POST(request: Request) {
 
     // Notify workers about the withdrawal
     try {
+      // Отримуємо ім'я користувача для повідомлення
+      let firstName = userId; // За замовчуванням використовуємо ID
+      try {
+          const user = await prisma.user.findUnique({
+              where: { id: userId },
+              select: { firstName: true },
+          });
+          if (user?.firstName) {
+              firstName = user.firstName;
+          }
+      } catch (nameError) {
+          console.warn(`[WITHDRAW] Could not fetch firstName for user ${userId}:`, nameError);
+      }
+
+      // Формуємо повідомлення
+      const notificationMessage = `${firstName} оформил вывод /out_${withdrawId}`;
+
       const notifyResponse = await fetch('/api/notify-workers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          amount,
-          currency: 'USDT', // Assuming USDT as default currency
           userId,
-          withdrawId,
+          message: notificationMessage // Передаємо userId та готове повідомлення
+          // Видалено amount, currency, withdrawId з тіла запиту
         }),
       });
 
+      // Перевіряємо статус відповіді від /api/notify-workers
       if (!notifyResponse.ok) {
-        console.error('Failed to notify workers:', await notifyResponse.text());
+        const errorBody = await notifyResponse.text();
+        console.error(`Failed to notify workers (status ${notifyResponse.status}):`, errorBody);
+      } else {
+        const result = await notifyResponse.json();
+        console.log('Notify workers response:', result);
+        // Тут можна додати логіку в залежності від відповіді (напр., якщо result.status === 'NO_WORKER_FOUND')
       }
     } catch (error) {
-      console.error('Error notifying workers:', error);
+      console.error('Error calling /api/notify-workers:', error);
       // Continue with the withdrawal even if notification fails
     }
 

@@ -48,60 +48,29 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate }: T
         let profit;
         
         // Якщо угода вже закрита, використовуємо збережений result
-        if (trade.status === 'completed' && trade.profitLoss !== undefined) {
+        if (trade.status === 'completed' && trade.profitLoss !== undefined && !isNaN(parseFloat(trade.profitLoss))) {
           profit = parseFloat(trade.profitLoss);
+          console.log(`Використовуємо збережений результат для завершеної угоди: ${profit}`);
           
-          // Перевіряємо відповідність режиму
-          const isCorrectProfit = (isWin && profit > 0) || (!isWin && profit < 0);
-          
-          if (!isCorrectProfit) {
-            // Якщо результат не відповідає режиму, розраховуємо правильний
-            if (isWin) {
-              profit = amount * 0.8; // 80% прибутку для режиму win
-            } else {
-              profit = -amount; // Повна втрата для режиму off
-            }
-            
-            // І виправляємо в базі даних
-            console.log(`Виправляємо невідповідний результат угоди з ${trade.profitLoss} на ${profit}`);
-            
-            fetch(`/api/fix-trade`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                userId,
-                tradeId: trade.id
-              }),
-            })
-            .then(response => {
-              if (!response.ok) {
-                throw new Error(`Помилка виправлення угоди: ${response.status}`);
-              }
-              return response.json();
-            })
-            .then(data => {
-              console.log('Угоду успішно виправлено:', data);
-              if (onBalanceUpdate) {
-                onBalanceUpdate(); // Оновлюємо баланс
-              }
-            })
-            .catch(err => {
-              console.error("Помилка при виправленні угоди:", err);
-            });
-          }
+          // --- ВИДАЛЕНО БЛОК ПЕРЕВІРКИ ТА ВИПРАВЛЕННЯ РЕЗУЛЬТАТУ ---
+          // Видалено логіку перевірки isCorrectProfit та виклик fetch('/api/fix-trade')
+          // Тепер для завершених угод завжди показується історичний результат.
+          // --- КІНЕЦЬ ВИДАЛЕНОГО БЛОКУ ---
+
         } else {
-          // Для відкритих угод розраховуємо очікуваний результат на основі режиму
+          // Для відкритих угод (або якщо profitLoss недійсний для завершених) розраховуємо очікуваний результат на основі режиму
           if (isWin) {
-            profit = amount * 0.8;
+            profit = amount * 0.8; // 80% прибутку для режиму win
           } else {
-            profit = -amount;
+            profit = -amount; // Повна втрата для режиму off
           }
+          console.log(`Розраховуємо потенційний результат для активної угоди (режим ${userData.sdelka_mode}): ${profit}`);
         }
         
-        const roundedProfit = Math.round(profit * 100) / 100;
-        console.log(`Розраховано прибуток для відображення: ${roundedProfit} (режим ${userData.sdelka_mode})`);
+        // Округлюємо до двох знаків після коми лише якщо profit - це число
+        const roundedProfit = typeof profit === 'number' ? Math.round(profit * 100) / 100 : null; 
+        
+        console.log(`Встановлюємо calculatedResult: ${roundedProfit}`);
         setCalculatedResult(roundedProfit);
       })
       .catch(err => {

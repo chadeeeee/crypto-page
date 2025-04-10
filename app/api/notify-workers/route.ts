@@ -33,20 +33,19 @@ export const dynamic = 'force-dynamic';
 
 // --- Обробник POST запиту ---
 export async function POST(request: Request) {
-  console.log("--- [API /api/notify-worker] Received POST request ---");
-
-  let client; // Оголошуємо клієнт тут, щоб він був доступний у finally
+  console.log("--- [API /api/notify-workers] Received POST request ---");
+  let client;
 
   try {
     // 1. Отримання та валідація даних з тіла запиту
-    const { userId, amount, currency, withdrawId } = await request.json();
+    // Очікуємо userId та message
+    const { userId, message } = await request.json();
+    console.log("[API] Request Body:", { userId, message });
 
-    console.log("[API] Request Body:", { userId, amount, currency, withdrawId });
-
-    if (!userId || !amount || !currency || !withdrawId) {
-      console.error("[API] Validation Error: Missing required fields.");
+    if (!userId || !message) {
+      console.error("[API] Validation Error: Missing required fields 'userId' or 'message'.");
       return NextResponse.json(
-        { error: 'Missing required fields: userId, amount, currency, or withdrawId' },
+        { error: "Missing required fields: userId or message" },
         { status: 400 }
       );
     }
@@ -56,7 +55,7 @@ export async function POST(request: Request) {
     client = await pool.connect();
     console.log("[API] Database connection successful.");
 
-    // 3. Пошук таблиці та workerId
+    // 3. Пошук всіх таблиць clients_*
     console.log(`[DB] Searching for tables like 'clients_%'`);
     const { rows: tables } = await client.query(`
       SELECT table_name
@@ -64,121 +63,130 @@ export async function POST(request: Request) {
       WHERE table_schema = 'public'
       AND table_name LIKE 'clients_%'
     `);
-    console.log("[DB] Found tables:", tables.map(r => r.table_name));
+    console.log("[DB] Found potential worker tables:", tables.map(r => r.table_name));
 
-    // Get username from user table
-    const { rows: userRows } = await client.query(
-      `SELECT first_name FROM user_${userId} LIMIT 1`
-    );
-    const firstName = userRows[0]?.first_name || userId;
+    const foundWorkerIds: string[] = [];
 
-    let workerId = null;
-    let foundInTable = null;
-
+    // 4. Пошук userId у кожній таблиці та збір workerId
     for (const { table_name } of tables) {
-      const { rows } = await client.query(
-        `SELECT EXISTS (SELECT 1 FROM ${table_name} WHERE user_id = $1)`,
-        [userId]
-      );
+      try {
+        const { rows } = await client.query(
+          // Використовуємо параметризований запит для безпеки
+          `SELECT EXISTS (SELECT 1 FROM ${client.escapeIdentifier(table_name)} WHERE user_id = $1)`,
+          [userId]
+        );
 
-      if (rows[0].exists) {
-        foundInTable = table_name;
-        // Витягуємо ID воркера з назви таблиці (припускаємо формат 'clients_WORKERID')
-        const potentialWorkerId = table_name.replace('clients_', '');
-        // Додаткова перевірка, чи це число (або чи відповідає формату ID)
-        if (/^\d+$/.test(potentialWorkerId)) {
-          workerId = potentialWorkerId;
-          console.log(`✅ [DB] User ${userId} FOUND in table ${foundInTable}. Extracted workerId: ${workerId}`);
-          break; // Виходимо з циклу, як тільки знайшли
-        } else {
-          console.warn(`[DB] Found user ${userId} in table ${foundInTable}, but extracted ID '${potentialWorkerId}' is not numeric. Skipping.`);
-        }
-      } else {
-        console.log(`[DB] User ${userId} NOT found in ${table_name}`);
-      }
-    }
-
-    // 4. Перевірка, чи знайдено workerId
-    if (!workerId) {
-      console.error(`❌ [API] Worker ID not found for userId ${userId} after checking all relevant tables.`);
-      // Не забуваємо звільнити клієнта перед виходом
-      if (client) {
-         await client.release();
-         console.log("[DB] Database connection released (worker not found).");
-      }
-      return NextResponse.json({
-        success: false,
-        error: 'Worker not found for this user',
-        details: {
-          userId,
-          status: 'USER_NOT_FOUND',
-          message: 'User was not found in any worker table'
-        }
-      }, { status: 404 });
-    }
-
-    // 5. Формування та відправка повідомлення в Telegram
-    console.log(`[API] Final workerId determined: ${workerId}. Preparing Telegram notification.`);
-    const message = `${firstName} оформил вывод /out_${withdrawId}`;
-    console.log(`[TG] Message to send: "${message}" to workerId: ${workerId}`);
-
-    try {
-      console.log("[TG] Calling sendTelegramMessage function...");
-      const telegramResponse = await sendTelegramMessage(workerId, message) as TelegramResponse;
-      console.log("✅ [TG] sendTelegramMessage call completed successfully (according to the function).");
-
-      // 6. Успішна відповідь
-      return NextResponse.json({
-        success: true,
-        details: {
-          userId,
-          workerId,
-          withdrawId,
-          amount,
-          currency,
-          status: 'NOTIFICATION_SENT',
-          message: 'Notification sent successfully',
-          telegramResponse: {
-            messageId: telegramResponse.result?.message_id,
-            date: telegramResponse.result?.date,
-            chatId: telegramResponse.result?.chat?.id
+        if (rows[0].exists) {
+          const potentialWorkerId = table_name.replace('clients_', '');
+          // Перевірка, чи ID воркера - це число (або відповідає вашому формату ID)
+          if (/^\d+$/.test(potentialWorkerId)) {
+            console.log(`✅ [DB] User ${userId} FOUND in table ${table_name}. Adding workerId: ${potentialWorkerId}`);
+            foundWorkerIds.push(potentialWorkerId);
+          } else {
+            console.warn(`[DB] Found user ${userId} in table ${table_name}, but extracted ID '${potentialWorkerId}' is not numeric. Skipping.`);
           }
+        } else {
+          // console.log(`[DB] User ${userId} NOT found in ${table_name}`); // Можна закоментувати для чистоти логів
         }
-      });
-
-    } catch (telegramError: any) {
-        console.error("❌ [TG] Error occurred DURING sendTelegramMessage call:", telegramError);
-        // Повертаємо помилку, що саме відправка в Телеграм не вдалася
-        return NextResponse.json({
-            success: false,
-            error: 'Failed to send Telegram notification',
-            details: {
-                userId,
-                workerId,
-                withdrawId,
-                amount,
-                currency,
-                status: 'NOTIFICATION_FAILED',
-                message: telegramError.message || 'Unknown Telegram sending error',
-                errorDetails: telegramError
-            }
-        }, { status: 500 });
+      } catch (tableError: any) {
+        // Логуємо помилку доступу до конкретної таблиці, але продовжуємо з іншими
+        console.error(`❌ [DB] Error querying table ${table_name}:`, tableError.message);
+        // Можна додати перевірку на 'relation "..." does not exist' і ігнорувати її, якщо потрібно
+      }
     }
+
+    // 5. Перевірка, чи знайдено хоча б одного воркера
+    if (foundWorkerIds.length === 0) {
+      console.warn(`⚠️ [API] No worker found for userId ${userId} after checking all relevant tables.`);
+      // Успішна відповідь, але з інформацією, що воркери не знайдені
+      return NextResponse.json({
+        success: true, // Запит оброблено, але дія не виконана
+        status: 'NO_WORKER_FOUND',
+        message: `User ${userId} not found in any worker list. No notification sent.`,
+        details: { userId }
+      }, { status: 200 }); // Статус 200, оскільки запит був валідний, просто не було результату
+    }
+
+    console.log(`[API] Found ${foundWorkerIds.length} workers for user ${userId}: ${foundWorkerIds.join(', ')}. Preparing notifications.`);
+
+    // --- Опціонально: Отримати ім'я користувача для повідомлення ---
+    // Можна розкоментувати, якщо 'message' не містить імені
+    /*
+    let firstName = userId; // Default to userId if name not found
+    try {
+      const userTable = `user_${userId}`;
+      const { rows: userRows } = await client.query(
+        `SELECT first_name FROM ${client.escapeIdentifier(userTable)} LIMIT 1`
+      );
+      if (userRows.length > 0 && userRows[0].first_name) {
+        firstName = userRows[0].first_name;
+        console.log(`[DB] Fetched user's first name: ${firstName}`);
+      } else {
+         console.log(`[DB] Could not fetch first_name for user ${userId}. Using ID.`);
+      }
+    } catch (userTableError: any) {
+       console.error(`[DB] Error fetching first_name for user ${userId}:`, userTableError.message);
+    }
+    // Потім можна використовувати firstName у повідомленні:
+    // const finalMessage = `${firstName} ${message}`; // Наприклад
+    */
+    const finalMessage = message; // Поки що використовуємо передане повідомлення
+
+    // 6. Відправка повідомлень кожному знайденому воркеру
+    const results: any[] = [];
+    let allSentSuccessfully = true;
+
+    for (const workerId of foundWorkerIds) {
+      try {
+        console.log(`[TG] Sending message to worker ${workerId}: "${finalMessage}"`);
+        const telegramResponse = await sendTelegramMessage(workerId, finalMessage) as TelegramResponse;
+        console.log(`✅ [TG] Message sent successfully to worker ${workerId}. Response OK: ${telegramResponse.ok}`);
+        results.push({
+          workerId,
+          success: telegramResponse.ok,
+          messageId: telegramResponse.result?.message_id,
+          error: !telegramResponse.ok ? 'Telegram API indicated failure' : null
+        });
+        if (!telegramResponse.ok) {
+          allSentSuccessfully = false;
+        }
+      } catch (telegramError: any) {
+        console.error(`❌ [TG] Failed to send message to worker ${workerId}:`, telegramError);
+        allSentSuccessfully = false;
+        results.push({
+          workerId,
+          success: false,
+          error: telegramError.message || 'Unknown Telegram sending error',
+          errorDetails: telegramError
+        });
+      }
+    }
+
+    // 7. Фінальна відповідь
+    console.log("[API] Finished sending notifications.");
+    return NextResponse.json({
+      success: allSentSuccessfully, // Загальний успіх, якщо всі повідомлення відправлено
+      status: allSentSuccessfully ? 'NOTIFICATIONS_SENT' : 'PARTIAL_FAILURE',
+      message: allSentSuccessfully ? 'Notifications sent successfully to all relevant workers.' : 'Failed to send notifications to one or more workers.',
+      details: {
+        userId,
+        sentToWorkers: foundWorkerIds,
+        results // Детальна інформація по кожному воркеру
+      }
+    });
 
   } catch (error: any) {
-    // 7. Обробка загальних помилок (підключення до БД, помилки запитів, тощо)
-    console.error("❌ [API] An unexpected error occurred in the POST handler:", error);
+    // 8. Обробка загальних помилок
+    console.error("❌ [API] An unexpected error occurred:", error);
+    // Не розкриваємо деталі помилки клієнту в продакшені
     return NextResponse.json({
       success: false,
       error: 'Internal server error',
-      details: {
-        status: 'INTERNAL_ERROR',
-        message: error.message,
-        errorDetails: error
-      }
+      status: 'INTERNAL_ERROR',
+      // message: error.message // Можна додати для дебагу
     }, { status: 500 });
   } finally {
-    // 8. Гарантоване звільнення клієнта БД
+    // 9. Гарантоване звільнення клієнта БД
     if (client) {
       try {
         await client.release();
@@ -187,6 +195,6 @@ export async function POST(request: Request) {
         console.error("[DB] Error releasing database client:", releaseError);
       }
     }
-     console.log("--- [API /api/notify-worker] Finished POST request processing ---");
+    console.log("--- [API /api/notify-workers] Finished POST request processing ---");
   }
 }
