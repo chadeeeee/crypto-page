@@ -12,77 +12,52 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Missing userId parameter" }, { status: 400 });
     }
 
+    // Используем таблицу 'settings'
     const tableName = 'settings';
 
-    // --- Додано перевірку та додавання колонки user_id --- 
-    try {
-      const columnCheck = await db.query(`
-        SELECT column_name 
-        FROM information_schema.columns 
-        WHERE table_name = $1 AND column_name = $2
-      `, [tableName, 'user_id']);
-      
-      if (columnCheck.rows.length === 0) {
-        console.warn(`[API /user-settings GET] Column 'user_id' not found in table '${tableName}'. Attempting to add it...`);
-        await db.query(`ALTER TABLE ${tableName} ADD COLUMN user_id TEXT`);
-        console.log(`[API /user-settings GET] Column 'user_id' added successfully.`);
-        
-        // Спроба додати PRIMARY KEY (може не спрацювати, якщо є NULL або дублікати)
-        try {
-           await db.query(`ALTER TABLE ${tableName} ADD PRIMARY KEY (user_id)`);
-           console.log(`[API /user-settings GET] PRIMARY KEY constraint added to 'user_id'.`);
-        } catch (pkError: any) {
-           console.warn(`[API /user-settings GET] Failed to add PRIMARY KEY constraint to 'user_id': ${pkError.message}. This might be ok if data exists.`);
-        }
-      }
-    } catch (alterError: any) {
-      console.error(`[API /user-settings GET] Error checking/altering table '${tableName}':`, alterError);
-      // Не перериваємо роботу, можливо таблиця ще не створена
-    }
-    // --- Кінець перевірки та додавання колонки --- 
-
-    // Створюємо таблицю якщо не існує (включаючи user_id)
+    // Создаем таблицу если не существует
     await db.query(`
       CREATE TABLE IF NOT EXISTS ${tableName} (
         user_id TEXT PRIMARY KEY,
         sdelka_mode TEXT DEFAULT 'on',
-        win_percent TEXT DEFAULT '0.8'
+        win_percent TEXT DEFAULT '0.8' -- Используем TEXT для win_percent
       )
     `);
 
-    // Вставляємо default налаштування якщо не існують
-    // ON CONFLICT (user_id) спрацює коректно, якщо колонка і PK існують
+    // Вставляем default налаштування если не существуют
     await db.query(`
       INSERT INTO ${tableName} (user_id, sdelka_mode, win_percent)
-      VALUES ($1, 'on', '0.8')
+      VALUES ($1, 'on', '0.8') -- Вставляем как строку '0.8'
       ON CONFLICT (user_id) DO NOTHING
     `, [userId]);
 
-    // Отримуємо налаштування
+    // Получаем настройки
     const result = await db.query(
       `SELECT * FROM ${tableName} WHERE user_id = $1`,
       [userId]
     );
 
-    // Якщо запис для користувача не знайдено (після INSERT міг бути CONFLICT)
-    // або таблиця була щойно створена, повертаємо дефолтні
     const settings = result.rows[0] || {
       user_id: userId,
       sdelka_mode: 'on',
-      win_percent: '0.8'
+      win_percent: '0.8' // Возвращаем как строку по умолчанию
     };
     
+    // Добавляем логирование для проверки
     console.log(`[API /user-settings GET] Fetched settings for user ${userId}:`, settings);
 
     return NextResponse.json(settings);
 
   } catch (error) {
     console.error('Error in user settings API:', error);
-    const url = new URL(request.url);
+    // Возвращаем строку и в случае ошибки
+    // Объявляем userId здесь, если он не доступен в catch блоке
+    const url = new URL(request.url); // Получаем URL снова, если нужно
     const userIdFromUrl = url.searchParams.get('userId'); 
+    
     return NextResponse.json(
       { 
-        user_id: userIdFromUrl || 'unknown',
+        user_id: userIdFromUrl || 'unknown', // Используем полученный userId или 'unknown'
         sdelka_mode: 'on',
         win_percent: '0.8'
       }

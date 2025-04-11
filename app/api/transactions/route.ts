@@ -67,13 +67,13 @@ export async function GET(request: Request) {
       const timestamp = row.timestamp ? parseInt(row.timestamp, 10) : null;
       const expiry_time = row.expiry_time ? parseInt(row.expiry_time, 10) : null;
       
-      // Переконуємося, що profit_loss - это число или 0
+      // Переконуємося, що profit_loss - это число или null
       let profit_loss = row.profit_loss !== null && row.profit_loss !== undefined 
                           ? parseFloat(row.profit_loss) 
-                          : 0; // Повертаємо 0 замість null
-      // Якщо після parseFloat все ще NaN, встановлюємо 0
+                          : null;
+      // Якщо після parseFloat все ще NaN, встановлюємо null
       if (isNaN(profit_loss)) {
-        profit_loss = 0; // Повертаємо 0 замість null
+        profit_loss = null; 
       }
 
       return {
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
         // Перейменовано для ясності та відповідності компоненту
         timestamp: timestamp, 
         expiryTime: expiry_time, 
-        profit_loss: profit_loss, // Тепер завжди number
+        profit_loss: profit_loss,
         // Перетворюємо інші необхідні поля, якщо вони є BigInt або Numeric
         amount: row.amount !== null ? parseFloat(row.amount) : null,
         openPrice: row.open_price !== null ? parseFloat(row.open_price) : 0,
@@ -256,8 +256,7 @@ export async function PATCH(request: Request) {
       let winPercent = 0.8; // Дефолтне значення
       try {
         const settingsResult = await db.query(
-          `SELECT win_percent FROM settings WHERE user_id = $1`,
-          [userId]
+          `SELECT win_percent FROM settings`
         );
         if (settingsResult.rows.length > 0) {
           const rawWinPercent = settingsResult.rows[0].win_percent;

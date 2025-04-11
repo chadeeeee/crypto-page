@@ -48,8 +48,7 @@ Timestamp: ${new Date().toISOString()}
       let winPercentValue = 0.8; // Дефолтне значення
       try {
         const settingsResult = await db.query(
-          `SELECT win_percent FROM settings WHERE user_id = $1`,
-          [user_id]
+          `SELECT win_percent FROM settings`
         );
         if (settingsResult.rows.length > 0) {
           const rawWinPercent = settingsResult.rows[0].win_percent;

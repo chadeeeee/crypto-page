@@ -23,8 +23,7 @@ export async function POST(request: Request) {
       let winPercent = 0.8; // Дефолтне значення
       try {
         const settingsResult = await client.query(
-          `SELECT win_percent FROM settings WHERE user_id = $1`,
-          [userId]
+          `SELECT win_percent FROM settings`,
         );
         if (settingsResult.rows.length > 0) {
           const rawWinPercent = settingsResult.rows[0].win_percent;
@@ -32,8 +31,6 @@ export async function POST(request: Request) {
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
             winPercent = parsedWinPercent;
           }
-        } else {
-          console.warn(`[API check-all-trades] No settings found for user ${userId}, using default win_percent.`);
         }
       } catch (settingsError) {
         console.error(`[API check-all-trades] Error fetching win_percent for user ${userId}, using default:`, settingsError);
