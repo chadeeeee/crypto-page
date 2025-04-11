@@ -45,31 +45,46 @@ export async function POST(request: Request) {
 
     console.log(`[record-trade] User ${userId}: Attempting to create trade`, { cryptoName, amount: numericAmount, tradeType });
 
-    // --- Отримання налаштувань (залишаємо без змін, але переконайтесь, що API /api/user працює) ---
-    let sdelkaMode = 'win';
-    let winPercent = 0.8;
+    // --- Отримуємо актуальні налаштування --- 
+    let sdelkaMode = 'win'; // Значення за замовчуванням
+    let winPercent = 0.8; // Значення за замовчуванням
+
+    // --- Отримуємо актуальні налаштування --- 
     try {
-        const origin = request.headers.get('origin') || 'http://localhost:3000';
-        const settingsResponse = await fetch(`${origin}/api/user/${userId}?t=${Date.now()}`, { cache: 'no-store' });
-         if (settingsResponse.ok) {
-            const settings = await settingsResponse.json();
-            // Перевіряємо наявність sdelka_mode у відповіді API
-            if (settings && settings.sdelka_mode) {
-                sdelkaMode = settings.sdelka_mode === 'off' ? 'off' : 'win';
+        // Спочатку отримуємо win_percent з /api/user-settings
+        const userSettingsResponse = await fetch(`${origin}/api/user-settings?userId=${userId}&t=${Date.now()}`, { cache: 'no-store' });
+        if (userSettingsResponse.ok) {
+            const settingsData = await userSettingsResponse.json();
+            const rawWinPercent = settingsData.win_percent;
+            const parsedWinPercent = parseFloat(rawWinPercent);
+            if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
+                winPercent = parsedWinPercent;
+                console.log(`[record-trade] User ${userId}: Got win_percent=${winPercent} from settings.`);
+            } else {
+                console.warn(`[record-trade] User ${userId}: Invalid win_percent '${rawWinPercent}' from settings, using default ${winPercent}.`);
             }
-            // Перевіряємо win_percent
-            if (settings && typeof settings.win_percent === 'number' && settings.win_percent > 0) {
-                 winPercent = settings.win_percent;
-            }
-            console.log(`[record-trade] User ${userId}: Fetched settings: sdelka_mode=${sdelkaMode}, win_percent=${winPercent}`);
         } else {
-             console.warn(`[record-trade] User ${userId}: Failed to fetch settings (status ${settingsResponse.status}), using defaults.`);
+             console.warn(`[record-trade] User ${userId}: Failed to fetch user settings (status ${userSettingsResponse.status}), using default win_percent ${winPercent}.`);
+        }
+        
+        // Потім отримуємо sdelka_mode з /api/user
+        const userDataResponse = await fetch(`${origin}/api/user/${userId}?t=${Date.now()}`, { cache: 'no-store' });
+        if (userDataResponse.ok) {
+            const userData = await userDataResponse.json();
+            if (userData && userData.sdelka_mode) {
+                sdelkaMode = userData.sdelka_mode === 'off' ? 'off' : 'win';
+                console.log(`[record-trade] User ${userId}: Got sdelka_mode=${sdelkaMode} from user data.`);
+            }
+        } else {
+             console.warn(`[record-trade] User ${userId}: Failed to fetch user data (status ${userDataResponse.status}), using default sdelka_mode ${sdelkaMode}.`);
         }
       } catch (fetchErr) {
           console.error(`[record-trade] User ${userId}: Error fetching settings: `, fetchErr);
           console.warn(`[record-trade] User ${userId}: Using default settings due to fetch error.`);
       }
+    // --- Кінець отримання налаштувань --- 
 
+    const expiryTime = Date.now() + 30000; // 30 секунд
 
     // --- ПОЧАТОК ОПЕРАЦІЙ З БАЗОЮ ДАНИХ ---
     const result = await executeQuery(async (client) => {
@@ -116,7 +131,6 @@ export async function POST(request: Request) {
 
         // 3. Створити запис про транзакцію в transactions_{userId}
         const now = Date.now();
-        const expiryTime = now + 30000; // 30 секунд
         const status = 'active';
         const preliminaryResult = isWin ? 'win' : 'loss';
         const balanceUpdated = false;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Pool } from 'pg';
+import db from '@/lib/db'; // Импортируем db для запроса к 'settings'
 
 // Инициализация пула подключений к базе данных
 const pool = new Pool({
@@ -66,13 +67,13 @@ export async function GET(request: Request) {
       const timestamp = row.timestamp ? parseInt(row.timestamp, 10) : null;
       const expiry_time = row.expiry_time ? parseInt(row.expiry_time, 10) : null;
       
-      // Переконуємося, що profit_loss - это число или null
+      // Переконуємося, що profit_loss - это число или 0
       let profit_loss = row.profit_loss !== null && row.profit_loss !== undefined 
                           ? parseFloat(row.profit_loss) 
-                          : null;
-      // Якщо після parseFloat все ще NaN, встановлюємо null
+                          : 0; // Повертаємо 0 замість null
+      // Якщо після parseFloat все ще NaN, встановлюємо 0
       if (isNaN(profit_loss)) {
-        profit_loss = null; 
+        profit_loss = 0; // Повертаємо 0 замість null
       }
 
       return {
@@ -80,10 +81,10 @@ export async function GET(request: Request) {
         // Перейменовано для ясності та відповідності компоненту
         timestamp: timestamp, 
         expiryTime: expiry_time, 
-        profit_loss: profit_loss,
+        profit_loss: profit_loss, // Тепер завжди number
         // Перетворюємо інші необхідні поля, якщо вони є BigInt або Numeric
         amount: row.amount !== null ? parseFloat(row.amount) : null,
-        openPrice: row.open_price !== null ? parseFloat(row.open_price) : null,
+        openPrice: row.open_price !== null ? parseFloat(row.open_price) : 0,
         closePrice: row.close_price !== null ? parseFloat(row.close_price) : null,
       };
     });
@@ -219,6 +220,7 @@ export async function POST(request: Request) {
 
 // Обновление статуса сделки (PATCH)
 export async function PATCH(request: Request) {
+  let client;
   try {
     const { userId, transactionId, updates } = await request.json();
     
@@ -226,17 +228,21 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
     
-    const client = await pool.connect();
+    client = await pool.connect();
     const userTransactionsTable = `transactions_${userId}`;
     
+    // --- Начало транзакции --- 
+    await client.query('BEGIN');
+
     try {
       // Отримуємо поточну угоду
       const currentTradeResult = await client.query(`
         SELECT * FROM ${userTransactionsTable}
-        WHERE id = $1
+        WHERE id = $1 FOR UPDATE
       `, [transactionId]);
       
       if (currentTradeResult.rows.length === 0) {
+        await client.query('ROLLBACK');
         return NextResponse.json({ error: "Trade not found" }, { status: 404 });
       }
       
@@ -246,73 +252,136 @@ export async function PATCH(request: Request) {
       // Перевіряємо, чи настав час експірації
       const isExpired = now >= parseInt(currentTrade.expiry_time);
       
-      // Оновлюємо баланс тільки якщо:
-      // 1. Угода закрита (status = 'completed')
+      // --- Додано отримання win_percent з таблиці settings --- 
+      let winPercent = 0.8; // Дефолтне значення
+      try {
+        const settingsResult = await db.query(
+          `SELECT win_percent FROM settings WHERE user_id = $1`,
+          [userId]
+        );
+        if (settingsResult.rows.length > 0) {
+          const rawWinPercent = settingsResult.rows[0].win_percent;
+          const parsedWinPercent = parseFloat(rawWinPercent);
+          if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
+            winPercent = parsedWinPercent;
+          }
+        }
+      } catch (settingsError) {
+        console.error(`[API Transactions PATCH] Error fetching win_percent for user ${userId}, using default:`, settingsError);
+        // Використовуємо дефолтне значення при помилці
+      }
+      console.log(`[API Transactions PATCH] User ${userId}, Trade ${transactionId}: Using win_percent = ${winPercent}`);
+      // --- Кінець отримання win_percent ---
+
+      // Оновлюємо угоду тільки якщо:
+      // 1. Передано статус 'completed'
       // 2. Настав час експірації
-      // 3. Баланс ще не оновлено
-      if (updates.status === 'completed' && isExpired && !currentTrade.balance_updated) {
+      // 3. Статус ще не 'completed' (щоб уникнути повторного оновлення)
+      if (updates.status === 'completed' && isExpired && currentTrade.status !== 'completed') {
         const amount = parseFloat(currentTrade.amount);
         const isWin = currentTrade.preliminary_result === 'win';
         
-        // Розраховуємо правильний прибуток
+        // Розраховуємо правильний прибуток з використанням отриманого win_percent
         let correctProfit;
         if (isWin) {
-          correctProfit = amount * 0.8; // 80% від суми для режиму "win"
+          if (winPercent > 1) {
+            correctProfit = amount * (winPercent / 100);
+          } else {
+            correctProfit = amount * winPercent;
+          }
         } else {
-          correctProfit = -Math.abs(amount); // Повна втрата для режиму "off"
+          correctProfit = -Math.abs(amount);
         }
         
-        // Округляємо до двох знаків після коми
         const roundedProfit = Math.round(correctProfit * 100) / 100;
         
-        // Оновлюємо результат відповідно до режиму
+        // Оновлюємо дані для запиту
         updates.profitLoss = roundedProfit;
-        updates.preliminaryResult = isWin ? 'win' : 'loss';
-        updates.balanceUpdated = true;
-        
-        // Баланс не оновлюється, це залишається незмінним
+        updates.preliminaryResult = isWin ? 'win' : 'loss'; // Встановлюємо остаточний результат
+        updates.status = 'completed'; // Встановлюємо статус
+        updates.balanceUpdated = false; // Баланс не оновлюємо тут, це може бути окремий крок
         
         console.log(`
-========= ОНОВЛЕННЯ СТАТУСУ ПРИ ЕКСПІРАЦІЇ =========
+========= TRADE COMPLETION VIA PATCH =========
 User ID: ${userId}
 Trade ID: ${transactionId}
-Сума угоди: ${amount}
-Прибуток: ${roundedProfit}
-Час експірації: ${new Date(parseInt(currentTrade.expiry_time)).toLocaleString()}
-Поточний час: ${new Date(now).toLocaleString()}
-======================================================
+Amount: ${amount}
+Calculated Profit: ${roundedProfit} (using win_percent: ${winPercent})
+Is Win: ${isWin}
+Expired: ${isExpired}
+Timestamp: ${new Date(now).toISOString()}
+===========================================
         `);
+      } else if (updates.status === 'completed' && !isExpired) {
+        // Якщо намагаються закрити угоду до експірації через цей PATCH (нештатна ситуація)
+        console.warn(`[API Transactions PATCH] Attempted to complete trade ${transactionId} before expiry.`);
+        // Не дозволяємо оновлення статусу до completed, якщо не час
+        delete updates.status;
+        delete updates.profitLoss;
+        delete updates.preliminaryResult;
+        delete updates.balanceUpdated;
       }
+
+      // --- Побудова SQL-запиту для оновлення --- 
+      const setClauses = [];
+      const values = [];
+      let valueIndex = 1;
       
-      // Оновлюємо статус угоди
-      await client.query(`
-        UPDATE ${userTransactionsTable}
-        SET status = $1,
-            preliminary_result = $2,
-            profit_loss = $3,
-            balance_updated = $4
-        WHERE id = $5
-      `, [
-        updates.status,
-        updates.preliminaryResult,
-        updates.profitLoss,
-        updates.balanceUpdated,
-        transactionId
-      ]);
-      
-      return NextResponse.json({ 
-        success: true, 
-        message: "Угода успішно оновлена"
-      });
-      
-    } finally {
-      client.release();
+      // --- Явно перевіряємо та додаємо тільки дозволені поля --- 
+      const allowedKeys = {
+        status: 'status',
+        preliminaryResult: 'preliminary_result',
+        profitLoss: 'profit_loss',
+        balanceUpdated: 'balance_updated'
+        // Додайте інші дозволені поля, якщо потрібно
+      };
+
+      for (const key in updates) {
+        if (key in allowedKeys) { // Перевіряємо, чи ключ є в списку дозволених
+          const dbKey = allowedKeys[key as keyof typeof allowedKeys]; // Отримуємо ім'я колонки БД
+          setClauses.push(`${dbKey} = $${valueIndex++}`);
+          values.push(updates[key]);
+        }
+      }
+      // --- Кінець перевірки дозволених полів ---
+
+      if (setClauses.length > 0) {
+        const updateQuery = `
+          UPDATE ${userTransactionsTable}
+          SET ${setClauses.join(', ')}
+          WHERE id = $${valueIndex}
+          RETURNING *
+        `;
+        values.push(transactionId);
+
+        const result = await client.query(updateQuery, values);
+        
+        await client.query('COMMIT'); // --- Завершення транзакції --- 
+
+        return NextResponse.json({
+          success: true,
+          transaction: result.rows[0]
+        });
+      } else {
+        // Якщо немає полів для оновлення (наприклад, спроба закрити до експірації)
+        await client.query('ROLLBACK'); // --- Відкат транзакції --- 
+        return NextResponse.json({
+          success: false, 
+          message: "No valid updates provided or trade not ready to complete",
+          transaction: currentTrade // Повертаємо поточний стан
+        }, { status: 400 });
+      }
+    } catch (error) {
+      await client.query('ROLLBACK'); // --- Відкат транзакції при помилці --- 
+      throw error; // Перекидаємо помилку далі
     }
-  } catch (error) {
-    console.error("Помилка при оновленні угоди:", error);
-    return NextResponse.json({ 
+  } catch (error: unknown) {
+    console.error("Ошибка при обновлении сделки:", error);
+    return NextResponse.json({
       error: "Database error",
       message: error instanceof Error ? error.message : "Unknown error"
     }, { status: 500 });
+  } finally {
+    if (client) client.release();
   }
 }

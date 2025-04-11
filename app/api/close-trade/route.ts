@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { pool } from '@/lib/db-server';
 import { updateWinningTrade } from '@/lib/direct-trade-update';
+import db from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
@@ -43,11 +44,42 @@ Timestamp: ${new Date().toISOString()}
       const balanceResult = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
       const currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
       
+      // --- Додано отримання win_percent з таблиці settings --- 
+      let winPercentValue = 0.8; // Дефолтне значення
+      try {
+        const settingsResult = await db.query(
+          `SELECT win_percent FROM settings WHERE user_id = $1`,
+          [user_id]
+        );
+        if (settingsResult.rows.length > 0) {
+          const rawWinPercent = settingsResult.rows[0].win_percent;
+          const parsedWinPercent = parseFloat(rawWinPercent);
+          if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
+            winPercentValue = parsedWinPercent;
+          }
+        }
+      } catch (settingsError) {
+        console.error(`[API close-trade] Error fetching win_percent for user ${user_id}, using default:`, settingsError);
+      }
+      console.log(`[API close-trade] User ${user_id}, Trade ${trade_id}: Using win_percent = ${winPercentValue}`);
+      // --- Кінець отримання win_percent ---
+      
       // Розраховуємо прибуток і новий баланс
       const tradeAmount = parseFloat(trade_amount);
       const isWin = Math.random() > 0.5; // Симуляція перемоги/програшу
-      const profitPercent = isWin ? 0.8 : -1.0; // 80% прибутку або повна втрата
-      const profit = tradeAmount * profitPercent;
+      
+      // --- Використовуємо отриманий winPercentValue --- 
+      let profit;
+      if (isWin) {
+        if (winPercentValue > 1) {
+          profit = tradeAmount * (winPercentValue / 100);
+        } else {
+          profit = tradeAmount * winPercentValue;
+        }
+      } else {
+        profit = -Math.abs(tradeAmount);
+      }
+      // --- Кінець використання winPercentValue --- 
       
       // !!! ВАЖЛИВО: При виграші додаємо і початкову ставку, і прибуток !!!
       const totalAmountToAdd = isWin ? tradeAmount + profit : 0;
@@ -61,7 +93,8 @@ Trade ID: ${trade_id}
 Result: ${isWin ? 'WIN 🟢' : 'LOSS 🔴'}
 Previous Balance: ${currentBalance} USDT
 Original Stake: ${tradeAmount.toFixed(2)} USDT
-Profit Amount: ${profit.toFixed(2)} USDT (${profitPercent * 100}%)
+Win Percent Used: ${winPercentValue} (${winPercentValue > 1 ? winPercentValue + '%' : winPercentValue * 100 + '%' })
+Profit Amount: ${profit.toFixed(2)} USDT
 Total Amount to Add: ${totalAmountToAdd.toFixed(2)} USDT (Original Stake + Profit)
 New Balance: ${newBalance} USDT
 ==============================

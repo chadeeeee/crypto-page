@@ -3,62 +3,80 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
   totalAmount: number;
   isWin: boolean;
 }> {
-  // 1. Получаем настройки пользователя (sdelka_mode) из таблицы user
-  const settingsResponse = await fetch(`/api/user/${userId}?t=${Date.now()}`, { 
-    cache: 'no-store' 
-  });
-  
-  if (!settingsResponse.ok) {
-    throw new Error(`Failed to fetch user settings: ${settingsResponse.status}`);
-  }
-  
-  const settings = await settingsResponse.json();
-  
-  // 2. Определяем, выиграла ли сделка
-  const isWin = settings.sdelka_mode === 'true' || settings.sdelka_mode === 'win';
-  
-  // 3. Получаем win_percent из настроек (или используем дефолтное значение)
-  const winPercent = 
-    settings.win_percent && 
-    typeof settings.win_percent === 'number' && 
-    settings.win_percent > 0 
-      ? settings.win_percent 
-      : 0.8; // Значение по умолчанию
-  
-  // 4. Рассчитываем результат согласно требованиям
-  let profit;
-  let totalAmount;
-  
-  if (isWin) {
-    // Выигрыш: amount * win_percent
-    profit = amount * winPercent;
-    // Общая сумма: должна включать и ставку, и прибыль
-    totalAmount = amount + profit;
-  } else {
-    // Проигрыш: -amount
-    profit = -amount;
-    totalAmount = 0; // Ничего не добавляем к балансу
-  }
-  
-  // Округляем до 2 знаков после запятой
-  profit = Math.round(profit * 100) / 100;
-  totalAmount = Math.round(totalAmount * 100) / 100;
-  
-  // Логируем результат для отладки
-  console.log(`
+  try {
+    // 1. Получаем win_percent из таблицы user_settings
+    const userSettingsResponse = await fetch(`/api/user-settings?userId=${userId}&t=${Date.now()}`, { 
+      cache: 'no-store' 
+    });
+    
+    if (!userSettingsResponse.ok) {
+      throw new Error(`Failed to fetch user settings: ${userSettingsResponse.status}`);
+    }
+    
+    const userSettings = await userSettingsResponse.json();
+    
+    const rawWinPercent = userSettings.win_percent;
+    let winPercent = parseFloat(rawWinPercent);
+    if (isNaN(winPercent) || winPercent <= 0) {
+      winPercent = 0.8; // Дефолтное значение
+    }
+
+    // 2. Получаем sdelka_mode из таблицы user
+    const userDataResponse = await fetch(`/api/user/${userId}?t=${Date.now()}`, { 
+      cache: 'no-store' 
+    });
+
+    if (!userDataResponse.ok) {
+      throw new Error(`Failed to fetch user data: ${userDataResponse.status}`);
+    }
+
+    const userData = await userDataResponse.json();
+    const isWin = userData.sdelka_mode === 'true' || userData.sdelka_mode === 'win';
+
+    // 3. Рассчитываем результат
+    let profit;
+    let totalAmount;
+    
+    if (isWin) {
+      if (winPercent > 1) {
+        profit = amount * (winPercent / 100);
+      } else {
+        profit = amount * winPercent;
+      }
+      totalAmount = amount + profit;
+    } else {
+      profit = -amount;
+      totalAmount = 0;
+    }
+    
+    profit = Math.round(profit * 100) / 100;
+    totalAmount = Math.round(totalAmount * 100) / 100;
+    
+    console.log(`
 ========= TRADE CALCULATION (LIB) =========
 User ID: ${userId}
 Amount: ${amount} USDT
 Is Win: ${isWin}
-Win Percent: ${winPercent}
+Win Percent Source: user_settings table
+Win Percent Used: ${winPercent} (raw: ${rawWinPercent})
 Profit: ${profit} USDT
 Total Amount: ${totalAmount} USDT
 ==============================
-  `);
-  
-  return {
-    profit,
-    totalAmount,
-    isWin
-  };
+    `);
+    
+    return {
+      profit,
+      totalAmount,
+      isWin
+    };
+
+  } catch (error) {
+    console.error("Error in calculateTradeResult:", error);
+    // В случае ошибки возвращаем проигрыш
+    return {
+      profit: -amount, 
+      totalAmount: 0, 
+      isWin: false 
+    };
+  }
 } 

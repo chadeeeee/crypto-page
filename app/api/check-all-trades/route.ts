@@ -19,6 +19,28 @@ export async function POST(request: Request) {
       const userTable = `user_${userId}`;
       const statsTable = `stat_${userId}`;
       
+      // --- Додано отримання win_percent з таблиці settings --- 
+      let winPercent = 0.8; // Дефолтне значення
+      try {
+        const settingsResult = await client.query(
+          `SELECT win_percent FROM settings WHERE user_id = $1`,
+          [userId]
+        );
+        if (settingsResult.rows.length > 0) {
+          const rawWinPercent = settingsResult.rows[0].win_percent;
+          const parsedWinPercent = parseFloat(rawWinPercent);
+          if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
+            winPercent = parsedWinPercent;
+          }
+        } else {
+          console.warn(`[API check-all-trades] No settings found for user ${userId}, using default win_percent.`);
+        }
+      } catch (settingsError) {
+        console.error(`[API check-all-trades] Error fetching win_percent for user ${userId}, using default:`, settingsError);
+      }
+      console.log(`[API check-all-trades] User ${userId}: Using win_percent = ${winPercent}`);
+      // --- Кінець отримання win_percent ---
+      
       // Якщо sdelkaMode не передано, отримуємо з бази даних
       let currentSdelkaMode = sdelkaMode;
       if (!currentSdelkaMode) {
@@ -55,13 +77,17 @@ export async function POST(request: Request) {
         const isWin = currentSdelkaMode === 'win';
         let correctProfit;
         
+        // --- Використовуємо отриманий win_percent --- 
         if (isWin) {
-          // У режимі win прибуток завжди позитивний
-          correctProfit = Math.abs(amount * 0.8);
+          if (winPercent > 1) {
+            correctProfit = Math.abs(amount * (winPercent / 100));
+          } else {
+            correctProfit = Math.abs(amount * winPercent);
+          }
         } else {
-          // У режимі off прибуток завжди негативний
           correctProfit = -Math.abs(amount);
         }
+        // --- Кінець використання win_percent ---
         
         const roundedProfit = Math.round(correctProfit * 100) / 100;
         const currentProfit = parseFloat(trade.profit_loss || '0');

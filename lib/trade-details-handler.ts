@@ -75,134 +75,75 @@ export async function calculateTradeResult(amount: number, tradeType: "buy" | "s
   openPrice: number;
 }> {
   try {
-    // Safely check for window existence before accessing
-    if (isBrowser) {
-      // Minimal logging with throttling
-      if (!window.loggedTsTradeCalc) {
-        console.log("calculateTradeResult TS called with:", amount, tradeType, "openPrice:", openPrice);
-        window.loggedTsTradeCalc = true;
-      }
+    if (!isBrowser) {
+      console.warn("calculateTradeResult (TS) should run client-side. Returning default loss.");
+      return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
     }
-    
-    // Default fallback (used only if DB fetch completely fails)
-    let isWin = false;
-    
-    try {
-      // Only access localStorage to get user_id
-      if (isBrowser) {
-        const userId = safeLocalStorage.getItem("user_id", "");
-        if (userId) {
-          console.log(`🔍 СТРОГО ИЗ БАЗЫ ДАННЫХ: Получаем sdelka_mode для user_${userId}`);
-          
-          // ONLY fetch from user_<userId> table - ONLY source of truth
-          try {
-            const response = await fetch(`/api/user/${encodeURIComponent(userId)}?t=${Date.now()}`, {
-              headers: {
-                "Cache-Control": "no-cache, no-store, must-revalidate",
-                "Pragma": "no-cache",
-                "Expires": "0"
-              },
-            });
-            
-            if (response.ok) {
-              const data = await response.json();
-              // Get the sdelka_mode from the database only
-              isWin = data.sdelka_mode === "true" || data.sdelka_mode === "win";
-              console.log(`✅ ТАБЛИЦА В БАЗЕ ДАННЫХ: Значение sdelka_mode из таблицы user_${userId}: ${data.sdelka_mode} (isWin: ${isWin})`);
-              
-              // Calculate with the database value
-              const winPercent = 0.8; // 80% profit
-              const profit = isWin ? amount * winPercent : -amount;
-              
-              // For winning trades, totalAmount should include BOTH original amount AND profit
-              const totalAmount = isWin ? amount + profit : 0;
-              
-              // Round to 2 decimal places for consistency
-              const roundedProfit = Math.round(profit * 100) / 100;
-              const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
-              
-              console.log(`📊 Trade calculation: amount=${amount}, profit=${roundedProfit}, totalAmount=${roundedTotalAmount}, isWin=${isWin}`);
-              
-              // Return result with the database-sourced isWin value
-              return { 
-                profit: roundedProfit, 
-                totalAmount: roundedTotalAmount, 
-                isWin,
-                openPrice
-              };
-            } else if (response.status === 404) {
-              // Special handling for 404 - try to create user and fetch again
-              console.log(`⚠️ Пользователь не найден в БД, создаем таблицу user_${userId}...`);
-              
-              try {
-                // Force user creation with PUT request
-                const createResponse = await fetch(`/api/user/${encodeURIComponent(userId)}`, {
-                  method: 'PUT',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    "Cache-Control": "no-cache, no-store, must-revalidate",
-                    "Pragma": "no-cache",
-                    "Expires": "0"
-                  },
-                  body: JSON.stringify({ sdelka_mode: 'false' })
-                });
-                
-                if (createResponse.ok) {
-                  const createData = await createResponse.json();
-                  isWin = createData.sdelka_mode === "true" || createData.sdelka_mode === "win";
-                  console.log(`✅ СОЗДАНА ЗАПИСЬ В БД (TS): Значение sdelka_mode для user_${userId}: ${createData.sdelka_mode} (isWin: ${isWin})`);
-                  
-                  // Calculate with newly created DB value
-                  const winPercent = 0.8;
-                  const profit = isWin ? amount * winPercent : -amount;
-                  
-                  // For winning trades, totalAmount should include BOTH original amount AND profit
-                  const totalAmount = isWin ? amount + profit : 0;
-                  
-                  // Round to 2 decimal places for consistency
-                  const roundedProfit = Math.round(profit * 100) / 100;
-                  const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
-                  
-                  console.log(`📊 Trade calculation (new user): amount=${amount}, profit=${roundedProfit}, totalAmount=${roundedTotalAmount}, isWin=${isWin}`);
-                  
-                  return { 
-                    profit: roundedProfit, 
-                    totalAmount: roundedTotalAmount, 
-                    isWin,
-                    openPrice
-                  };
-                } else {
-                  console.error(`❌ Не удалось создать запись для user_${userId}: ${createResponse.status}`);
-                  throw new Error(`Не удалось создать запись для user_${userId}`);
-                }
-              } catch (createError) {
-                console.error("❌ Ошибка при создании пользователя:", createError);
-                throw createError;
-              }
-            } else {
-              console.error(`❌ ОШИБКА БАЗЫ ДАННЫХ: Не удалось получить данные из таблицы user_${userId}, ответ:`, response.status);
-              throw new Error(`Не удалось получить sdelka_mode из БД. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
-            }
-          } catch (e) {
-            console.error("❌ ОШИБКА БАЗЫ ДАННЫХ: Проблема при запросе к таблице пользователя:", e);
-            throw new Error(`Ошибка при запросе к БД. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
-          }
-        } else {
-          console.error("❌ НЕТ ИДЕНТИФИКАТОРА: user_id не найден в localStorage");
-          throw new Error(`Отсутствует user_id. ВАЖНО: sdelka_mode берется ТОЛЬКО из БД, НЕ localStorage`);
-        }
+
+    const userId = safeLocalStorage.getItem("user_id", "");
+    if (!userId) {
+      console.error("Critical Error: User ID not found in localStorage.");
+      return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
+    }
+
+    // --- Fetch settings from /api/user-settings --- 
+    const userSettingsResponse = await fetch(`/api/user-settings?userId=${userId}&t=${Date.now()}`, {
+      cache: 'no-store'
+    });
+    if (!userSettingsResponse.ok) {
+      throw new Error(`Failed to fetch user settings: ${userSettingsResponse.status}`);
+    }
+    const userSettings = await userSettingsResponse.json();
+    const rawWinPercent = userSettings.win_percent;
+    let winPercent = parseFloat(rawWinPercent);
+    if (isNaN(winPercent) || winPercent <= 0) {
+      console.warn(`Invalid win_percent '${rawWinPercent}' from settings, using default 0.8`);
+      winPercent = 0.8; 
+    }
+    console.log(`[calculateTradeResult TS] User ${userId}: Got win_percent=${winPercent} from settings.`);
+
+    // --- Fetch user data (sdelka_mode) from /api/user --- 
+    const userDataResponse = await fetch(`/api/user/${userId}?t=${Date.now()}`, {
+      cache: 'no-store'
+    });
+    if (!userDataResponse.ok) {
+      // Consider handling 404 for new users if needed, otherwise throw
+      throw new Error(`Failed to fetch user data: ${userDataResponse.status}`);
+    }
+    const userData = await userDataResponse.json();
+    const isWin = userData.sdelka_mode === "true" || userData.sdelka_mode === "win";
+    console.log(`[calculateTradeResult TS] User ${userId}: Got sdelka_mode=${userData.sdelka_mode} (isWin: ${isWin}) from user data.`);
+
+    // --- Calculate result --- 
+    let profit;
+    let totalAmount;
+    if (isWin) {
+      if (winPercent > 1) {
+        profit = amount * (winPercent / 100);
       } else {
-        // Server-side execution
-        console.warn("⚠️ СЕРВЕРНОЕ ВЫПОЛНЕНИЕ: Используем значение по умолчанию");
-        throw new Error("Серверное выполнение. ВАЖНО: sdelka_mode берется ТОЛЬКО из БД, НЕ localStorage");
+        profit = amount * winPercent;
       }
-    } catch (e) {
-      console.error("❌ КРИТИЧЕСКАЯ ОШИБКА: Проблема при получении настроек пользователя:", e);
-      throw new Error(`Не удалось получить sdelka_mode. ВАЖНО: Используется ТОЛЬКО БД, НЕ localStorage`);
+      totalAmount = amount + profit;
+    } else {
+      profit = -amount;
+      totalAmount = 0;
     }
+
+    const roundedProfit = Math.round(profit * 100) / 100;
+    const roundedTotalAmount = Math.round(totalAmount * 100) / 100;
+
+    console.log(`📊 [calculateTradeResult TS] User ${userId}: amount=${amount}, profit=${roundedProfit}, totalAmount=${roundedTotalAmount}, isWin=${isWin}, winPercent=${winPercent}`);
+
+    return {
+      profit: roundedProfit,
+      totalAmount: roundedTotalAmount,
+      isWin,
+      openPrice
+    };
+
   } catch (error) {
-    console.error("❌ КРИТИЧЕСКАЯ ОШИБКА в calculateTradeResult:", error);
-    // Even on error, return a consistent value
+    console.error("❌ Error in calculateTradeResult (TS):", error);
+    // Return loss on error
     return { profit: -amount, totalAmount: 0, isWin: false, openPrice };
   }
 }

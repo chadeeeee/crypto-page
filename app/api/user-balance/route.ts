@@ -99,15 +99,34 @@ ${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : '
 ===========================
       `);
       
-      // Update user's USDT balance
-      console.log(`[DB] Updating ${targetColumn} to ${newUsdtBalance} in ${balancesTable}`);
-      // Use parameterized query to prevent SQL injection
-      await db.query(`UPDATE ${balancesTable} SET ${targetColumn} = $1`, [newUsdtBalance]);
-      console.log(`[DB] ${targetColumn} balance updated successfully for ${userId}.`);
+      // Update the balance
+      await db.query(`
+        UPDATE ${balancesTable} 
+        SET ${targetColumn} = ${targetColumn} + $1,
+            total_usdt_balance = $2
+        WHERE user_id = $3
+      `, [numericAmount, newUsdtBalance, userId]);
       
-      // Log the transaction to balance_history (optional, keep if needed)
-      if (operation && (operation.startsWith('trade_') || operation === 'deposit' || operation === 'withdraw')) { // Log relevant operations
+      console.log(`[DB] ${targetColumn} balance updated for user ${userId}. New USDT equivalent: ${newUsdtBalance}`);
+
+      // Log the balance change to a separate history table
+      if (operation && numericAmount !== 0) {
         try {
+          // Ensure the history table exists
+          await db.query(`
+            CREATE TABLE IF NOT EXISTS balance_history (
+              id SERIAL PRIMARY KEY,
+              user_id TEXT NOT NULL,
+              operation TEXT NOT NULL, -- e.g., 'deposit', 'withdraw', 'trade_profit', 'trade_loss'
+              currency TEXT NOT NULL, -- e.g., 'RUB', 'USDT'
+              amount NUMERIC NOT NULL, -- The amount of the specific currency changed
+              balance_before NUMERIC NOT NULL, -- Total USDT balance BEFORE change
+              balance_after NUMERIC NOT NULL, -- Total USDT balance AFTER change
+              details JSONB, -- Optional details (like trade_id)
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+          `);
+          
           await db.query(`
             INSERT INTO balance_history (user_id, operation, currency, amount, balance_before, balance_after, details)
             VALUES ($1, $2, $3, $4, $5, $6, $7)

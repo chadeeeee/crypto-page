@@ -1,96 +1,105 @@
 import { NextResponse } from "next/server";
 import { executeQuery } from "@/lib/db-pool";
+import db from '@/lib/db'; // Импортируем db для прямого запроса к 'settings'
 
 export async function POST(request: Request) {
   try {
-    // Parse the request body to get the settings
     const body = await request.json();
-    const { userId, settings } = body;  // Properly define settings variable here
+    const { userId, settings } = body;
 
     if (!userId || !settings) {
       return NextResponse.json({ error: "Missing required fields: userId and settings" }, { status: 400 });
     }
 
-    console.log(`Updating settings for user ${userId}:`, settings);
+    console.log(`[API update-user-settings POST] Updating settings for user ${userId}:`, settings);
 
-    // Normalize sdelka_mode value
-    if (settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on' || 
-        settings.sdelka_mode === true || settings.sdelka_mode === 'true') {
-      settings.sdelka_mode = 'win';
-    } else {
-      // All other values become 'loss'
-      settings.sdelka_mode = 'loss';
+    const updates: { [key: string]: any } = {};
+    const values: any[] = [];
+    let valueIndex = 1;
+
+    // Добавляем sdelka_mode если есть
+    if (settings.sdelka_mode !== undefined) {
+      // Нормализуем sdelka_mode
+      const normalizedSdelkaMode = 
+        settings.sdelka_mode === 'win' || settings.sdelka_mode === 'on' || 
+        settings.sdelka_mode === true || settings.sdelka_mode === 'true'
+          ? 'win'
+          : 'loss';
+      updates['sdelka_mode'] = normalizedSdelkaMode;
+      values.push(normalizedSdelkaMode);
+      console.log(`[API update-user-settings POST] User ${userId}: Normalized sdelka_mode to ${normalizedSdelkaMode}`);
     }
+
+    // Добавляем win_percent если есть
+    if (settings.win_percent !== undefined) {
+      // Храним как строку для совместимости
+      const winPercentStr = String(settings.win_percent);
+      updates['win_percent'] = winPercentStr;
+      values.push(winPercentStr);
+      console.log(`[API update-user-settings POST] User ${userId}: Setting win_percent to string '${winPercentStr}'`);
+    }
+
+    if (values.length === 0) {
+      return NextResponse.json({ error: "No valid settings provided to update" }, { status: 400 });
+    }
+
+    const setClauses = Object.keys(updates).map(key => `${key} = $${valueIndex++}`);
+    values.push(userId); // Добавляем userId для WHERE
+
+    const updateQuery = `
+      UPDATE settings 
+      SET ${setClauses.join(', ')}
+      WHERE user_id = $${valueIndex}
+      RETURNING *
+    `;
     
-    // Log the updated value
-    console.log(`Оновлюємо налаштування для ${userId}: sdelka_mode=${settings.sdelka_mode}`);
+    console.log(`[API update-user-settings POST] Executing query: ${updateQuery} with values: ${JSON.stringify(values)}`);
 
-    const result = await executeQuery(async (client) => {
-      const userTable = `user_${userId}`;
-      
-      // Check if table exists, create if not
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS ${userTable} (
-          id SERIAL PRIMARY KEY,
-          balance NUMERIC DEFAULT 100,
-          sdelka_mode TEXT DEFAULT 'win',
-          win_percent NUMERIC DEFAULT 0.8,
-          settings JSONB DEFAULT '{}'::JSONB,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
+    const result = await db.query(updateQuery, values);
 
-      // Check if any record exists
-      const checkRecord = await client.query(`SELECT COUNT(*) FROM ${userTable}`);
-      if (parseInt(checkRecord.rows[0].count) === 0) {
-        // Insert initial record if none exists
-        await client.query(`
-          INSERT INTO ${userTable} (balance, sdelka_mode, settings)
-          VALUES (100, $1, $2)
-        `, [settings.sdelka_mode, JSON.stringify(settings)]);
-      } else {
-        // Update existing record
-        await client.query(`
-          UPDATE ${userTable}
-          SET 
-            settings = $1,
-            updated_at = NOW()
-          WHERE id = (SELECT MIN(id) FROM ${userTable})
-        `, [JSON.stringify(settings)]);
-      }
+    // Проверка, была ли запись обновлена
+    if (result.rows.length === 0) {
+       // Если запись не найдена для обновления, попробуем вставить (хотя API user-settings должен был создать)
+       console.warn(`[API update-user-settings POST] User ${userId} not found in settings table for update. Attempting insert.`);
+       try {
+          const insertQuery = `
+             INSERT INTO settings (user_id, sdelka_mode, win_percent)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (user_id) DO NOTHING
+             RETURNING *
+          `;
+          const insertValues = [
+             userId,
+             updates['sdelka_mode'] !== undefined ? updates['sdelka_mode'] : 'on', // Default sdelka_mode
+             updates['win_percent'] !== undefined ? updates['win_percent'] : '0.8' // Default win_percent as string
+          ];
+          const insertResult = await db.query(insertQuery, insertValues);
+          if (insertResult.rows.length > 0) {
+             console.log(`[API update-user-settings POST] Inserted new settings for user ${userId}:`, insertResult.rows[0]);
+             return NextResponse.json({ 
+               success: true, 
+               message: "User settings created and updated successfully",
+               data: insertResult.rows[0]
+             });
+          } else {
+             // Конфликт при вставке (уже существует, но UPDATE не сработал? Странно)
+             console.error(`[API update-user-settings POST] Failed to update or insert settings for user ${userId}.`);
+             return NextResponse.json({ error: "Failed to update or insert settings" }, { status: 500 });
+          }
+       } catch (insertError) {
+          console.error("[API update-user-settings POST] Error during insert attempt:", insertError);
+          return NextResponse.json({ error: "Database error during insert attempt" }, { status: 500 });
+       }
+    }
 
-      // If specific settings fields are provided, update them directly
-      if (settings.sdelka_mode !== undefined) {
-        await client.query(`
-          UPDATE ${userTable}
-          SET sdelka_mode = $1
-          WHERE id = (SELECT MIN(id) FROM ${userTable})
-        `, [settings.sdelka_mode]);
-      }
-
-      if (settings.win_percent !== undefined) {
-        await client.query(`
-          UPDATE ${userTable}
-          SET win_percent = $1
-          WHERE id = (SELECT MIN(id) FROM ${userTable})
-        `, [settings.win_percent]);
-      }
-
-      // Get updated user settings
-      const updated = await client.query(`
-        SELECT * FROM ${userTable}
-        WHERE id = (SELECT MIN(id) FROM ${userTable})
-      `);
-
-      return updated.rows[0];
-    });
+    console.log(`[API update-user-settings POST] Successfully updated settings for user ${userId}:`, result.rows[0]);
 
     return NextResponse.json({ 
       success: true, 
       message: "User settings updated successfully",
-      data: result
+      data: result.rows[0]
     });
+
   } catch (error) {
     console.error("Error updating user settings:", error);
     return NextResponse.json({ 
@@ -100,56 +109,5 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET(request: Request) {
-  try {
-    const url = new URL(request.url);
-    const userId = url.searchParams.get('userId');
-
-    if (!userId) {
-      return NextResponse.json({ error: "Missing required parameter: userId" }, { status: 400 });
-    }
-
-    const result = await executeQuery(async (client) => {
-      const userTable = `user_${userId}`;
-      
-      // Check if table exists, create if not
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS ${userTable} (
-          id SERIAL PRIMARY KEY,
-          balance NUMERIC DEFAULT 100,
-          sdelka_mode TEXT DEFAULT 'win',
-          win_percent NUMERIC DEFAULT 0.8,
-          settings JSONB DEFAULT '{}'::JSONB,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      // Check if any record exists
-      const checkRecord = await client.query(`SELECT COUNT(*) FROM ${userTable}`);
-      if (parseInt(checkRecord.rows[0].count) === 0) {
-        // Insert initial record if none exists
-        await client.query(`
-          INSERT INTO ${userTable} (balance, sdelka_mode)
-          VALUES (100, 'win')
-        `);
-      }
-
-      // Get user settings
-      const userSettings = await client.query(`
-        SELECT * FROM ${userTable}
-        WHERE id = (SELECT MIN(id) FROM ${userTable})
-      `);
-
-      return userSettings.rows[0];
-    });
-
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error("Error fetching user settings:", error);
-    return NextResponse.json({ 
-      error: "Failed to fetch user settings", 
-      details: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
-  }
-} 
+// GET остается без изменений, так как он уже использует /api/user-settings
+export { GET } from './../user-settings/route'; 
