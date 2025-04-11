@@ -251,7 +251,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
           </div>
           
           {/* Показываем win_percent и формулу расчета */}
-          <div>
+          {/* <div>
             <div className="text-gray-500 text-sm">Win Percent</div>
             <div className="font-medium">
               {winPercent !== null ? (winPercent > 1 ? `${winPercent}%` : `${winPercent * 100}%`) : '—'}
@@ -263,7 +263,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
             <div className="font-medium text-sm">
               {getProfitFormula()}
             </div>
-          </div>
+          </div> */}
         </div>
 
       </div>
