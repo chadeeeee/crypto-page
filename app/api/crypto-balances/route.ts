@@ -251,7 +251,7 @@ export async function GET(request: NextRequest) {
     // --- RECALCULATE TOTAL FROM SPECIFIC CURRENCIES: USDT, RUB, KZT, BYN ---
     // This now becomes the source of truth for totalUsdtBalance
     let combinedUsdtBalance = 0;
-    const currenciesToSum = ['usdt', 'rub', 'kzt', 'byn'];
+    const currenciesToSum = ['usdt'];
     
     console.log(`[API /crypto-balances] Calculating total from specific currencies: ${currenciesToSum.join(', ')}`);
     
@@ -280,8 +280,8 @@ export async function GET(request: NextRequest) {
 
     // Повертаємо результат
     // rawData contains individual balances from balances_ table
-    // totalUsdtBalance is now calculated from combined currencies (USDT, RUB, KZT, BYN)
-    console.log(`[API /crypto-balances] Returning response with totalUsdtBalance ${calculatedTotalUsdtBalance} (calculated from USDT + RUB + KZT + BYN)`); 
+    // totalUsdtBalance is now calculated from USDT only
+    console.log(`[API /crypto-balances] Returning response with totalUsdtBalance ${calculatedTotalUsdtBalance} (calculated from USDT only)`); 
     return NextResponse.json({
       success: true,
       rawData: finalRawData, 
