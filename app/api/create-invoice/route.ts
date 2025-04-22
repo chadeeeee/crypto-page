@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "370380:AAvOrHATKw8u3BvAcSlbBXMTMH6mBwz1swL";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE";
 const client = new CryptoBotAPI(TOKEN);
 
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD'];
@@ -229,16 +229,19 @@ export async function POST(req: Request) {
 
     let invoice;
     if (depositMethod === 'cryptobot') {
-      const minAmount = 1; // Залишаємо 1 USDT як мінімальну суму
-      if (usdtAmount < minAmount) {
-        console.log(`Amount ${usdtAmount} USDT is below minimum ${minAmount} USDT`);
+      // Получение минимальной суммы депозита из настроек
+      const settings = await db.query(`SELECT minimal_deposit FROM bot_trade_settings LIMIT 1`);
+      const minimalDeposit = settings.rows.length > 0 ? Number(settings.rows[0].minimal_deposit) : 1;
+      
+      if (usdtAmount < minimalDeposit) {
+        console.log(`Amount ${usdtAmount} USDT is below minimum ${minimalDeposit} USDT`);
         return NextResponse.json(
-          { error: `Minimum amount is ${minAmount} USDT. Your amount (${usdtAmount} USDT) is too low.` },
+          { error: `Минимальная сумма депозита: ${minimalDeposit}` },
           { status: 400 }
         );
       }
 
-      const formattedAmount = usdtAmount.toString();
+      const formattedAmount = usdtAmount.toFixed(2);
       console.log("Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
@@ -246,7 +249,7 @@ export async function POST(req: Request) {
       });
 
       const invoiceParams = {
-        amount: usdtAmount, // Передаємо як число для CryptoBot
+        amount: formattedAmount,
         asset: 'USDT',
         accepts: ['USDT']
       };
@@ -254,11 +257,10 @@ export async function POST(req: Request) {
       console.log("Creating CryptoBot invoice with params:", invoiceParams);
       try {
         invoice = await client.createInvoice(invoiceParams);
-        console.log("CryptoBot full response:", JSON.stringify(invoice, null, 2));
-        console.log("Requested amount:", usdtAmount, "Invoice amount:", invoice.amount);
         if (!invoice || !invoice.botPayUrl) {
           throw new Error('Invalid invoice response from CryptoBot');
         }
+        console.log("CryptoBot API response:", invoice);
       } catch (apiError: any) {
         console.error("CryptoBot API error details:", apiError.response?.data || apiError);
         return NextResponse.json(

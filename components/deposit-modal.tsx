@@ -327,45 +327,8 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       return;
     }
     
-    // Проверка на минимальную сумму депозита для фиатных валют
-    if (['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id)) {
-      if (selectedCurrency.id === 'RUB' && numAmount < 1000) {
-        setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - 1000 ₽`);
-        return;
-      }
-      
-      // Для других фиатных валют пересчитываем в рубли
-      if (selectedCurrency.id === 'KZT') {
-        const rubEquivalent = numAmount * 0.2; // примерный курс KZT к RUB
-        if (rubEquivalent < 1000) {
-          setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
-          return;
-        }
-      }
-      
-      if (selectedCurrency.id === 'BYN') {
-        const rubEquivalent = numAmount * 30; // примерный курс BYN к RUB
-        if (rubEquivalent < 1000) {
-          setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
-          return;
-        }
-      }
-    }
-    
-    // Для криптовалют проверяем эквивалент в рублях
-    if (!['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id)) {
-      // Запрашиваем текущий курс выбранной криптовалюты к USDT
-      const rate = await fetchConversionRate(selectedCurrency.id);
-      const usdtAmount = numAmount * rate;
-      
-      // Пересчитываем из USDT в рубли (примерный курс 1 USDT = 90 RUB)
-      const rubEquivalent = usdtAmount * 90;
-      
-      if (rubEquivalent < 1000) {
-        setError(`${translations.minimumAmount?.[language] || 'Minimum deposit amount'} - ${translations.currencyEquivalent?.[language] || 'equivalent of'} 1000 ₽`);
-        return;
-      }
-    }
+    // Убираем валидацию минимальной суммы на стороне клиента
+    // Валидация будет происходить на сервере
     
     setIsLoading(true);
     setError(null);
