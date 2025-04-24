@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "370380:AAvOrHATKw8u3BvAcSlbBXMTMH6mBwz1swL";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
 const client = new CryptoBotAPI(TOKEN);
 
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD'];

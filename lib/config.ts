@@ -4,7 +4,7 @@
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
 
 // Telegram конфигурация
-export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE';
+export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg';
 export const TELEGRAM_ADMIN_CHAT_ID = process.env.TELEGRAM_ADMIN_CHAT_ID || '';
 
 // CryptoBot конфигурация
