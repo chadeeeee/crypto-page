@@ -231,18 +231,44 @@ export async function POST(req: Request) {
     if (depositMethod === 'cryptobot') {
       // Получение минимальной суммы депозита из настроек
       const settings = await db.query(`SELECT minimal_deposit FROM bot_trade_settings LIMIT 1`);
-      const minimalDeposit = settings.rows.length > 0 ? Number(settings.rows[0].minimal_deposit) : 1;
+      const minimalDepositUsdt = settings.rows.length > 0 ? Number(settings.rows[0].minimal_deposit) : 1;
       
-      if (usdtAmount < minimalDeposit) {
-        console.log(`Amount ${usdtAmount} USDT is below minimum ${minimalDeposit} USDT`);
-        return NextResponse.json(
-          { error: `Минимальная сумма депозита: ${minimalDeposit}` },
-          { status: 400 }
-        );
+      // Конвертация минимальной суммы из USDT в RUB
+      const rubRate = await getFiatRate('RUB');
+      const minimalDepositRub = minimalDepositUsdt;
+      console.log(`[DEPOSIT CHECK] Minimal deposit converted to RUB: ${minimalDepositRub} RUB`);
+      
+      // Проверяем сумму в рублях, если валюта RUB
+      if (normalizedAsset === 'RUB') {
+        console.log(`[DEPOSIT CHECK] Checking RUB amount: ${validAmount} RUB vs minimum ${minimalDepositRub} RUB`);
+        
+        if (validAmount < minimalDepositRub) {
+          console.log(`[DEPOSIT CHECK] Amount ${validAmount} RUB is BELOW minimum ${minimalDepositRub} RUB`);
+          return NextResponse.json(
+            { error: `Минимальная сумма депозита: ${minimalDepositRub.toFixed(2)} RUB` },
+            { status: 400 }
+          );
+        } else {
+          console.log(`[DEPOSIT CHECK] Amount ${validAmount} RUB is OK (>= minimum ${minimalDepositRub} RUB)`);
+        }
+      } else {
+        // Для других валют проверяем USDT эквивалент как раньше
+        console.log(`[DEPOSIT CHECK] Minimal deposit from DB: ${minimalDepositUsdt} USDT`);
+        console.log(`[DEPOSIT CHECK] Amount to check (converted): ${usdtAmount} USDT`);
+        
+        if (usdtAmount < minimalDepositUsdt) {
+          console.log(`[DEPOSIT CHECK] Amount ${usdtAmount} USDT is BELOW minimum ${minimalDepositUsdt} USDT`);
+          return NextResponse.json(
+            { error: `Минимальная сумма депозита: ${minimalDepositRub.toFixed(2)} RUB` },
+            { status: 400 }
+          );
+        } else {
+          console.log(`[DEPOSIT CHECK] Amount ${usdtAmount} USDT is OK (>= minimum ${minimalDepositUsdt} USDT)`);
+        }
       }
 
       const formattedAmount = usdtAmount.toFixed(2);
-      console.log("Invoice params type check:", {
+      console.log("[DEPOSIT CHECK] Invoice params type check:", {
         amount: formattedAmount,
         amountType: typeof formattedAmount,
         rawUsdtAmount: usdtAmount

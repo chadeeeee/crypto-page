@@ -42,10 +42,22 @@ export async function POST(request: Request) {
     const { userId, message } = await request.json();
     console.log("[API] Request Body:", { userId, message });
 
-    if (!userId || !message) {
-      console.error("[API] Validation Error: Missing required fields 'userId' or 'message'.");
+    if (!userId) {
+      console.error("[API] Validation Error: Missing required field 'userId'.");
       return NextResponse.json(
-        { error: "Missing required fields: userId or message" },
+        { error: "Missing required field: userId" },
+        { status: 400 }
+      );
+    }
+    
+    // Если сообщение уже предоставлено, используем его
+    let finalMessage = message;
+    
+    // Если сообщение не предоставлено, получаем данные пользователя
+    if (!message) {
+      console.error("[API] Validation Error: Missing required field 'message'.");
+      return NextResponse.json(
+        { error: "Missing required field: message" },
         { status: 400 }
       );
     }
@@ -130,7 +142,6 @@ export async function POST(request: Request) {
     // Потім можна використовувати firstName у повідомленні:
     // const finalMessage = `${firstName} ${message}`; // Наприклад
     */
-    const finalMessage = message; // Поки що використовуємо передане повідомлення
 
     // 6. Відправка повідомлень кожному знайденому воркеру
     const results: any[] = [];

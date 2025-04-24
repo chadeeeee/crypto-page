@@ -131,6 +131,8 @@ export default function TradingPairPage() {
   }, [isClient, searchParams])
 
   const chartContainerRef = useRef<HTMLDivElement>(null)
+  const chartRef = useRef<IChartApi>()
+  const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'>>()
   const [candleData, setCandleData] = useState<CandlestickData[]>([])
   const [tradeType, setTradeType] = useState<'buy' | 'sell'>('buy')
   const [amount, setAmount] = useState('')
@@ -215,34 +217,118 @@ export default function TradingPairPage() {
         console.error('Error fetching candlestick data:', error)
       }
     }
-    if (pair) fetchCandlestickData()
+    
+    if (pair) {
+      // Загрузить данные сразу при монтировании компонента
+      fetchCandlestickData()
+      
+      // Установить интервал для обновления данных каждую секунду для эффекта реального времени
+      const intervalId = setInterval(fetchCandlestickData, 1000)
+      
+      // Очистить интервал при размонтировании компонента
+      return () => clearInterval(intervalId)
+    }
   }, [pair])
 
   // --- Chart Initialization ---
   useEffect(() => {
-    if (!chartContainerRef.current || !pair || candleData.length === 0) return
-    let chart: IChartApi | undefined
-    let candlestickSeries: ISeriesApi<'Candlestick'> | undefined
-    const initializeChart = () => {
-       if (!chartContainerRef.current) return;
-      chart = createChart(chartContainerRef.current, {
-         width: chartContainerRef.current.offsetWidth || 600,
+    if (!chartContainerRef.current || !pair) return
+    
+    // Создаем график только при первом рендере
+    if (!chartRef.current) {
+      console.log('Initializing chart...')
+      chartRef.current = createChart(chartContainerRef.current, {
+        width: chartContainerRef.current.offsetWidth || 600,
         height: 300,
-        layout: { background: { color: '#ffffff' }, textColor: '#333333' },
-        grid: { vertLines: { color: '#f0f0f0' }, horzLines: { color: '#f0f0f0' } },
-         timeScale: { timeVisible: true, secondsVisible: false },
+        layout: { 
+          background: { color: '#ffffff' }, 
+          textColor: '#333333' 
+        },
+        grid: { 
+          vertLines: { color: '#f0f0f0' }, 
+          horzLines: { color: '#f0f0f0' } 
+        },
+        timeScale: { 
+          timeVisible: true, 
+          secondsVisible: false,
+          rightOffset: 5,  // Оставляем место справа для новых свечей
+          barSpacing: 10,  // Регулируем расстояние между свечами
+          fixLeftEdge: true, // Фиксируем левый край
+          lockVisibleTimeRangeOnResize: true, // Сохраняем видимый диапазон при изменении размера
+        },
+        crosshair: {
+          // Настройка перекрестия для лучшего опыта
+          mode: 1,
+          vertLine: {
+            color: 'rgba(55, 65, 81, 0.5)',
+            width: 1,
+            style: 3,
+          },
+          horzLine: {
+            color: 'rgba(55, 65, 81, 0.5)',
+            width: 1,
+            style: 3,
+          },
+        },
       })
-      candlestickSeries = chart.addCandlestickSeries()
-        candlestickSeries.setData(candleData)
+      
+      candlestickSeriesRef.current = chartRef.current.addCandlestickSeries({
+        upColor: '#26a69a',    // Цвет для свечей когда цена растет
+        downColor: '#ef5350',  // Цвет для свечей когда цена падает
+        borderVisible: false,
+        wickUpColor: '#26a69a',
+        wickDownColor: '#ef5350',
+        priceLineVisible: true,  // Показываем линию текущей цены
+        lastValueVisible: true,  // Показываем последнее значение
+      })
+      
+      // Автоматически подстраиваем масштаб графика под данные
+      chartRef.current.timeScale().fitContent();
+      
+      const handleResize = () => {
+        if (chartRef.current) {
+          chartRef.current.applyOptions({ width: chartContainerRef.current?.offsetWidth })
+          chartRef.current.timeScale().fitContent();
+        }
       }
-    initializeChart()
-    const handleResize = () => chart?.applyOptions({ width: chartContainerRef.current?.offsetWidth })
-    window.addEventListener('resize', handleResize)
-    return () => {
-      window.removeEventListener('resize', handleResize)
-      chart?.remove()
+      window.addEventListener('resize', handleResize)
+      
+      return () => {
+        window.removeEventListener('resize', handleResize)
+        if (candlestickSeriesRef.current) {
+          candlestickSeriesRef.current = undefined
+        }
+        if (chartRef.current) {
+          chartRef.current.remove()
+          chartRef.current = undefined
+        }
+      }
     }
-  }, [pair, candleData])
+  }, [pair])
+  
+  // Отдельный useEffect для обновления данных
+  useEffect(() => {
+    if (candleData.length > 0 && candlestickSeriesRef.current) {
+      try {
+        candlestickSeriesRef.current.setData(candleData)
+        
+        // После установки новых данных подстраиваем видимую область графика
+        if (chartRef.current) {
+          // Устанавливаем видимый диапазон на последние 50 свечей
+          const visibleLogicalRange = chartRef.current.timeScale().getVisibleLogicalRange();
+          
+          if (!visibleLogicalRange || 
+              visibleLogicalRange.to >= candleData.length - 10) {
+            // Если пользователь смотрит последние свечи или масштаб не установлен,
+            // автоматически прокручиваем к последним данным
+            chartRef.current.timeScale().scrollToRealTime();
+          }
+        }
+      } catch (err) {
+        console.error('Error updating chart data:', err)
+      }
+    }
+  }, [candleData])
 
   // --- Statistics Fetching ---
   useEffect(() => {

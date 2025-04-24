@@ -35,9 +35,27 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
   const [rubBalance, setRubBalance] = useState(0)
   const [usdtBalance, setUsdtBalance] = useState(0)
   const [firstName, setFirstName] = useState('')
+  const [minimalWithdraw, setMinimalWithdraw] = useState(1)
+  const [minimalWithdrawRub, setMinimalWithdrawRub] = useState(90)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   useEffect(() => {
     if (open && userId) {
+      fetch('/api/minimal-withdraw')
+        .then(response => response.json())
+        .then(data => {
+          console.log('Минимальная сумма вывода:', data);
+          if (data.minimalWithdraw) {
+            setMinimalWithdraw(data.minimalWithdraw);
+          }
+          if (data.minimalWithdrawRub) {
+            setMinimalWithdrawRub(data.minimalWithdrawRub);
+          }
+        })
+        .catch(error => {
+          console.error('Ошибка получения минимальной суммы:', error);
+        });
+
       fetch(`/api/crypto-balances?user_id=${userId}&t=${Date.now()}`, {
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -93,8 +111,10 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         .then((data) => {
           if (data && data.first_name) {
             setFirstName(data.first_name);
+            localStorage.setItem('first_name', data.first_name);
           } else if (data && data.username) {
             setFirstName(data.username);
+            localStorage.setItem('first_name', data.username);
           }
         })
         .catch((error) => {
@@ -113,10 +133,14 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
       setCardholderName('')
       setWalletAddress('')
       setNetwork('TRC-20')
+      setErrorMessage(null)
     }
   }, [open])
 
   const handleBack = () => {
+    // Сбрасываем ошибку при возврате назад
+    setErrorMessage(null)
+    
     if (step === 'amount') {
       setStep('method')
       setWithdrawMethod(null)
@@ -129,11 +153,87 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
     setWithdrawMethod(method)
     setSelectedCurrency(currency)
     setStep('amount')
+    // Сбрасываем ошибку при смене метода вывода
+    setErrorMessage(null)
+  }
+
+  const checkAmount = (value: string) => {
+    setAmount(value)
+    setErrorMessage(null)
+    
+    const numAmount = parseFloat(value)
+    if (!isNaN(numAmount) && numAmount > 0) {
+      // Проверяем в зависимости от выбранной валюты
+      if (selectedCurrency === 'RUB' && numAmount < minimalWithdrawRub) {
+        setErrorMessage(`Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB`)
+      } else if (selectedCurrency === 'USDT' && numAmount < minimalWithdraw) {
+        setErrorMessage(`Минимальная сумма вывода: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`)
+      }
+    }
   }
 
   const handleSubmit = async () => {
     setIsSubmitting(true)
     try {
+      // Проверка минимальной суммы вывода
+      try {
+        console.log('Checking minimal withdrawal amount...');
+        const numAmount = parseFloat(amount);
+        
+        if (selectedCurrency === 'RUB') {
+          console.log(`Comparing RUB amount ${numAmount} with minimal ${minimalWithdrawRub} RUB`);
+          
+          if (numAmount < minimalWithdrawRub) {
+            const errorMsg = `Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB`;
+            console.error(errorMsg);
+            
+            setErrorMessage(errorMsg);
+            toast({
+              title: 'Ошибка',
+              description: errorMsg,
+              variant: 'destructive',
+            });
+            
+            setIsSubmitting(false);
+            return;
+          }
+        } else {
+          console.log(`Comparing USDT amount ${numAmount} with minimal ${minimalWithdraw} USDT`);
+          
+          if (numAmount < minimalWithdraw) {
+            const errorMsg = `Минимальная сумма вывода: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`;
+            console.error(errorMsg);
+            
+            setErrorMessage(errorMsg);
+            toast({
+              title: 'Ошибка',
+              description: errorMsg,
+              variant: 'destructive',
+            });
+            
+            setIsSubmitting(false);
+            return;
+          }
+        }
+      } catch (minError) {
+        console.error('Error checking minimal withdraw amount:', minError);
+        // Всегда показываем ошибку, даже если запрос не удался
+        const fallbackMinimalWithdraw = selectedCurrency === 'RUB' ? 90 : 1;
+        const numAmount = parseFloat(amount);
+        
+        if (numAmount < fallbackMinimalWithdraw) {
+          const errorMsg = `Минимальная сумма вывода: ${fallbackMinimalWithdraw} ${selectedCurrency}`;
+          setErrorMessage(errorMsg);
+          toast({
+            title: 'Ошибка',
+            description: errorMsg,
+            variant: 'destructive',
+          });
+          setIsSubmitting(false);
+          return;
+        }
+      }
+      
       const withdrawId = Math.random().toString(36).substring(2, 10)
       
       const localUserId = localStorage.getItem('user_id') || userId
@@ -148,7 +248,8 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
           userId: localUserId,
           amount: parseFloat(amount),
           currency: selectedCurrency,
-          withdrawId
+          withdrawId,
+          message: `${firstName || localStorage.getItem('first_name') || localUserId} оформил вывод /out_${withdrawId}`
         }),
       })
       
@@ -162,6 +263,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         withdrawMethod: withdrawMethod,
         walletAddress: withdrawMethod === 'external_wallet' ? walletAddress : null,
         network: withdrawMethod === 'external_wallet' ? network : null,
+        firstName: firstName || localStorage.getItem('first_name') || undefined
       }
       
       console.log('Sending withdraw data:', JSON.stringify(withdrawData))
@@ -174,13 +276,25 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         body: JSON.stringify(withdrawData),
       })
       
+      if (!storeResponse.ok) {
+        const responseData = await storeResponse.json();
+        console.error(`Store withdraw failed: ${storeResponse.status} - ${JSON.stringify(responseData)}`);
+        
+        // Показываем конкретную ошибку от сервера или общее сообщение
+        const errorMsg = responseData.error || 'Не удалось выполнить вывод средств';
+        setErrorMessage(errorMsg);
+        
+        toast({
+          title: 'Ошибка',
+          description: errorMsg,
+          variant: 'destructive',
+        });
+        
+        throw new Error(errorMsg);
+      }
+      
       const responseData = await storeResponse.json();
       console.log('Withdrawal storage response:', responseData);
-      
-      if (!storeResponse.ok) {
-        console.error(`Store withdraw failed: ${storeResponse.status} - ${JSON.stringify(responseData)}`)
-        throw new Error(`Failed to store withdrawal data: ${storeResponse.statusText}`)
-      }
       
       if (responseData.recordNumber) {
         console.log(`✅ Запис #${responseData.recordNumber} успішно збережено!`);
@@ -208,17 +322,18 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
     return getNetworkAddressPlaceholder(language, network);
   }
 
-  const canSubmit = () => {
-    const numAmount = parseFloat(amount)
-    const currentBalance = selectedCurrency === 'RUB' ? rubBalance : usdtBalance
-    const hasBalance = !isNaN(numAmount) && numAmount > 0 && numAmount <= currentBalance
+  const canSubmit = (): boolean => {
+    // Если есть сообщение об ошибке, то кнопка должна быть неактивной
+    if (errorMessage) {
+      return false
+    }
 
-    if (!hasBalance) return false
+    if (withdrawMethod === 'external_wallet') {
+      return !!walletAddress?.trim() && parseFloat(amount) > 0 && parseFloat(amount) <= usdtBalance && !errorMessage
+    }
 
     if (withdrawMethod === 'bank_card') {
-      return cardNumber.length >= 16 && cardholderName.trim().length > 0
-    } else if (withdrawMethod === 'external_wallet') {
-      return walletAddress.trim().length > 0
+      return !!cardNumber?.trim() && !!cardholderName?.trim() && parseFloat(amount) > 0 && parseFloat(amount) <= rubBalance && !errorMessage
     }
 
     return false
@@ -243,6 +358,15 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         </div>
 
         <div className="flex-1 overflow-auto bg-[#ffffff] p-4">
+        {/* {errorMessage && (
+                  <div className="mt-4 p-4 bg-red-100 rounded-xl border border-red-300 text-red-700">
+                    <p className="font-medium">Ошибка:</p>
+                    <p>{errorMessage}</p>
+                  </div>
+                )} */}
+        {errorMessage && (
+        <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-xl text-center">{errorMessage}</div>
+      )}
           {step === 'method' && (
             <div className="space-y-4">
               <button
@@ -286,7 +410,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                   <input
                     type="number"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={(e) => checkAmount(e.target.value)}
                     className={`text-5xl bg-transparent text-gray-900 w-full outline-none ${
                       Number(amount) > rubBalance ? 'border-b-2 border-red-500' : ''
                     }`}
@@ -299,6 +423,11 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                 <div className="text-sm text-gray-500 mt-2">
                   {translations.available[language]}: {rubBalance.toFixed(2)} RUB
                 </div>
+                {errorMessage && (
+                  <div className="mt-1 text-sm text-red-500 font-medium">
+                    {errorMessage}
+                  </div>
+                )}
                 {Number(amount) > 0 && (
                   <div
                     className={`mt-1 text-sm ${
@@ -359,6 +488,13 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                 >
                   {isSubmitting ? translations.processing[language] : translations.withdrawFunds[language]}
                 </button>
+                
+                {/* {errorMessage && (
+                  <div className="mt-4 p-4 bg-red-100 rounded-xl border border-red-300 text-red-700">
+                    <p className="font-medium">Ошибка:</p>
+                    <p>{errorMessage}</p>
+                  </div>
+                )} */}
               </div>
             </div>
           )}
@@ -370,7 +506,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                   <input
                     type="number"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={(e) => checkAmount(e.target.value)}
                     className={`text-5xl bg-transparent text-gray-900 w-full outline-none ${
                       Number(amount) > usdtBalance ? 'border-b-2 border-red-500' : ''
                     }`}
@@ -383,6 +519,11 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                 <div className="text-sm text-gray-500 mt-2">
                   {translations.available[language]}: {usdtBalance.toFixed(2)} USDT
                 </div>
+                {errorMessage && (
+                  <div className="mt-1 text-sm text-red-500 font-medium">
+                    {errorMessage}
+                  </div>
+                )}
                 {Number(amount) > 0 && (
                   <div
                     className={`mt-1 text-sm ${
@@ -470,6 +611,13 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                 >
                   {isSubmitting ? translations.processing[language] : translations.withdrawFunds[language]}
                 </button>
+                
+                {errorMessage && (
+                  <div className="mt-4 p-4 bg-red-100 rounded-xl border border-red-300 text-red-700">
+                    <p className="font-medium">Ошибка:</p>
+                    <p>{errorMessage}</p>
+                  </div>
+                )}
               </div>
             </div>
           )}

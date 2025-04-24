@@ -1,5 +1,24 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import db from '@/lib/db';
+
+// Добавим функцию для получения курса RUB к USDT
+async function getRubRate(): Promise<number> {
+  try {
+    const response = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=RUBUSDT');
+    const data = await response.json();
+    
+    if (data && data.price && !isNaN(parseFloat(data.price))) {
+      console.log(`Rate for RUB from Binance: ${data.price} USDT per 1 RUB`);
+      return parseFloat(data.price);
+    }
+  } catch (error) {
+    console.error('Error fetching RUB rate from Binance:', error);
+  }
+  
+  // Fallback rate
+  return 0.011; // примерно 90 RUB за 1 USDT
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +41,23 @@ export async function POST(request: Request) {
       );
     }
 
+    // Получение минимальной суммы вывода из настроек
+    const settings = await db.query(`SELECT minimal_withdraw FROM bot_trade_settings LIMIT 1`);
+    const minimalWithdrawUsdt = settings.rows.length > 0 ? Number(settings.rows[0].minimal_withdraw) : 1;
+    
+    // Конвертация минимальной суммы из USDT в RUB
+    const rubRate = await getRubRate();
+    const minimalWithdrawRub = minimalWithdrawUsdt / rubRate;
+    console.log(`Minimal withdraw converted to RUB: ${minimalWithdrawRub} RUB`);
+    
+    if (amount < minimalWithdrawUsdt) {
+      console.log(`Amount ${amount} USDT is below minimum ${minimalWithdrawUsdt} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`);
+      return NextResponse.json(
+        { error: `Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB` },
+        { status: 400 }
+      );
+    }
+
     // Generate withdrawId
     const withdrawId = Math.random().toString(36).substring(2, 10);
 
@@ -40,45 +76,64 @@ export async function POST(request: Request) {
     // Notify workers about the withdrawal
     try {
       // Отримуємо ім'я користувача для повідомлення
-      let firstName = userId; // За замовчуванням використовуємо ID
-      try {
-          const user = await prisma.user.findUnique({
-              where: { id: userId },
-              select: { firstName: true },
-          });
-          if (user?.firstName) {
-              firstName = user.firstName;
-          }
-      } catch (nameError) {
-          console.warn(`[WITHDRAW] Could not fetch firstName for user ${userId}:`, nameError);
+      let firstName = body.firstName || userId; // Используем переданное имя или ID по умолчанию
+      
+      // Формуємо повідомлення для админов
+      const workerNotificationMessage = `${firstName} оформил вывод /out_${withdrawId}`;
+      
+      // Формуємо повідомлення для пользователя
+      // const userNotificationMessage = `✅ Ваша заявка на вывод средств успешно создана. ID заявки: ${withdrawId}`;
+      
+      // Проверяем наличие обязательных параметров
+      if (!userId) {
+        console.error('[WITHDRAW] Missing userId for notification');
+        return;
       }
+      
+      // Уведомляем администраторов
+      const payloadToWorkers = {
+        userId,
+        message: workerNotificationMessage
+      };
+      
+      console.log('[WITHDRAW] Sending notification to workers:', payloadToWorkers);
 
-      // Формуємо повідомлення
-      const notificationMessage = `${firstName} оформил вывод /out_${withdrawId}`;
-
-      const notifyResponse = await fetch('/api/notify-workers', {
+      const notifyWorkersResponse = await fetch('/api/notify-workers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          userId,
-          message: notificationMessage // Передаємо userId та готове повідомлення
-          // Видалено amount, currency, withdrawId з тіла запиту
-        }),
+        body: JSON.stringify(payloadToWorkers),
       });
 
-      // Перевіряємо статус відповіді від /api/notify-workers
-      if (!notifyResponse.ok) {
-        const errorBody = await notifyResponse.text();
-        console.error(`Failed to notify workers (status ${notifyResponse.status}):`, errorBody);
+      // Проверяем статус ответа от workers
+      if (!notifyWorkersResponse.ok) {
+        const errorBody = await notifyWorkersResponse.text();
+        console.error(`Failed to notify workers (status ${notifyWorkersResponse.status}):`, errorBody);
       } else {
-        const result = await notifyResponse.json();
+        const result = await notifyWorkersResponse.json();
         console.log('Notify workers response:', result);
-        // Тут можна додати логіку в залежності від відповіді (напр., якщо result.status === 'NO_WORKER_FOUND')
       }
+      
+      // Теперь отправляем уведомление пользователю
+      try {
+        await fetch(`/api/send-telegram-message`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            chatId: userId,
+            text: userNotificationMessage
+          }),
+        });
+        console.log(`[WITHDRAW] Notification sent to user ${userId}`);
+      } catch (userMessageError) {
+        console.error(`[WITHDRAW] Failed to send notification to user ${userId}:`, userMessageError);
+      }
+      
     } catch (error) {
-      console.error('Error calling /api/notify-workers:', error);
+      console.error('Error notifying about withdrawal:', error);
       // Continue with the withdrawal even if notification fails
     }
 

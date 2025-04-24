@@ -1,5 +1,6 @@
 // src/lib/telegram.ts
 import fetch from 'node-fetch'; // Або використовуйте вбудований fetch, якщо доступний у вашому середовищі Node.js/Next.js
+import { TELEGRAM_BOT_TOKEN } from './config';
 
 interface TelegramResponse {
   ok: boolean;
@@ -7,22 +8,20 @@ interface TelegramResponse {
   result?: any;
 }
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-
 export async function sendTelegramMessage(chatId: string | number, text: string): Promise<TelegramResponse> {
   const functionName = "[sendTelegramMessage]"; // Для зручності логування
   console.log(`${functionName} Init: Sending message to chatId: ${chatId}`);
 
-  if (!BOT_TOKEN) {
+  if (!TELEGRAM_BOT_TOKEN) {
     console.error(`${functionName} FATAL ERROR: TELEGRAM_BOT_TOKEN environment variable is not set!`);
     // Кидаємо помилку, яку спіймає вищий рівень (API роут)
     throw new Error("Telegram bot token is missing in server configuration.");
   }
 
   // Логуємо частину токена для перевірки, що він завантажився (Обережно!)
-  console.log(`${functionName} Using Bot Token starting with: ${BOT_TOKEN.substring(0, 5)}... ending with ...${BOT_TOKEN.substring(BOT_TOKEN.length - 4)}`);
+  console.log(`${functionName} Using Bot Token starting with: ${TELEGRAM_BOT_TOKEN.substring(0, 5)}... ending with ...${TELEGRAM_BOT_TOKEN.substring(TELEGRAM_BOT_TOKEN.length - 4)}`);
 
-  const url = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
+  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
   const payload = {
     chat_id: String(chatId), // API очікує рядок або число, String() безпечніший
     text: text,

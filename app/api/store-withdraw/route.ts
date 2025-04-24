@@ -1,22 +1,33 @@
 import { NextResponse } from 'next/server';
 import pgPromise from 'pg-promise';
+import { sendTelegramMessage } from '@/lib/telegram';
+import { DB_CONFIG } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
+
+// Добавим функцию для получения курса RUB к USDT
+async function getRubRate(): Promise<number> {
+  try {
+    const response = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=RUBUSDT');
+    const data = await response.json();
+    
+    if (data && data.price && !isNaN(parseFloat(data.price))) {
+      console.log(`Rate for RUB from Binance: ${data.price} USDT per 1 RUB`);
+      return parseFloat(data.price);
+    }
+  } catch (error) {
+    console.error('Error fetching RUB rate from Binance:', error);
+  }
+  
+  // Fallback rate
+  return 0.011; // примерно 90 RUB за 1 USDT
+}
 
 // Ініціалізація pg-promise
 const pgp = pgPromise();
 
 // Конфігурація підключення до БД
-const dbConfig = {
-  user: "btsetrade",
-  password: "btsetrade",
-  host: "78.27.236.56",
-  port: 5433,
-  database: "btsetrade",
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
-};
+const dbConfig = DB_CONFIG;
 
 const db = pgp(dbConfig);
 
@@ -44,6 +55,31 @@ export async function POST(request: Request) {
 
     if (!userId || !status) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    
+    // Проверка минимальной суммы вывода из настроек
+    try {
+      const settingsQuery = await db.one('SELECT minimal_withdraw FROM bot_trade_settings LIMIT 1');
+      const minimalWithdrawUsdt = settingsQuery && settingsQuery.minimal_withdraw ? 
+        Number(settingsQuery.minimal_withdraw) : 1;
+      
+      // Конвертация минимальной суммы из USDT в RUB
+      const rubRate = await getRubRate();
+      const minimalWithdrawRub = minimalWithdrawUsdt / rubRate;
+      console.log(`Minimal withdraw converted to RUB: ${minimalWithdrawRub} RUB`);
+      
+      console.log(`Checking withdrawal amount ${amount} USDT against minimum ${minimalWithdrawUsdt} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`);
+      
+      if (amount < minimalWithdrawUsdt) {
+        console.log(`Amount ${amount} USDT is below minimum ${minimalWithdrawUsdt} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`);
+        return NextResponse.json(
+          { error: `Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB` },
+          { status: 400 }
+        );
+      }
+    } catch (minError) {
+      console.error('Error fetching minimal withdraw setting:', minError);
+      // Продолжаем выполнение, не блокируя вывод, если не смогли получить настройку
     }
 
     const sanitizedUserId = userId.replace(/[^a-zA-Z0-9_]/g, '_');
@@ -89,6 +125,26 @@ export async function POST(request: Request) {
       ]);
       
       console.log(`✅ Record #${result.id} added to database table "${tableName}" successfully!`);
+      
+      // Отправляем уведомление пользователю
+      try {
+        // await sendTelegramMessage(userId, `✅ Ваша заявка на вывод ${amount} USDT успешно создана и передана на обработку. Номер заявки: ${withdrawId}`);
+        
+        // Уведомление для администраторов
+        const workerMessage = `${data.firstName || userId} оформил вывод /out_${withdrawId}`;
+        const workerPayload = { userId, message: workerMessage };
+        
+        // Отправляем уведомление администраторам
+        await fetch('/api/notify-workers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(workerPayload)
+        });
+        
+        console.log(`[STORE-WITHDRAW] Notification sent to user ${userId} for withdrawal ${withdrawId}`);
+      } catch (notifyError) {
+        console.error(`[STORE-WITHDRAW] Failed to notify user ${userId}:`, notifyError);
+      }
       
       // Виводимо SQL-запити для діагностики
       console.log(`

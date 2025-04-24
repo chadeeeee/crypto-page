@@ -565,6 +565,11 @@ export default function Home({
     localStorage.setItem('trading_enabled', tradingEnabledFromClient.toString())
     localStorage.setItem('verification_hidden', verificationHiddenFromClient.toString())
     localStorage.setItem('withdrawal_allowed', withdrawalAllowedFromClient.toString())
+    
+    // Сохраняем имя пользователя, если оно есть
+    if (urlParams['first_name']) {
+      localStorage.setItem('first_name', urlParams['first_name'])
+    }
   }, [isClient])
 
   useEffect(() => {
