@@ -1082,6 +1082,7 @@ export default function Home({
           fromCurrency={fromCurrency}
           toCurrency={toCurrency}
           userId={userId}
+          language={language}
         />
 
         <WithdrawFlow

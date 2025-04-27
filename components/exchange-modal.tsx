@@ -263,6 +263,8 @@ export function ExchangeModal({
     const [username, setUsername] = useState<string>('');
     const [selectingFor, setSelectingFor] = useState<'from' | 'to' | null>(null); // Controls currency selector modal
     const [isTradingEnabled, setIsTradingEnabled] = useState<boolean>(true); // Default to true, fetch actual status
+    const [minimalExchange, setMinimalExchange] = useState<number | null>(null);
+    const [minimalExchangeError, setMinimalExchangeError] = useState<string | null>(null);
 
     // --- Refs ---
     const isFetchingData = useRef<boolean>(false); // Prevent concurrent initial fetches
@@ -357,7 +359,7 @@ export function ExchangeModal({
                             // Only update state if balances changed or it's the first load
                             if (hasChanges || Object.keys(currentBalances).length === 0) {
                                 console.log('[ExchangeModal] Preparing to set balances state from /crypto-balances:', JSON.stringify(numericBalances)); // Added explicit log
-                                setBalances(numericBalances);
+                                setBalances(numericBalances); // Update local balance state
                                 console.log('[ExchangeModal] Parsed and set balances state COMPLETE from /crypto-balances.', numericBalances); // Added log after set
                             } else {
                                  console.log('[ExchangeModal] Fetched balances from /crypto-balances same as current state, skipped update.');
@@ -495,15 +497,16 @@ export function ExchangeModal({
         }
         
         // Проверка на минимальную сумму обмена
-        if (from.symbol === 'RUB' && amountNum < 1000) {
+        if (from.symbol === 'RUB' && minimalExchange !== null && amountNum < minimalExchange) {
+            console.log(`[ExchangeModal] Сумма ${amountNum} RUB меньше минимальной ${minimalExchange} RUB`);
             setConvertedAmount(null);
-            setRateError(translations.minimumExchangeAmount[language] + " - 1000 ₽");
+            setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
             setIsRateLoading(false);
             return;
         }
         
-        // Для других валют проверяем эквивалент в рублях
-        if (from.symbol !== 'RUB') {
+        // Для других валют конвертируем в RUB перед проверкой
+        if (from.symbol !== 'RUB' && minimalExchange !== null) {
             // Для криптовалют используем приблизительный курс к рублю
             let rubEquivalent = 0;
             
@@ -530,9 +533,11 @@ export function ExchangeModal({
                 rubEquivalent = amountNum * usdtRate * 90; // USDT rate * RUB/USDT rate
             }
             
-            if (rubEquivalent < 1000) {
+            console.log(`[ExchangeModal] Сумма ${amountNum} ${from.symbol} ${rubEquivalent} RUB. Минимальная сумма: ${minimalExchange} RUB`);
+            
+            if (rubEquivalent < minimalExchange) {
                 setConvertedAmount(null);
-                setRateError(`${translations.minimumExchangeAmount[language]} - ${translations.currencyEquivalent[language]} 1000 ₽`);
+                setRateError(`${translations.minimumExchangeAmount[language]} -  ${minimalExchange} ₽`);
                 setIsRateLoading(false);
                 return;
             }
@@ -772,6 +777,41 @@ export function ExchangeModal({
 
     }, [debouncedAmount, from, to]); // Dependencies: amount (debounced), from/to currencies
 
+    // Проверка на минимальную сумму обмена
+    useEffect(() => {
+        const fetchMinimalExchange = async () => {
+            try {
+                const response = await fetch('/api/minimal-exchange');
+                const data = await response.json();
+                if (data.success && typeof data.minimalExchange === 'number') {
+                    setMinimalExchange(data.minimalExchange);
+                    setMinimalExchangeError(null);
+                } else {
+                    setMinimalExchange(null);
+                    setMinimalExchangeError(data.error || 'Ошибка получения минимальной суммы обмена');
+                }
+            } catch (error) {
+                setMinimalExchange(null);
+                setMinimalExchangeError('Ошибка получения минимальной суммы обмена');
+            }
+        };
+        fetchMinimalExchange();
+    }, []);
+
+    // Проверка введенной суммы
+    useEffect(() => {
+        if (!minimalExchange || minimalExchangeError) return;
+        if (amount) {
+            const amountNum = parseFloat(amount);
+            if (!isNaN(amountNum) && amountNum < minimalExchange) {
+                setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
+                setConvertedAmount(null);
+                setIsRateLoading(false);
+                return;
+            }
+        }
+    }, [amount, minimalExchange, minimalExchangeError, language]);
+
     // --- Handlers ---
 
     const handleSwap = useCallback(() => {
@@ -855,6 +895,51 @@ export function ExchangeModal({
 
 
     const handleContinue = useCallback(() => {
+        // Додаткова перевірка на мінімальну суму
+        if (minimalExchange !== null) {
+            const amountNum = parseFloat(amount || '0');
+            
+            if (from.symbol === 'RUB') {
+                if (amountNum < minimalExchange) {
+                    console.log(`[ExchangeModal] Продолжение заблокировано: сумма ${amountNum} RUB меньше минимальной ${minimalExchange} RUB`);
+                    setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
+                    return;
+                }
+            } else {
+                // Для других валют конвертируем в RUB перед проверкой
+                let rubEquivalent = 0;
+                
+                if (from.symbol === 'USDT' || from.symbol === 'USDC') {
+                    // Приблизительный курс USDT к RUB - около 90 рублей
+                    rubEquivalent = amountNum * 90;
+                } else if (from.symbol === 'BTC') {
+                    // Приблизительный курс BTC к RUB - около 5 млн рублей
+                    rubEquivalent = amountNum * 5000000;
+                } else if (from.symbol === 'ETH') {
+                    // Приблизительный курс ETH к RUB - около 300,000 рублей
+                    rubEquivalent = amountNum * 300000;
+                } else {
+                    // Для остальных криптовалют используем универсальную проверку через USDT
+                    const getApproximateRate = (symbol: string) => {
+                        if (symbol === 'TON') return 50; // 1 TON ≈ 50 USDT
+                        if (symbol === 'BNB') return 500; // 1 BNB ≈ 500 USDT
+                        if (symbol === 'SOL') return 150; // 1 SOL ≈ 150 USDT
+                        return 10; // Для остальных монет используем примерный курс
+                    };
+                    
+                    const usdtRate = getApproximateRate(from.symbol);
+                    rubEquivalent = amountNum * usdtRate * 90; // USDT rate * RUB/USDT rate
+                }
+                
+                console.log(`[ExchangeModal handleContinue] Сумма ${amountNum} ${from.symbol} ${rubEquivalent} RUB. Минимальная сумма: ${minimalExchange} RUB`);
+                
+                if (rubEquivalent < minimalExchange) {
+                    setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
+                    return;
+                }
+            }
+        }
+
         // Check trading status first
         if (!isTradingEnabled) {
              console.warn('[ExchangeModal] Continue aborted: Trading is disabled for user.');
@@ -902,7 +987,7 @@ export function ExchangeModal({
             console.log('[ExchangeModal] Offer found (simulated), showing confirmation.');
         }, 1500); // Simulate delay (1.5 seconds)
 
-    }, [amount, balances, from.symbol, from.decimals, isRateLoading, rateError, convertedAmount, isTradingEnabled]); // Dependencies - Added isTradingEnabled
+    }, [amount, balances, from.symbol, from.decimals, isRateLoading, rateError, convertedAmount, isTradingEnabled, minimalExchange]); // Dependencies - Added isTradingEnabled and minimalExchange
 
 
     const handleRejectExchange = useCallback(() => {
@@ -1168,7 +1253,43 @@ export function ExchangeModal({
     const amountNum = parseFloat(amount || '0');
     const insufficientBalance = amountNum > 0 && amountNum > availableFromBalance; // Only insufficient if amount > 0
     const isAmountInvalid = !amount || amountNum <= 0;
-    const canContinue = !isAmountInvalid && !insufficientBalance && !isRateLoading && !rateError && convertedAmount !== null && parseFloat(convertedAmount) >= 0;
+
+    // Функція перевірки на мінімальну суму з конвертацією
+    const checkMinimalAmount = (): boolean => {
+        if (!minimalExchange || isNaN(amountNum) || amountNum <= 0) return false;
+        
+        if (from.symbol === 'RUB') {
+            return amountNum >= minimalExchange;
+        } else {
+            // Для других валют конвертируем в RUB
+            let rubEquivalent = 0;
+            
+            if (from.symbol === 'USDT' || from.symbol === 'USDC') {
+                rubEquivalent = amountNum * 90;
+            } else if (from.symbol === 'BTC') {
+                rubEquivalent = amountNum * 5000000;
+            } else if (from.symbol === 'ETH') {
+                rubEquivalent = amountNum * 300000;
+            } else {
+                const getApproximateRate = (symbol: string) => {
+                    if (symbol === 'TON') return 50;
+                    if (symbol === 'BNB') return 500;
+                    if (symbol === 'SOL') return 150;
+                    return 10;
+                };
+                
+                const usdtRate = getApproximateRate(from.symbol);
+                rubEquivalent = amountNum * usdtRate * 90;
+            }
+            
+            return rubEquivalent >= minimalExchange;
+        }
+    };
+
+    // Змінюємо логіку canContinue
+    const canContinue = !isAmountInvalid && !insufficientBalance && !isRateLoading && !rateError && 
+                        convertedAmount !== null && parseFloat(convertedAmount) >= 0 && 
+                        checkMinimalAmount();
 
     // Log balance calculation for debugging
     console.log(`[ExchangeModal Render] Balances: ${JSON.stringify(balances)}, FromSymbol: ${from.symbol}, Available: ${availableFromBalance}, Insufficient: ${insufficientBalance}, TradingEnabled: ${isTradingEnabled}`);

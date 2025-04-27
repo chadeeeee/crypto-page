@@ -108,7 +108,7 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
       return;
     }
     
-    // Для других криптовалют проверяем эквивалент в USDT
+    // Для других криптовалют проверяем  в USDT
     if (selectedAsset !== 'USDT') {
       // Находим актив USDT в массиве cryptos
       const usdtAsset = cryptos.find(c => c.id === 'USDT');
@@ -122,7 +122,7 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
         if (usdtEquivalent < 100) {
           toast({ 
             title: "Ошибка", 
-            description: `Минимальная сумма сделки - эквивалент 100 USDT (примерно ${(100 / assetPrice).toFixed(6)} ${selectedAsset})`, 
+            description: `Минимальная сумма сделки - 100 USDT (примерно ${(100 / assetPrice).toFixed(6)} ${selectedAsset})`, 
             variant: "destructive" 
           });
           return;

@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import db from '../../../lib/db';
-import fetch from 'node-fetch';
+// import fetch from 'node-fetch'; // Removed dependency, use global fetch
 const CryptoBotAPI = require('crypto-bot-api');
 
 const TOKEN = process.env.CRYPTOBOT_TOKEN || "370380:AAvOrHATKw8u3BvAcSlbBXMTMH6mBwz1swL";
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE";
 const client = new CryptoBotAPI(TOKEN);
 
 const SUPPORTED_CRYPTOBOT_FIAT = ['RUB', 'KZT', 'BYN', 'USD'];
@@ -19,7 +19,7 @@ const FALLBACK_RUB_TO_USDT_RATE = 0.010; // 1 RUB = 0.01
 const FALLBACK_USD_TO_USDT_RATE = 1; // 1 USD ≈ 1 USDT (оновіть за поточним курсом)
 
 // Додаємо резервні ціни для популярних криптовалют
-const FALLBACK_CRYPTO_PRICES = {
+const FALLBACK_CRYPTO_PRICES: { [key: string]: number } = {
   'BTC': 62000,
   'ETH': 3000,
   'USDT': 1,
@@ -46,7 +46,7 @@ const FALLBACK_CRYPTO_PRICES = {
 };
 
 // Додайте резервні курси для фіатних валют
-const FALLBACK_FIAT_RATES = {
+const FALLBACK_FIAT_RATES: { [key: string]: number } = {
   KZT: 0.0022,  // приблизно 450 KZT за 1 USD
   BYN: 0.31,    // приблизно 3.2 BYN за 1 USD
   RUB: 0.011,   // приблизно 90 RUB за 1 USD
@@ -252,7 +252,7 @@ export async function POST(req: Request) {
           console.log(`[DEPOSIT CHECK] Amount ${validAmount} RUB is OK (>= minimum ${minimalDepositRub} RUB)`);
         }
       } else {
-        // Для других валют проверяем USDT эквивалент как раньше
+        // Для других валют проверяем USDT как раньше
         console.log(`[DEPOSIT CHECK] Minimal deposit from DB: ${minimalDepositUsdt} USDT`);
         console.log(`[DEPOSIT CHECK] Amount to check (converted): ${usdtAmount} USDT`);
         

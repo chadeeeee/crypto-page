@@ -99,6 +99,73 @@ export async function POST(request: Request) {
                 }, { status: 400 });
             }
 
+            // Проверка минимальной суммы обмена из настроек
+            try {
+                const settingsQuery = await t.one('SELECT minimal_exchange FROM bot_trade_settings LIMIT 1');
+                
+                if (!settingsQuery || settingsQuery.minimal_exchange === undefined || settingsQuery.minimal_exchange === null) {
+                    console.error('Ошибка: minimal_exchange не найден в таблице bot_trade_settings');
+                    return NextResponse.json(
+                        { error: `Ошибка: не удалось получить минимальную сумму обмена из настроек` },
+                        { status: 500 }
+                    );
+                }
+                
+                const minimalExchange = Number(settingsQuery.minimal_exchange); // Минимальная сумма в RUB
+                const amountNum = Number(amount);
+                
+                // Конвертация в рубли для сравнения
+                let rubEquivalent = 0;
+                
+                if (fromCurrency === 'RUB') {
+                    rubEquivalent = amountNum;
+                } else if (fromCurrency === 'USDT' || fromCurrency === 'USDC') {
+                    // Приблизительный курс USDT к RUB - около 90 рублей
+                    rubEquivalent = amountNum * 90;
+                } else if (fromCurrency === 'BTC') {
+                    // Приблизительный курс BTC к RUB - около 5 млн рублей
+                    rubEquivalent = amountNum * 5000000;
+                } else if (fromCurrency === 'ETH') {
+                    // Приблизительный курс ETH к RUB - около 300,000 рублей
+                    rubEquivalent = amountNum * 300000;
+                } else {
+                    // Для остальных криптовалют используем универсальную проверку через USDT
+                    const getApproximateRate = (symbol: string) => {
+                        if (symbol === 'TON') return 50; // 1 TON ≈ 50 USDT
+                        if (symbol === 'BNB') return 500; // 1 BNB ≈ 500 USDT
+                        if (symbol === 'SOL') return 150; // 1 SOL ≈ 150 USDT
+                        return 10; // Для остальных монет используем примерный курс
+                    };
+                    
+                    const usdtRate = getApproximateRate(fromCurrency);
+                    rubEquivalent = amountNum * usdtRate * 90; // USDT rate * RUB/USDT rate
+                }
+                
+                console.log(`Проверка минимальной суммы обмена: ${amountNum} ${fromCurrency} ≈ ${rubEquivalent} RUB, минимальная сумма: ${minimalExchange} RUB`);
+                
+                if (isNaN(minimalExchange) || isNaN(rubEquivalent)) {
+                    console.error(`Ошибка преобразования суммы: amount=${amount}, minimal_exchange=${settingsQuery.minimal_exchange}`);
+                    return NextResponse.json(
+                        { error: `Ошибка при проверке минимальной суммы обмена` },
+                        { status: 500 }
+                    );
+                }
+                
+                if (rubEquivalent < minimalExchange) {
+                    console.log(`Сумма ${amountNum} ${fromCurrency} (${rubEquivalent} RUB) меньше минимальной ${minimalExchange} RUB`);
+                    return NextResponse.json(
+                        { error: `Минимальная сумма обмена: ${minimalExchange} RUB` },
+                        { status: 400 }
+                    );
+                }
+            } catch (minError) {
+                console.error('Ошибка при получении минимальной суммы обмена:', minError);
+                return NextResponse.json(
+                    { error: `Ошибка при проверке минимальной суммы обмена` },
+                    { status: 500 }
+                );
+            }
+
             // 7. Определяем колонки для обновления (в нижнем регистре)
             const fromCol = fromCurrency.toLowerCase();
             const toCol = toCurrency.toLowerCase();
