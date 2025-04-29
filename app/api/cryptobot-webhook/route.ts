@@ -319,7 +319,7 @@ function getConversionRate(currency: string): number {
 
 // Helper function to send Telegram messages
 async function sendTelegramMessage(chatId: string, text: string): Promise<boolean> {
-  const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE";
+  const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
   
   if (!BOT_TOKEN) {
     console.error("BOT_TOKEN not configured");

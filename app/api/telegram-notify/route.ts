@@ -9,7 +9,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing userId parameter' }, { status: 400 });
     }
     
-    const BOT_TOKEN = '7512717759:AAH0wQ08mV0tWSK6IWx-n7r5rcRgaoh4lkE';
+    const BOT_TOKEN = "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
     
     try {
       const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
