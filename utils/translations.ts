@@ -266,7 +266,7 @@ export const translations: Translations = {
     en: "Deposit Details"
   },
   cryptoBot: {
-    ru: "КриптоБот",
+    ru: "CryptoBot",
     en: "CryptoBot"
   },
   minimumAmount: {

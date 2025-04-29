@@ -152,6 +152,12 @@ export default function TradingPairPage() {
   const [showError, setShowError] = useState(false)
   const [statistics, setStatistics] = useState<any>(null)
   const [sdelkaMode, setSdelkaMode] = useState<string>('off')
+  const [rateError, setRateError] = useState<string | null>(null);
+  const [isRateLoading, setIsRateLoading] = useState(false);
+  const [minimalDealAmount, setMinimalDealAmount] = useState<number>(0);
+  const [showMinimalDealError, setShowMinimalDealError] = useState<boolean>(false);
+  const isFetchingBalance = useRef(false);
+  const isFetchingRate = useRef(false);
 
   // Add message state for notifications
   const [message, setMessage] = useState<{type: 'success' | 'error', text: string} | null>(null);
@@ -529,10 +535,36 @@ export default function TradingPairPage() {
     }
 
     // --- Minimum Amount Validation ---
-    // Используем точное сравнение с учетом округления до 2 знаков
-    if (Math.floor(tradeAmount * 100) / 100 < 100) {
-       toast.error('Минимальная сумма ставки 100 USDT'); 
-       return;
+    try {
+      const minDealResponse = await fetch('/api/minimal-deal', {
+        cache: 'no-store'  // Ensure fresh data
+      });
+      
+      if (!minDealResponse.ok) {
+        throw new Error('Не удалось получить минимальную сумму сделки');
+      }
+      
+      const minDealData = await minDealResponse.json();
+      
+      if (!minDealData.success || typeof minDealData.minimalDeal !== 'number') {
+        throw new Error('Не удалось получить минимальную сумму сделки');
+      }
+      
+      const minimalDeal = minDealData.minimalDeal;
+      setMinimalDealAmount(minimalDeal);
+      
+      // Используем точное сравнение с учетом округления до 2 знаков
+      if (Math.floor(tradeAmount * 100) / 100 < minimalDeal) {
+        setShowMinimalDealError(true);
+        toast.error(`Минимальная сумма ставки ${minimalDeal} USDT`);
+        return;
+      } else {
+        setShowMinimalDealError(false);
+      }
+    } catch (error) {
+      console.error('Ошибка при проверке минимальной суммы сделки:', error);
+      toast.error('Не удалось проверить минимальную сумму сделки');
+      return;
     }
 
     if (!pair) {
@@ -903,6 +935,33 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
     </div>
   );
 
+  // Proactively fetch minimal deal amount when modal opens
+  useEffect(() => {
+    const fetchMinimalDeal = async () => {
+      try {
+        const minDealResponse = await fetch('/api/minimal-deal', {
+          cache: 'no-store'  // Ensure fresh data
+        });
+        
+        if (!minDealResponse.ok) {
+          throw new Error('Не удалось получить минимальную сумму сделки');
+        }
+        
+        const minDealData = await minDealResponse.json();
+        
+        if (!minDealData.success || typeof minDealData.minimalDeal !== 'number') {
+          throw new Error('Не удалось получить минимальную сумму сделки');
+        }
+        
+        setMinimalDealAmount(minDealData.minimalDeal);
+      } catch (error) {
+        console.error('Ошибка при получении минимальной суммы сделки:', error);
+      }
+    };
+    
+    fetchMinimalDeal();
+  }, []);
+
   if (isLoading) {
     return <LoadingAnimation text="Загрузка..." />;
   }
@@ -972,14 +1031,24 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                           value={amount}
                           onChange={(e) => {
                             setAmount(e.target.value)
-                            // Очищаємо повідомлення про помилку при зміні суми
-                            if (Number(e.target.value) <= Number(userBalance)) {
+                            // Проверяем ошибки при изменении суммы
+                            const inputAmount = Number(e.target.value);
+                            
+                            // Проверка баланса
+                            if (inputAmount <= Number(userBalance)) {
                               setShowError(false)
                               setBalanceError('')
                             }
+                            
+                            // Проверка минимальной суммы сделки
+                            if (inputAmount >= minimalDealAmount) {
+                              setShowMinimalDealError(false);
+                            } else {
+                              setShowMinimalDealError(true);
+                            }
                           }}
                           className={`text-6xl bg-transparent text-[#1c1c1c] w-full outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                            Number(amount) > Number(userBalance) ? 'border-b-2 border-red-500' : ''
+                            Number(amount) > Number(userBalance) || showMinimalDealError ? 'border-b-2 border-red-500' : ''
                           }`}
                           placeholder="0"
                         />
@@ -994,7 +1063,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                         <div
                           className={`mt-1 text-sm ${
                             Number(amount) > Number(userBalance) ? 'text-red-500' : 
-                            Number(amount) < 100 ? 'text-red-500' :
+                            showMinimalDealError ? 'text-red-500' :
                             'text-green-500'
                           }`}
                         >
@@ -1002,9 +1071,9 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                             ? `Недостаточно средств. Не хватает ${(
                                 Number(amount) - Number(userBalance)
                               ).toFixed(2)} USDT`
-                            : Number(amount) < 100
-                            ? `Минимальная сумма ставки 100 USDT. Не хватает ${(
-                                100 - Number(amount)
+                            : showMinimalDealError
+                            ? `Минимальная сумма ставки ${minimalDealAmount} USDT. Не хватает ${(
+                                minimalDealAmount - Number(amount)
                               ).toFixed(2)} USDT`
                             : `Достаточно средств`}
                         </div>
