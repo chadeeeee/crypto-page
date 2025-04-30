@@ -506,9 +506,37 @@ export default function TradingPairPage() {
     }
   };
 
+  // Загружает минимальную сумму сделки из БД
+  const loadMinimalDealAmount = async () => {
+    try {
+      console.log(`🔄 Загрузка минимальной суммы сделки из БД...`);
+      const minDealResponse = await fetch('/api/minimal-deal', {
+        cache: 'no-store',  // Ensure fresh data
+        headers: { "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0" }
+      });
+      
+      if (!minDealResponse.ok) {
+        throw new Error('Не удалось получить минимальную сумму сделки');
+      }
+      
+      const minDealData = await minDealResponse.json();
+      
+      if (!minDealData.success || typeof minDealData.minimalDeal !== 'number') {
+        throw new Error('Не удалось получить минимальную сумму сделки');
+      }
+      
+      const minimalDeal = minDealData.minimalDeal;
+      setMinimalDealAmount(minimalDeal);
+      console.log(`✅ Минимальная сумма сделки загружена: ${minimalDeal} USDT`);
+    } catch (error) {
+      console.error('Ошибка при получении минимальной суммы сделки:', error);
+    }
+  };
+
   useEffect(() => {
     if (userId) {
       loadSdelkaMode();
+      loadMinimalDealAmount();
     }
   }, [userId])
 
@@ -934,33 +962,6 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
       <p className="text-gray-600 text-lg">{text}</p>
     </div>
   );
-
-  // Proactively fetch minimal deal amount when modal opens
-  useEffect(() => {
-    const fetchMinimalDeal = async () => {
-      try {
-        const minDealResponse = await fetch('/api/minimal-deal', {
-          cache: 'no-store'  // Ensure fresh data
-        });
-        
-        if (!minDealResponse.ok) {
-          throw new Error('Не удалось получить минимальную сумму сделки');
-        }
-        
-        const minDealData = await minDealResponse.json();
-        
-        if (!minDealData.success || typeof minDealData.minimalDeal !== 'number') {
-          throw new Error('Не удалось получить минимальную сумму сделки');
-        }
-        
-        setMinimalDealAmount(minDealData.minimalDeal);
-      } catch (error) {
-        console.error('Ошибка при получении минимальной суммы сделки:', error);
-      }
-    };
-    
-    fetchMinimalDeal();
-  }, []);
 
   if (isLoading) {
     return <LoadingAnimation text="Загрузка..." />;
