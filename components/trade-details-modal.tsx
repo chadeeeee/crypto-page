@@ -49,19 +49,36 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
         console.log("Отримано налаштування користувача (RAW):", JSON.stringify(settingsData));
         
         // --- Покращена логіка парсингу win_percent ---
-        const rawWinPercent = settingsData.win_percent;
+        // Получаем значение win_percent и приводим к строке для безопасности
+        const rawWinPercent = String(settingsData.win_percent || '');
         console.log(`Raw win_percent value: ${rawWinPercent}, type: ${typeof rawWinPercent}`);
         
-        let parsedWinPercent = parseFloat(rawWinPercent); // Спробуємо parseFloat напряму
-        console.log(`Attempted parseFloat on '${rawWinPercent}', result: ${parsedWinPercent}`);
+        let parsedWinPercent: number;
+        
+        // Если значение содержит %, обрабатываем как процент
+        if (rawWinPercent.includes('%')) {
+          const numericValue = parseFloat(rawWinPercent.replace('%', ''));
+          parsedWinPercent = numericValue / 100; // Преобразуем в десятичную дробь
+          console.log(`Parsed win_percent from percentage: ${rawWinPercent} -> ${parsedWinPercent}`);
+        } else {
+          // Иначе пробуем обработать как число
+          parsedWinPercent = parseFloat(rawWinPercent);
+          console.log(`Parsed win_percent as number: ${rawWinPercent} -> ${parsedWinPercent}`);
+          
+          // Если значение больше 1, предполагаем что это процент (например, 80 вместо 0.8)
+          if (!isNaN(parsedWinPercent) && parsedWinPercent > 1) {
+            parsedWinPercent = parsedWinPercent / 100;
+            console.log(`Converted large number to decimal: ${parsedWinPercent}`);
+          }
+        }
 
-        // Перевірка на валідність числа (NaN або <= 0)
+        // Проверка на валидность числа (NaN или <= 0)
         if (isNaN(parsedWinPercent) || parsedWinPercent <= 0) {
-          const defaultValue = 0.8;
+          const defaultValue = 0.8; // Стандартное значение - 80%
           console.warn(`win_percent ('${rawWinPercent}') is invalid after parsing or non-positive. Using default value: ${defaultValue}`);
           parsedWinPercent = defaultValue;
         } else {
-          console.log(`Parsed win_percent successfully: ${parsedWinPercent}`);
+          console.log(`Final parsed win_percent: ${parsedWinPercent}`);
         }
         // --- Кінець покращеної логіки ---
         
@@ -93,23 +110,15 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
           if (trade.status === 'completed' && trade.profitLoss !== undefined && !isNaN(Number(trade.profitLoss))) {
             profit = Number(trade.profitLoss);
             console.log(`Використовуємо збережений результат для завершеної угоди: ${String(profit)}`);
-            
-            // --- ВИДАЛЕНО БЛОК ПЕРЕВІРКИ ТА ВИПРАВЛЕННЯ РЕЗУЛЬТАТУ ---
-            // Видалено логіку перевірки isCorrectProfit та виклик fetch('/api/fix-trade')
-            // Тепер для завершених угод завжди показується історичний результат.
-            // --- КІНЕЦЬ ВИДАЛЕНОГО БЛОКУ ---
-
           } else {
             // Для відкритих угод розраховуємо очікуваний результат на основі режиму та win_percent
             if (isWin) {
-              // Розрахунок прибутку за формулою: ставка * win_percent (або win_percent/100, якщо > 1)
-              if (parsedWinPercent > 1) {
-                profit = amount * (parsedWinPercent / 100);
-              } else {
-                profit = amount * parsedWinPercent;
-              }
+              // Используем parsedWinPercent напрямую, так как мы уже привели его к правильному формату (0.XX)
+              profit = amount * parsedWinPercent;
+              console.log(`Розрахунок прибутку: ${amount} * ${parsedWinPercent} = ${profit}`);
             } else {
               profit = -amount; // Повна втрата для режиму off
+              console.log(`Режим програшу, втрата всієї суми: -${amount}`);
             }
             console.log(`Розраховуємо потенційний результат для активної угоди (режим ${userData.sdelka_mode}, win_percent=${String(parsedWinPercent)}): ${String(profit)}`);
           }
@@ -185,11 +194,8 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
         : 'Historical trade result';
     }
     
-    if (winPercent > 1) {
-      return `${amount} × (${winPercent}%) = ${amount * (winPercent / 100)} USDT`;
-    } else {
-      return `${amount} × ${winPercent} = ${amount * winPercent} USDT`;
-    }
+    // Всегда показываем формулу как умножение на коэффициент
+    return `${amount} × ${winPercent.toFixed(2)} = ${(amount * winPercent).toFixed(2)} USDT`;
   };
 
   return (
