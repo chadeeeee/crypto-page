@@ -510,9 +510,14 @@ export default function TradingPairPage() {
   const loadMinimalDealAmount = async () => {
     try {
       console.log(`🔄 Загрузка минимальной суммы сделки из БД...`);
-      const minDealResponse = await fetch('/api/minimal-deal', {
+      const timestamp = Date.now(); // Добавляем уникальный timestamp для предотвращения кэширования
+      const minDealResponse = await fetch(`/api/minimal-deal?t=${timestamp}`, {
         cache: 'no-store',  // Ensure fresh data
-        headers: { "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0" }
+        headers: { 
+          "Cache-Control": "no-cache, no-store, must-revalidate", 
+          "Pragma": "no-cache", 
+          "Expires": "0"
+        }
       });
       
       if (!minDealResponse.ok) {
@@ -527,9 +532,11 @@ export default function TradingPairPage() {
       
       const minimalDeal = minDealData.minimalDeal;
       setMinimalDealAmount(minimalDeal);
-      console.log(`✅ Минимальная сумма сделки загружена: ${minimalDeal} USDT`);
+      console.log(`✅ Минимальная сумма сделки загружена: ${minimalDeal} USDT (${timestamp})`);
+      return minimalDeal;
     } catch (error) {
       console.error('Ошибка при получении минимальной суммы сделки:', error);
+      return null;
     }
   };
 
@@ -540,6 +547,31 @@ export default function TradingPairPage() {
     }
   }, [userId])
 
+  // Эффект для периодического обновления минимальной суммы сделки
+  useEffect(() => {
+    if (!userId) return;
+    
+    // Первичная загрузка 
+    loadMinimalDealAmount();
+    
+    // Устанавливаем интервал обновления каждые 15 секунд
+    const intervalId = setInterval(() => {
+      loadMinimalDealAmount();
+    }, 15000); // 15 секунд
+    
+    return () => clearInterval(intervalId);
+  }, [userId]);
+  
+  // Дебаг-информация о минимальной сумме в компоненте
+  const renderDebugInfo = () => {
+    if (!isClient) return null;
+    
+    return (
+      <div className="hidden">
+        <p>Debug: MinDeal={minimalDealAmount} USDT (Timestamp: {Date.now()})</p>
+      </div>
+    );
+  };
 
   // --- Trade Handling ---
   const handleTrade = async () => {
@@ -564,8 +596,14 @@ export default function TradingPairPage() {
 
     // --- Minimum Amount Validation ---
     try {
-      const minDealResponse = await fetch('/api/minimal-deal', {
-        cache: 'no-store'  // Ensure fresh data
+      const timestamp = Date.now(); // Добавляем уникальный timestamp для предотвращения кэширования
+      const minDealResponse = await fetch(`/api/minimal-deal?t=${timestamp}`, {
+        cache: 'no-store',  // Ensure fresh data
+        headers: { 
+          "Cache-Control": "no-cache, no-store, must-revalidate", 
+          "Pragma": "no-cache", 
+          "Expires": "0"
+        }
       });
       
       if (!minDealResponse.ok) {
@@ -580,6 +618,7 @@ export default function TradingPairPage() {
       
       const minimalDeal = minDealData.minimalDeal;
       setMinimalDealAmount(minimalDeal);
+      console.log(`✅ Проверка минимальной суммы сделки: ${minimalDeal} USDT (${timestamp})`);
       
       // Используем точное сравнение с учетом округления до 2 знаков
       if (Math.floor(tradeAmount * 100) / 100 < minimalDeal) {
@@ -954,6 +993,22 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
   const handleTradeButtonClick = (type: 'buy' | 'sell') => {
     setTradeType(type);
     setShowTradeMenu(true);
+    
+    // Принудительно обновляем минимальную сумму сделки
+    loadMinimalDealAmount().then((minDeal) => {
+      if (minDeal !== null) {
+        console.log(`🔄 Обновлена минимальная сумма сделки при открытии меню: ${minDeal} USDT`);
+        
+        // Проверяем введенную сумму, если она уже указана
+        if (amount && Number(amount) > 0) {
+          if (Number(amount) < minDeal) {
+            setShowMinimalDealError(true);
+          } else {
+            setShowMinimalDealError(false);
+          }
+        }
+      }
+    });
   };
 
   const LoadingAnimation = ({ text }: { text: string }) => (
@@ -1225,6 +1280,8 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
           </button>
         </div>
       )}
+
+      {renderDebugInfo()}
     </div>
   );
 }
