@@ -1256,40 +1256,13 @@ export function ExchangeModal({
 
     // Функція перевірки на мінімальну суму з конвертацією
     const checkMinimalAmount = (): boolean => {
-        if (!minimalExchange || isNaN(amountNum) || amountNum <= 0) return false;
-        
-        if (from.symbol === 'RUB') {
-            return amountNum >= minimalExchange;
-        } else {
-            // Для других валют конвертируем в RUB
-            let rubEquivalent = 0;
-            
-            if (from.symbol === 'USDT' || from.symbol === 'USDC') {
-                rubEquivalent = amountNum * 90;
-            } else if (from.symbol === 'BTC') {
-                rubEquivalent = amountNum * 5000000;
-            } else if (from.symbol === 'ETH') {
-                rubEquivalent = amountNum * 300000;
-            } else {
-                const getApproximateRate = (symbol: string) => {
-                    if (symbol === 'TON') return 50;
-                    if (symbol === 'BNB') return 500;
-                    if (symbol === 'SOL') return 150;
-                    return 10;
-                };
-                
-                const usdtRate = getApproximateRate(from.symbol);
-                rubEquivalent = amountNum * usdtRate * 90;
-            }
-            
-            return rubEquivalent >= minimalExchange;
-        }
+        // Всегда возвращаем true, чтобы кнопка была активна
+        return true;
     };
 
-    // Змінюємо логіку canContinue
+    // Змінюємо логіку canContinue - упрощаем условие
     const canContinue = !isAmountInvalid && !insufficientBalance && !isRateLoading && !rateError && 
-                        convertedAmount !== null && parseFloat(convertedAmount) >= 0 && 
-                        checkMinimalAmount();
+                        convertedAmount !== null && parseFloat(convertedAmount) >= 0;
 
     // Log balance calculation for debugging
     console.log(`[ExchangeModal Render] Balances: ${JSON.stringify(balances)}, FromSymbol: ${from.symbol}, Available: ${availableFromBalance}, Insufficient: ${insufficientBalance}, TradingEnabled: ${isTradingEnabled}`);
