@@ -539,11 +539,50 @@ export default function TradingPairPage() {
       return null;
     }
   };
+  
+  // Загружает процент выигрыша из БД
+  const loadWinPercent = async (): Promise<number> => {
+    try {
+      console.log(`🔄 Загрузка процента выигрыша из БД...`);
+      const timestamp = Date.now(); // Добавляем уникальный timestamp для предотвращения кэширования
+      const response = await fetch(`/api/win-percent?t=${timestamp}`, {
+        cache: 'no-store',  // Ensure fresh data
+        headers: { 
+          "Cache-Control": "no-cache, no-store, must-revalidate", 
+          "Pragma": "no-cache", 
+          "Expires": "0"
+        }
+      });
+      
+      if (!response.ok) {
+        console.error('Не удалось получить процент выигрыша из БД, используя значение по умолчанию 0.8');
+        return 0.8; // Значение по умолчанию, если запрос не удался
+      }
+      
+      const data = await response.json();
+      
+      if (!data.success || typeof data.winPercent !== 'number') {
+        console.error('Неверный формат ответа при получении процента выигрыша, используя значение по умолчанию 0.8');
+        return 0.8; // Значение по умолчанию, если формат ответа неверный
+      }
+      
+      const winPercent = data.winPercent / 100; // Преобразуем процент в десятичное число (например, 80% -> 0.8)
+      console.log(`✅ Процент выигрыша загружен: ${winPercent * 100}% (${timestamp})`);
+      return winPercent;
+    } catch (error) {
+      console.error('Ошибка при получении процента выигрыша:', error);
+      return 0.8; // Значение по умолчанию в случае ошибки
+    }
+  };
 
   useEffect(() => {
     if (userId) {
       loadSdelkaMode();
       loadMinimalDealAmount();
+      // Также загружаем процент выигрыша
+      loadWinPercent().then(percent => {
+        console.log(`Инициализация: загружен процент выигрыша ${percent * 100}%`);
+      });
     }
   }, [userId])
 
@@ -844,14 +883,18 @@ export default function TradingPairPage() {
       console.log(`⏳ Found ${expiredAndPendingTrades.length} expired trades to process.`);
 
       let currentSdelkaMode = await loadSdelkaMode();
+      
+      // Загружаем процент выигрыша из БД
+      const winPercentage = await loadWinPercent();
+      console.log(`🔄 Используем процент выигрыша: ${winPercentage * 100}%`);
 
       for (const trade of expiredAndPendingTrades) {
         console.log(`Processing expired trade ID: ${trade.id}`);
         const initialAmount = parseFloat(trade.amount);
         const isWin = currentSdelkaMode === 'win';
-        const profitPercent = 0.8;
-
-        const profitLoss = isWin ? initialAmount * profitPercent : -initialAmount;
+        
+        // Используем значение из БД вместо хардкода
+        const profitLoss = isWin ? initialAmount * winPercentage : -initialAmount;
         const resultStatus: 'win' | 'loss' = isWin ? 'win' : 'loss';
 
         const amountToAdd = isWin ? initialAmount + profitLoss : 0;
@@ -862,6 +905,7 @@ Trade ID: ${trade.id}
 User ID: ${userId}
 Initial Amount: ${initialAmount.toFixed(2)} USDT
 Mode: ${currentSdelkaMode} (${isWin ? 'WIN' : 'LOSS'})
+Win Percentage: ${(winPercentage * 100).toFixed(2)}%
 Profit/Loss: ${profitLoss.toFixed(2)} USDT
 Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
 =================================

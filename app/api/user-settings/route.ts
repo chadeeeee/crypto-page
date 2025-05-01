@@ -12,54 +12,48 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Missing userId parameter" }, { status: 400 });
     }
 
-    // Используем таблицу 'settings'
-    const tableName = 'settings';
+    // Используем правильное имя таблицы
+    const tableName = 'bot_trade_settings';
 
-    // Создаем таблицу если не существует
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS ${tableName} (
-        user_id TEXT PRIMARY KEY,
-        sdelka_mode TEXT DEFAULT 'on',
-        win_percent TEXT DEFAULT '0.8' -- Используем TEXT для win_percent
-      )
-    `);
+    // Получаем общие настройки из таблицы bot_trade_settings (без привязки к user_id)
+    const result = await db.query(`SELECT * FROM ${tableName} LIMIT 1`);
 
-    // Вставляем default налаштування если не существуют
-    await db.query(`
-      INSERT INTO ${tableName} (user_id, sdelka_mode, win_percent)
-      VALUES ($1, 'on', '0.8') -- Вставляем как строку '0.8'
-      ON CONFLICT (user_id) DO NOTHING
-    `, [userId]);
-
-    // Получаем настройки
-    const result = await db.query(
-      `SELECT * FROM ${tableName} WHERE user_id = $1`,
-      [userId]
-    );
-
-    const settings = result.rows[0] || {
-      user_id: userId,
-      sdelka_mode: 'on',
-      win_percent: '0.8' // Возвращаем как строку по умолчанию
-    };
+    let settings;
+    if (result.rows.length > 0) {
+      settings = {
+        user_id: userId,
+        ...result.rows[0]  // Включаем все поля из bot_trade_settings
+      };
+    } else {
+      // Если в таблице нет данных, возвращаем значения по умолчанию
+      settings = {
+        user_id: userId,
+        win_percent: 80, // Значение по умолчанию
+        minimal_deal: 50, // Значение по умолчанию
+        minimal_exchange: 100, // Значение по умолчанию
+        minimal_withdraw: 10 // Значение по умолчанию
+      };
+    }
     
     // Добавляем логирование для проверки
-    console.log(`[API /user-settings GET] Fetched settings for user ${userId}:`, settings);
+    console.log(`[API /user-settings GET] Fetched settings from ${tableName} for user ${userId}:`, settings);
 
     return NextResponse.json(settings);
 
   } catch (error) {
     console.error('Error in user settings API:', error);
-    // Возвращаем строку и в случае ошибки
-    // Объявляем userId здесь, если он не доступен в catch блоке
-    const url = new URL(request.url); // Получаем URL снова, если нужно
+    
+    // Возвращаем дефолтные значения в случае ошибки
+    const url = new URL(request.url);
     const userIdFromUrl = url.searchParams.get('userId'); 
     
     return NextResponse.json(
       { 
-        user_id: userIdFromUrl || 'unknown', // Используем полученный userId или 'unknown'
-        sdelka_mode: 'on',
-        win_percent: '0.8'
+        user_id: userIdFromUrl || 'unknown',
+        win_percent: 80,
+        minimal_deal: 50,
+        minimal_exchange: 100,
+        minimal_withdraw: 10
       }
     );
   }
