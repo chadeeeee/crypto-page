@@ -99,8 +99,26 @@ New Balance: ${newBalance} USDT
       `);
       
       // КАПС-ЛОГ ДЛЯ ТЕРМІНАЛУ
-      console.log(`\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: ${newBalance} USDT\n==============================\n`);
-      
+      const adminLog = `\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: ${newBalance} USDT\n==============================\n`;
+      console.log(adminLog);
+
+      // Додаю admin_log у trade_logs
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS trade_logs (
+          id SERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          trade_id TEXT NOT NULL,
+          trade_type TEXT NOT NULL,
+          amount NUMERIC NOT NULL,
+          profit NUMERIC NOT NULL,
+          previous_balance NUMERIC NOT NULL,
+          new_balance NUMERIC NOT NULL,
+          is_win BOOLEAN NOT NULL,
+          admin_log TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+
       if (isWin) {
         // ОНОВЛЕНО: Для виграшних трейдів використовуємо спеціалізовану функцію updateWinningTrade
         // Звільняємо клієнта, оскільки updateWinningTrade сама створює підключення
@@ -116,6 +134,13 @@ New Balance: ${newBalance} USDT
         
         if (updateSuccess) {
           console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено через спеціалізовану функцію`);
+          await client.query(`
+            INSERT INTO trade_logs (
+              user_id, trade_id, trade_type, amount, profit, 
+              previous_balance, new_balance, is_win, admin_log
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+              currentBalance, newBalance, isWin, adminLog]);
           return NextResponse.json({ 
             message: "Trade closed successfully",
             balance_updated: true,
@@ -141,6 +166,7 @@ New Balance: ${newBalance} USDT
                 previous_balance NUMERIC NOT NULL,
                 new_balance NUMERIC NOT NULL,
                 is_win BOOLEAN NOT NULL,
+                admin_log TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
               )
             `);
@@ -148,10 +174,10 @@ New Balance: ${newBalance} USDT
             await newClient.query(`
               INSERT INTO trade_logs (
                 user_id, trade_id, trade_type, amount, profit, 
-                previous_balance, new_balance, is_win
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                previous_balance, new_balance, is_win, admin_log
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-                currentBalance, newBalance, isWin]);
+                currentBalance, newBalance, isWin, adminLog]);
                 
           } finally {
             newClient.release();
@@ -168,27 +194,12 @@ New Balance: ${newBalance} USDT
         
         // Зберігаємо результат у таблицю логів
         await client.query(`
-          CREATE TABLE IF NOT EXISTS trade_logs (
-            id SERIAL PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            trade_id TEXT NOT NULL,
-            trade_type TEXT NOT NULL,
-            amount NUMERIC NOT NULL,
-            profit NUMERIC NOT NULL,
-            previous_balance NUMERIC NOT NULL,
-            new_balance NUMERIC NOT NULL,
-            is_win BOOLEAN NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-          )
-        `);
-
-        await client.query(`
           INSERT INTO trade_logs (
             user_id, trade_id, trade_type, amount, profit, 
-            previous_balance, new_balance, is_win
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            previous_balance, new_balance, is_win, admin_log
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-            currentBalance, currentBalance, isWin]);
+            currentBalance, currentBalance, isWin, adminLog]);
         
         // Оновлюємо статус трейду в таблиці транзакцій
         const transactionsTable = `transactions_${user_id}`;
