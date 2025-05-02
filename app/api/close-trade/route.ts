@@ -98,6 +98,9 @@ New Balance: ${newBalance} USDT
 ==============================
       `);
       
+      // КАПС-ЛОГ ДЛЯ ТЕРМІНАЛУ
+      console.log(`\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: ${newBalance} USDT\n==============================\n`);
+      
       if (isWin) {
         // ОНОВЛЕНО: Для виграшних трейдів використовуємо спеціалізовану функцію updateWinningTrade
         // Звільняємо клієнта, оскільки updateWinningTrade сама створює підключення
