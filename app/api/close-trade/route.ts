@@ -70,18 +70,14 @@ Timestamp: ${new Date().toISOString()}
       // --- Використовуємо отриманий winPercentValue --- 
       let profit;
       if (isWin) {
-        if (winPercentValue > 1) {
-          profit = tradeAmount * (winPercentValue / 100);
-        } else {
-          profit = tradeAmount * winPercentValue;
-        }
+        profit = tradeAmount * winPercentValue;
       } else {
         profit = -Math.abs(tradeAmount);
       }
       // --- Кінець використання winPercentValue --- 
       
       // !!! ВАЖЛИВО: При виграші додаємо і початкову ставку, і прибуток !!!
-      const totalAmountToAdd = isWin ? profit : 0;
+      const totalAmountToAdd = isWin ? tradeAmount + profit : 0;
       const newBalance = currentBalance + totalAmountToAdd;
 
       // Более подробное логирование
