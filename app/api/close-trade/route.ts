@@ -81,7 +81,7 @@ Timestamp: ${new Date().toISOString()}
       // --- Кінець використання winPercentValue --- 
       
       // !!! ВАЖЛИВО: При виграші додаємо і початкову ставку, і прибуток !!!
-      const totalAmountToAdd = isWin ? tradeAmount + profit : 0;
+      const totalAmountToAdd = isWin ? profit : 0;
       const newBalance = currentBalance + totalAmountToAdd;
 
       // Более подробное логирование
