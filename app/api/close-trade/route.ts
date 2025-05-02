@@ -52,8 +52,11 @@ Timestamp: ${new Date().toISOString()}
         );
         if (settingsResult.rows.length > 0) {
           const rawWinPercent = settingsResult.rows[0].win_percent;
-          const parsedWinPercent = parseFloat(rawWinPercent);
+          let parsedWinPercent = parseFloat(rawWinPercent);
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
+            if (parsedWinPercent > 1) {
+              parsedWinPercent = parsedWinPercent / 100;
+            }
             winPercentValue = parsedWinPercent;
           }
         }
