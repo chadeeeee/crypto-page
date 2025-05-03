@@ -11,7 +11,7 @@ export async function updateWinningTrade(
   tradeId: number, 
   stakeAmount: number, 
   profitAmount: number
-): Promise<boolean> {
+): Promise<{ success: boolean; finalBalance: number | null }> {
   const functionScope = `[WIN-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
   const totalToAdd = profitAmount;
   console.log(`
@@ -40,7 +40,8 @@ export async function updateWinningTrade(
           console.error(`   ${functionScope}: FAILED to update balance in ${userTable}. No rows returned.`);
           throw new Error(`Failed to update balance in ${userTable}`);
         }
-        console.log(`   ${functionScope}: Balance updated successfully in ${userTable}. New raw balance: ${updateUserTableResult.rows[0].balance}`);
+        const finalBalance = parseFloat(updateUserTableResult.rows[0].balance);
+        console.log(`   ${functionScope}: Balance updated successfully in ${userTable}. New raw balance: ${finalBalance}`);
 
         // 2. Mark trade as completed
         console.log(`   ${functionScope}: Attempting to mark trade ${tradeId} as completed in ${transactionsTable}...`);
@@ -66,19 +67,24 @@ export async function updateWinningTrade(
           newUserTableBalance
         );
 
-        return true;
+        return { success: true, finalBalance: finalBalance };
       } catch (error) {
         await client.query('ROLLBACK');
         console.error(`${functionScope} Error during DB transaction:`, error);
         console.log(`   ${functionScope}: ROLLBACK transaction.`);
-        return false;
+        return { success: false, finalBalance: null };
       }
     });
 
-    return !!result;
+    if (result && result.success !== undefined) {
+      return result;
+    } else {
+      console.error(`${functionScope}: Unexpected result from executeQuery or inner logic.`);
+      return { success: false, finalBalance: null };
+    }
   } catch (error) {
-    console.error(`${functionScope} Fatal error:`, error);
-    return false;
+    console.error(`${functionScope}: Fatal error:`, error);
+    return { success: false, finalBalance: null };
   }
 }
 

@@ -70,19 +70,16 @@ Timestamp: ${new Date().toISOString()}
       const isWin = Math.random() > 0.5;
       let profit;
       let totalAmountToAdd;
-      let newBalance;
       console.log(`РАСЧЕТ ПРОФИТА: Ставка=${tradeAmount}, WinPercentValue=${winPercentValue}, IsWin=${isWin}`);
       if (isWin) {
         profit = tradeAmount * winPercentValue;
         profit = Math.round(profit * 100) / 100;
         totalAmountToAdd = profit;
-        newBalance = currentBalance + profit;
       } else {
         profit = -Math.abs(tradeAmount);
         totalAmountToAdd = 0;
-        newBalance = currentBalance;
       }
-      console.log(`DEBUG: currentBalance=${currentBalance}, tradeAmount=${tradeAmount}, winPercentValue=${winPercentValue}, profit=${profit}, totalAmountToAdd=${totalAmountToAdd}, newBalance=${newBalance}`);
+      console.log(`DEBUG: currentBalance=${currentBalance}, tradeAmount=${tradeAmount}, winPercentValue=${winPercentValue}, profit=${profit}, totalAmountToAdd=${totalAmountToAdd}`);
       
       if (profit > tradeAmount * 2) {
         console.error(`ОШИБКА: ПРОФИТ (${profit}) СЛИШКОМ БОЛЬШОЙ ДЛЯ СТАВКИ (${tradeAmount})! win_percent=${winPercentValue}, raw_win_percent=${rawWinPercent}`);
@@ -100,12 +97,12 @@ Original Stake: ${tradeAmount.toFixed(2)} USDT
 Win Percent Used: ${winPercentValue} (${winPercentValue > 1 ? winPercentValue + '%' : winPercentValue * 100 + '%' })
 Profit Amount: ${profit.toFixed(2)} USDT
 Total Amount to Add: ${totalAmountToAdd.toFixed(2)} USDT (Original Stake + Profit)
-New Balance: ${newBalance} USDT
+New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
 ==============================
       `);
       
       // КАПС-ЛОГ ДЛЯ ТЕРМІНАЛУ
-      const adminLog = `\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: ${newBalance} USDT\n==============================\n`;
+      const adminLog = `\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}\n==============================\n`;
       console.log(adminLog);
 
       // Додаю admin_log у trade_logs
@@ -131,53 +128,38 @@ New Balance: ${newBalance} USDT
         client.release();
         
         console.log(`[MANUAL-CLOSE] Використовуємо спеціалізовану функцію для оновлення балансу`);
-        console.log(`ПРОВЕРКА РАСЧЕТОВ: Текущий баланс: ${currentBalance}, Профит: ${profit}, Ожидаемый баланс: ${currentBalance + profit}`);
-        const updateSuccess = await updateWinningTrade(
+        
+        const updateResult = await updateWinningTrade(
           user_id,
           trade_id,
           tradeAmount,  // Початкова ставка
           profit        // Прибуток
         );
         
-        if (updateSuccess) {
-          // Reconnect to get the latest balance *after* the update
-          const finalClient = await pool.connect();
-          let finalBalance = null;
+        if (updateResult.success) {
+          const finalBalance = updateResult.finalBalance;
+          console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено. Фінальний баланс: ${finalBalance}`);
+
+          // Log to trade_logs using the final balance returned
+          const logClient = await pool.connect(); // Need a client to log
           try {
-              const finalBalanceResult = await finalClient.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-              if (finalBalanceResult.rows.length > 0) {
-                   finalBalance = parseFloat(finalBalanceResult.rows[0].balance);
-              }
-               // Log the successful update and final balance
-              console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено через спеціалізовану функцію. Фінальний баланс: ${finalBalance}`);
-  
-              // Log to trade_logs (use finalBalance if available, otherwise use calculated newBalance as fallback for logging)
-              await finalClient.query(`
-                  INSERT INTO trade_logs (
-                    user_id, trade_id, trade_type, amount, profit, 
-                    previous_balance, new_balance, is_win, admin_log
-                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-              `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-                  currentBalance, finalBalance ?? newBalance, isWin, adminLog]); // Log finalBalance
-  
-          } catch (readError) {
-               console.error("[MANUAL-CLOSE] Error reading final balance after update:", readError);
-               // Log to trade_logs using calculated balance as fallback
-               await finalClient.query(`
-                  INSERT INTO trade_logs (
-                    user_id, trade_id, trade_type, amount, profit, 
-                    previous_balance, new_balance, is_win, admin_log
-                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-               `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-                  currentBalance, newBalance, isWin, adminLog]);
+             await logClient.query(`
+                INSERT INTO trade_logs (
+                  user_id, trade_id, trade_type, amount, profit, 
+                  previous_balance, new_balance, is_win, admin_log
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+                currentBalance, finalBalance, isWin, adminLog.replace('{БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}', String(finalBalance))]); // Update adminLog placeholder
+          } catch (logError) {
+             console.error("[MANUAL-CLOSE] Error logging trade after successful update:", logError);
           } finally {
-              finalClient.release();
+             logClient.release();
           }
   
           return NextResponse.json({ 
             message: "Trade closed successfully",
             balance_updated: true,
-            new_balance: finalBalance ?? newBalance // Return the actual final balance
+            new_balance: finalBalance // Return the actual final balance
           }, { status: 200 });
         } else {
           console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію updateWinningTrade`);
