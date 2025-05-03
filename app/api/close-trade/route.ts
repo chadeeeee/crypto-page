@@ -54,10 +54,7 @@ Timestamp: ${new Date().toISOString()}
           const rawWinPercent = settingsResult.rows[0].win_percent;
           let parsedWinPercent = parseFloat(rawWinPercent);
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
-            if (parsedWinPercent > 1) {
-              parsedWinPercent = parsedWinPercent / 100;
-            }
-            winPercentValue = parsedWinPercent;
+            winPercentValue = parsedWinPercent / 100;
           }
         }
       } catch (settingsError) {
@@ -81,6 +78,7 @@ Timestamp: ${new Date().toISOString()}
         totalAmountToAdd = 0;
         newBalance = currentBalance;
       }
+      console.log(`DEBUG: currentBalance=${currentBalance}, tradeAmount=${tradeAmount}, winPercentValue=${winPercentValue}, profit=${profit}, totalAmountToAdd=${totalAmountToAdd}, newBalance=${newBalance}`);
       
       // Более подробное логирование
       console.log(`
