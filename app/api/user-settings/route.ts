@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       // Если в таблице нет данных, возвращаем значения по умолчанию
       settings = {
         user_id: userId,
-        win_percent: 80, // Значение по умолчанию
+        win_percent: 0.8, // Значение по умолчанию
         minimal_deal: 50, // Значение по умолчанию
         minimal_exchange: 100, // Значение по умолчанию
         minimal_withdraw: 10 // Значение по умолчанию
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { 
         user_id: userIdFromUrl || 'unknown',
-        win_percent: 80,
+        win_percent: 0.8,
         minimal_deal: 50,
         minimal_exchange: 100,
         minimal_withdraw: 10
