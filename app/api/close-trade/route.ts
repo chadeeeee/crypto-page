@@ -46,12 +46,13 @@ Timestamp: ${new Date().toISOString()}
       
       // --- Додано отримання win_percent з таблиці settings --- 
       let winPercentValue = 0.8;
+      let rawWinPercent = null;
       try {
         const settingsResult = await db.query(
           `SELECT win_percent FROM settings`
         );
         if (settingsResult.rows.length > 0) {
-          const rawWinPercent = settingsResult.rows[0].win_percent;
+          rawWinPercent = settingsResult.rows[0].win_percent;
           let parsedWinPercent = parseFloat(rawWinPercent);
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
             winPercentValue = parsedWinPercent / 100;
@@ -79,6 +80,11 @@ Timestamp: ${new Date().toISOString()}
         newBalance = currentBalance;
       }
       console.log(`DEBUG: currentBalance=${currentBalance}, tradeAmount=${tradeAmount}, winPercentValue=${winPercentValue}, profit=${profit}, totalAmountToAdd=${totalAmountToAdd}, newBalance=${newBalance}`);
+      
+      if (profit > tradeAmount * 2) {
+        console.error(`ОШИБКА: ПРОФИТ (${profit}) СЛИШКОМ БОЛЬШОЙ ДЛЯ СТАВКИ (${tradeAmount})! win_percent=${winPercentValue}, raw_win_percent=${rawWinPercent}`);
+        return NextResponse.json({ error: 'Профит слишком большой, сделка не обработана. Проверь win_percent!' }, { status: 500 });
+      }
       
       // Более подробное логирование
       console.log(`
