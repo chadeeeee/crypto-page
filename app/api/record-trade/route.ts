@@ -117,6 +117,7 @@ export async function POST(request: Request) {
         }
         const newBalance = currentBalance - numericAmount;
         console.log(`[record-trade] User ${userId}: Updating balance in ${userTable}: ${currentBalance} -> ${newBalance}`);
+        console.log(`ОТКРЫТИЕ СДЕЛКИ: БЫЛ БАЛАНС ${currentBalance} USDT -> СТАВКА ${numericAmount} USDT -> НОВЫЙ БАЛАНС ${newBalance} USDT`);
         await client.query(
           `UPDATE ${userTable} SET balance = $1 WHERE id = (SELECT MIN(id) FROM ${userTable})`,
           [newBalance]

@@ -44,6 +44,8 @@ Timestamp: ${new Date().toISOString()}
       const balanceResult = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
       const currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
       
+      console.log(`БАЛАНС ДО ЗАКРЫТИЯ СДЕЛКИ: ${currentBalance} USDT - ID сделки: ${trade_id}, Ставка: ${trade_amount}`);
+      
       // --- Додано отримання win_percent з таблиці settings --- 
       let winPercentValue = 0.8;
       let rawWinPercent = null;
@@ -128,6 +130,7 @@ New Balance: ${newBalance} USDT
         client.release();
         
         console.log(`[MANUAL-CLOSE] Використовуємо спеціалізовану функцію для оновлення балансу`);
+        console.log(`ПРОВЕРКА РАСЧЕТОВ: Текущий баланс: ${currentBalance}, Профит: ${profit}, Ожидаемый баланс: ${currentBalance + profit}`);
         const updateSuccess = await updateWinningTrade(
           user_id,
           trade_id,
