@@ -118,10 +118,16 @@ export async function POST(request: Request) {
         const newBalance = currentBalance - numericAmount;
         console.log(`[record-trade] User ${userId}: Updating balance in ${userTable}: ${currentBalance} -> ${newBalance}`);
         console.log(`ОТКРЫТИЕ СДЕЛКИ: БЫЛ БАЛАНС ${currentBalance} USDT -> СТАВКА ${numericAmount} USDT -> НОВЫЙ БАЛАНС ${newBalance} USDT`);
-        await client.query(
+        const updateResult = await client.query(
           `UPDATE ${userTable} SET balance = $1 WHERE id = (SELECT MIN(id) FROM ${userTable})`,
           [newBalance]
         );
+        console.log(`[record-trade] User ${userId}: Результат обновления баланса (строк изменено): ${updateResult.rowCount}`);
+        if (updateResult.rowCount === 0) {
+          console.error(`[record-trade] User ${userId}: БАЛАНС НЕ ОБНОВИЛСЯ! Ошибка или пользователя не существует. Откат транзакции.`);
+          await client.query('ROLLBACK');
+          return { success: false, error: `Не вдалося оновити баланс для ${userId}`, userNotFound: true };
+        }
         console.log(`[record-trade] User ${userId}: Balance updated successfully in ${userTable}.`);
 
         // 2. Розрахувати попередній результат

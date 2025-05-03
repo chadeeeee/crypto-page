@@ -71,6 +71,7 @@ Timestamp: ${new Date().toISOString()}
       let profit;
       let totalAmountToAdd;
       let newBalance;
+      console.log(`РАСЧЕТ ПРОФИТА: Ставка=${tradeAmount}, WinPercentValue=${winPercentValue}, IsWin=${isWin}`);
       if (isWin) {
         profit = tradeAmount * winPercentValue;
         profit = Math.round(profit * 100) / 100;
