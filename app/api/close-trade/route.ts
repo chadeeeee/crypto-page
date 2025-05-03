@@ -139,18 +139,44 @@ New Balance: ${newBalance} USDT
         );
         
         if (updateSuccess) {
-          console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено через спеціалізовану функцію`);
-          await client.query(`
-            INSERT INTO trade_logs (
-              user_id, trade_id, trade_type, amount, profit, 
-              previous_balance, new_balance, is_win, admin_log
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-          `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-              currentBalance, newBalance, isWin, adminLog]);
+          // Reconnect to get the latest balance *after* the update
+          const finalClient = await pool.connect();
+          let finalBalance = null;
+          try {
+              const finalBalanceResult = await finalClient.query(`SELECT balance FROM ${userTable} LIMIT 1`);
+              if (finalBalanceResult.rows.length > 0) {
+                   finalBalance = parseFloat(finalBalanceResult.rows[0].balance);
+              }
+               // Log the successful update and final balance
+              console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено через спеціалізовану функцію. Фінальний баланс: ${finalBalance}`);
+  
+              // Log to trade_logs (use finalBalance if available, otherwise use calculated newBalance as fallback for logging)
+              await finalClient.query(`
+                  INSERT INTO trade_logs (
+                    user_id, trade_id, trade_type, amount, profit, 
+                    previous_balance, new_balance, is_win, admin_log
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+                  currentBalance, finalBalance ?? newBalance, isWin, adminLog]); // Log finalBalance
+  
+          } catch (readError) {
+               console.error("[MANUAL-CLOSE] Error reading final balance after update:", readError);
+               // Log to trade_logs using calculated balance as fallback
+               await finalClient.query(`
+                  INSERT INTO trade_logs (
+                    user_id, trade_id, trade_type, amount, profit, 
+                    previous_balance, new_balance, is_win, admin_log
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+               `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+                  currentBalance, newBalance, isWin, adminLog]);
+          } finally {
+              finalClient.release();
+          }
+  
           return NextResponse.json({ 
             message: "Trade closed successfully",
             balance_updated: true,
-            new_balance: newBalance
+            new_balance: finalBalance ?? newBalance // Return the actual final balance
           }, { status: 200 });
         } else {
           console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію updateWinningTrade`);
@@ -175,12 +201,12 @@ New Balance: ${newBalance} USDT
         const transactionsTable = `transactions_${user_id}`;
         await client.query(`
           UPDATE ${transactionsTable}
-          SET status = 'completed', balance_updated = true
+          SET status = 'completed', balance_updated = false // Set balance_updated to false for loss
           WHERE id = $1
         `, [trade_id]);
         
         client.release();
-        return NextResponse.json({ message: "Trade closed successfully (loss)" }, { status: 200 });
+        return NextResponse.json({ message: "Trade closed successfully (loss)", new_balance: currentBalance }, { status: 200 }); // Return current balance for loss
       }
     } catch (error) {
       console.error("Error closing trade:", error);
