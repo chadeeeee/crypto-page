@@ -150,47 +150,11 @@ New Balance: ${newBalance} USDT
             new_balance: newBalance
           }, { status: 200 });
         } else {
-          console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію, продовжуємо звичайним способом`);
-          // Отримуємо новий клієнт для продовження
-          const newClient = await pool.connect();
-          try {
-            // Оновлюємо баланс напряму
-            await newClient.query(`UPDATE ${userTable} SET balance = $1`, [newBalance]);
-            
-            // Зберігаємо результат у таблицю логів
-            await newClient.query(`
-              CREATE TABLE IF NOT EXISTS trade_logs (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                trade_id TEXT NOT NULL,
-                trade_type TEXT NOT NULL,
-                amount NUMERIC NOT NULL,
-                profit NUMERIC NOT NULL,
-                previous_balance NUMERIC NOT NULL,
-                new_balance NUMERIC NOT NULL,
-                is_win BOOLEAN NOT NULL,
-                admin_log TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-              )
-            `);
-
-            await newClient.query(`
-              INSERT INTO trade_logs (
-                user_id, trade_id, trade_type, amount, profit, 
-                previous_balance, new_balance, is_win, admin_log
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-                currentBalance, newBalance, isWin, adminLog]);
-                
-          } finally {
-            newClient.release();
-          }
-          
+          console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію updateWinningTrade`);
           return NextResponse.json({ 
-            message: "Trade closed successfully (fallback method)",
-            balance_updated: true,
-            new_balance: newBalance
-          }, { status: 200 });
+            error: "Не вдалося оновити баланс через updateWinningTrade",
+            balance_updated: false
+          }, { status: 500 });
         }
       } else {
         // Для програшу просто позначаємо трейд як завершений, баланс не змінюється
