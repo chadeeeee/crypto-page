@@ -13,7 +13,7 @@ export async function updateWinningTrade(
   profitAmount: number
 ): Promise<boolean> {
   const functionScope = `[WIN-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
-  const totalToAdd = stakeAmount + profitAmount;
+  const totalToAdd = profitAmount;
   console.log(`
 🚀🚀🚀 ${functionScope}: Starting updateWinningTrade...`);
   console.log(`   - Stake: ${stakeAmount}, Profit: ${profitAmount}, Total to Add: ${totalToAdd}`);
