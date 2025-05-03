@@ -45,7 +45,7 @@ Timestamp: ${new Date().toISOString()}
       const currentBalance = parseFloat(balanceResult.rows[0].balance) || 0;
       
       // --- Додано отримання win_percent з таблиці settings --- 
-      let winPercentValue = 0.8; // Дефолтне значення
+      let winPercentValue = 0.8;
       try {
         const settingsResult = await db.query(
           `SELECT win_percent FROM settings`
@@ -66,23 +66,22 @@ Timestamp: ${new Date().toISOString()}
       console.log(`[API close-trade] User ${user_id}, Trade ${trade_id}: Using win_percent = ${winPercentValue}`);
       // --- Кінець отримання win_percent ---
       
-      // Розраховуємо прибуток і новий баланс
       const tradeAmount = parseFloat(trade_amount);
-      const isWin = Math.random() > 0.5; // Симуляція перемоги/програшу
-      
-      // --- Використовуємо отриманий winPercentValue --- 
+      const isWin = Math.random() > 0.5;
       let profit;
+      let totalAmountToAdd;
+      let newBalance;
       if (isWin) {
         profit = tradeAmount * winPercentValue;
+        profit = Math.round(profit * 100) / 100;
+        totalAmountToAdd = profit;
+        newBalance = currentBalance + profit;
       } else {
         profit = -Math.abs(tradeAmount);
+        totalAmountToAdd = 0;
+        newBalance = currentBalance;
       }
-      // --- Кінець використання winPercentValue --- 
       
-      // !!! ВАЖЛИВО: При виграші додаємо і початкову ставку, і прибуток !!!
-      const totalAmountToAdd = isWin ? tradeAmount + profit : 0;
-      const newBalance = currentBalance + totalAmountToAdd;
-
       // Более подробное логирование
       console.log(`
 ========= TRADE CLOSED MANUALLY - SERVER SIDE =========

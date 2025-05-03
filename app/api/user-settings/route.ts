@@ -22,16 +22,11 @@ export async function GET(request: Request) {
     if (result.rows.length > 0) {
       settings = {
         user_id: userId,
-        ...result.rows[0]  // Включаем все поля из bot_trade_settings
+        ...result.rows[0]
       };
     } else {
-      // Если в таблице нет данных, возвращаем значения по умолчанию
       settings = {
-        user_id: userId,
-        win_percent: 0.8, // Значение по умолчанию
-        minimal_deal: 50, // Значение по умолчанию
-        minimal_exchange: 100, // Значение по умолчанию
-        minimal_withdraw: 10 // Значение по умолчанию
+        user_id: userId
       };
     }
     
@@ -49,11 +44,7 @@ export async function GET(request: Request) {
     
     return NextResponse.json(
       { 
-        user_id: userIdFromUrl || 'unknown',
-        win_percent: 0.8,
-        minimal_deal: 50,
-        minimal_exchange: 100,
-        minimal_withdraw: 10
+        user_id: userIdFromUrl || 'unknown'
       }
     );
   }
