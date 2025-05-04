@@ -119,6 +119,7 @@ Timestamp: ${new Date().toISOString()}
           profit = tradeAmount;
         }
         
+        // Профит - это только процент от ставки, НЕ суммируем со ставкой
         totalAmountToAdd = profit;
       } else {
         profit = -Math.abs(tradeAmount);

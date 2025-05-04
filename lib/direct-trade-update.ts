@@ -21,10 +21,12 @@ export async function updateWinningTrade(
     return { success: false, finalBalance: null };
   }
   
+  // Строго гарантируем, что к балансу добавляется только профит
   const totalToAdd = parseFloat(profitAmount.toString());
   console.log(`
 🚀🚀🚀 ${functionScope}: Starting updateWinningTrade...`);
-  console.log(`   - Stake: ${stakeAmount}, Profit: ${profitAmount}, Total to Add: ${totalToAdd}`);
+  console.log(`   - Stake: ${stakeAmount}, Profit: ${profitAmount}, Total to Add (ТОЛЬКО ПРОФИТ): ${totalToAdd}`);
+  console.log(`   - ⚠️ ВАЖНО: к балансу добавляется ТОЛЬКО профит (${totalToAdd}), а НЕ сумма сделки + профит`);
   
   try {
     const result = await executeQuery(async (client) => {
