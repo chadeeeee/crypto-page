@@ -15,12 +15,13 @@ export async function updateWinningTrade(
   const functionScope = `[WIN-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
   
   // Валидация входных параметров
+  console.log(`${functionScope} DEBUG - Тип profitAmount: ${typeof profitAmount}, Значение: ${profitAmount}`);
   if (isNaN(profitAmount) || profitAmount <= 0) {
     console.error(`${functionScope} Invalid profit amount: ${profitAmount}`);
     return { success: false, finalBalance: null };
   }
   
-  const totalToAdd = profitAmount;
+  const totalToAdd = parseFloat(profitAmount.toString());
   console.log(`
 🚀🚀🚀 ${functionScope}: Starting updateWinningTrade...`);
   console.log(`   - Stake: ${stakeAmount}, Profit: ${profitAmount}, Total to Add: ${totalToAdd}`);
