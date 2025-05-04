@@ -94,3 +94,25 @@ export async function updateWinningTrade(
 
         // 4. Verify updates
         const verifyUserTable = await client.query(`
+          SELECT balance FROM ${userTable} WHERE id = (SELECT MIN(id) FROM ${userTable})
+        `);
+        
+        const verifiedBalance = parseFloat(verifyUserTable.rows[0].balance);
+        console.log(`   ${functionScope}: Verified final balance: ${verifiedBalance}`);
+        
+        return { success: true, finalBalance: verifiedBalance };
+      } catch (error) {
+        console.error(`   ${functionScope}: Error in transaction:`, error);
+        await client.query('ROLLBACK');
+        console.log(`   ${functionScope}: ROLLBACK transaction due to error.`);
+        return { success: false, finalBalance: null, reason: "transaction_error" };
+      }
+    });
+    
+    logTradeWin(tradeId, stakeAmount, profitAmount, totalToAdd, result.finalBalance || 0);
+    return result;
+  } catch (error) {
+    console.error(`${functionScope}: Critical error in updateWinningTrade:`, error);
+    return { success: false, finalBalance: null, reason: "critical_error" };
+  }
+}
