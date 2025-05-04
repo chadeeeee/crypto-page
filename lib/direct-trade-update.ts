@@ -13,6 +13,13 @@ export async function updateWinningTrade(
   profitAmount: number
 ): Promise<{ success: boolean; finalBalance: number | null }> {
   const functionScope = `[WIN-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
+  
+  // Валидация входных параметров
+  if (isNaN(profitAmount) || profitAmount <= 0) {
+    console.error(`${functionScope} Invalid profit amount: ${profitAmount}`);
+    return { success: false, finalBalance: null };
+  }
+  
   const totalToAdd = profitAmount;
   console.log(`
 🚀🚀🚀 ${functionScope}: Starting updateWinningTrade...`);
@@ -29,9 +36,24 @@ export async function updateWinningTrade(
       try {
         // 1. Update balance in user_{userId} table
         console.log(`   ${functionScope}: Attempting to update balance in ${userTable}...`);
+        
+        // Сначала проверяем текущий баланс
+        const currentBalanceResult = await client.query(`
+          SELECT balance FROM ${userTable} WHERE id = (SELECT MIN(id) FROM ${userTable}) FOR UPDATE
+        `);
+        
+        if (!currentBalanceResult.rows || currentBalanceResult.rows.length === 0) {
+          console.error(`   ${functionScope}: FAILED to read current balance from ${userTable}. No user record found.`);
+          throw new Error(`Failed to find user record in ${userTable}`);
+        }
+        
+        const currentBalance = parseFloat(currentBalanceResult.rows[0].balance);
+        console.log(`   ${functionScope}: Current balance before update: ${currentBalance}`);
+        
+        // Теперь обновляем с гарантией, что баланс >= 0
         const updateUserTableResult = await client.query(`
           UPDATE ${userTable}
-          SET balance = COALESCE(balance::numeric, 0) + $1::numeric
+          SET balance = GREATEST(COALESCE(balance::numeric, 0) + $1::numeric, 0)
           WHERE id = (SELECT MIN(id) FROM ${userTable})
           RETURNING balance
         `, [totalToAdd]);

@@ -24,6 +24,16 @@ export async function GET(request: Request) {
         user_id: userId,
         ...result.rows[0]
       };
+      
+      // Логируем win_percent для диагностики Vercel
+      const rawWinPercent = result.rows[0].win_percent;
+      console.log(`[API /user-settings GET] Raw win_percent from DB: "${rawWinPercent}" (type: ${typeof rawWinPercent})`);
+      
+      // Проверяем тип win_percent и форматирование
+      if (rawWinPercent !== undefined && rawWinPercent !== null) {
+        const parsedWinPercent = parseFloat(rawWinPercent);
+        console.log(`[API /user-settings GET] Parsed win_percent: ${parsedWinPercent} (type: ${typeof parsedWinPercent})`);
+      }
     } else {
       settings = {
         user_id: userId

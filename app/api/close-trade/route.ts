@@ -47,33 +47,78 @@ Timestamp: ${new Date().toISOString()}
       console.log(`БАЛАНС ДО ЗАКРЫТИЯ СДЕЛКИ: ${currentBalance} USDT - ID сделки: ${trade_id}, Ставка: ${trade_amount}`);
       
       // --- Додано отримання win_percent з таблиці settings --- 
-      let winPercentValue = 0.8;
+      let winPercentValue = 0.8; // Default value
       let rawWinPercent = null;
       try {
         const settingsResult = await db.query(
           `SELECT win_percent FROM settings`
         );
+        
         if (settingsResult.rows.length > 0) {
+          // Получаем значение из БД
           rawWinPercent = settingsResult.rows[0].win_percent;
+          console.log(`[VERCEL-DEBUG] Raw win_percent value from DB: "${rawWinPercent}" (type: ${typeof rawWinPercent})`);
+          
+          // Преобразуем в число
           let parsedWinPercent = parseFloat(rawWinPercent);
+          console.log(`[VERCEL-DEBUG] Parsed win_percent: ${parsedWinPercent} (type: ${typeof parsedWinPercent})`);
+          
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 0) {
-            winPercentValue = parsedWinPercent / 100;
+            // ВАЖНО: всегда делим на 100, независимо от значения
+            // Это гарантирует, что 10 станет 0.1, 80 станет 0.8, а 0.8 станет 0.008
+            const normalizedWinPercent = parsedWinPercent / 100;
+            
+            // Проверка на реалистичность - win_percent должен быть между 0.001 и 0.95
+            if (normalizedWinPercent < 0.001) {
+              console.warn(`[API close-trade] Normalized win_percent too small: ${normalizedWinPercent}, using 0.1 instead`);
+              winPercentValue = 0.1; // 10%
+            } else if (normalizedWinPercent > 0.95) {
+              console.warn(`[API close-trade] Normalized win_percent too large: ${normalizedWinPercent}, using 0.8 instead`);
+              winPercentValue = 0.8; // 80%
+            } else {
+              winPercentValue = normalizedWinPercent;
+            }
           }
         }
       } catch (settingsError) {
         console.error(`[API close-trade] Error fetching win_percent for user ${user_id}, using default:`, settingsError);
       }
-      console.log(`[API close-trade] User ${user_id}, Trade ${trade_id}: Using win_percent = ${winPercentValue}`);
+      
+      console.log(`[API close-trade] User ${user_id}, Trade ${trade_id}: Final win_percent = ${winPercentValue} (${winPercentValue * 100}%)`);
       // --- Кінець отримання win_percent ---
       
       const tradeAmount = parseFloat(trade_amount);
+      // Проверка на валидность суммы сделки
+      if (isNaN(tradeAmount) || tradeAmount <= 0) {
+        console.error(`[API close-trade] Invalid trade amount: ${trade_amount}`);
+        return NextResponse.json({ 
+          error: "Неверная сумма сделки", 
+          details: { received_amount: trade_amount }
+        }, { status: 400 });
+      }
+      
       const isWin = Math.random() > 0.5;
       let profit;
       let totalAmountToAdd;
-      console.log(`РАСЧЕТ ПРОФИТА: Ставка=${tradeAmount}, WinPercentValue=${winPercentValue}, IsWin=${isWin}`);
+      
+      console.log(`[API close-trade] РАСЧЕТ ПРОФИТА: Ставка=${tradeAmount}, WinPercentValue=${winPercentValue}, IsWin=${isWin}`);
+      
       if (isWin) {
-        profit = tradeAmount * winPercentValue;
-        profit = Math.round(profit * 100) / 100;
+        // Расчет профита с округлением до 2 знаков
+        profit = Math.round((tradeAmount * winPercentValue) * 100) / 100;
+        
+        // Проверка на адекватность результата
+        if (profit <= 0) {
+          console.error(`[API close-trade] Calculated profit is invalid: ${profit}, using default 10% profit`);
+          profit = Math.round((tradeAmount * 0.1) * 100) / 100; // 10% default
+        }
+        
+        // Дополнительная защита от неразумных профитов
+        if (profit > tradeAmount) {
+          console.warn(`[API close-trade] Profit (${profit}) exceeds trade amount (${tradeAmount}), capping at trade amount`);
+          profit = tradeAmount;
+        }
+        
         totalAmountToAdd = profit;
       } else {
         profit = -Math.abs(tradeAmount);
@@ -85,7 +130,7 @@ Timestamp: ${new Date().toISOString()}
         console.error(`ОШИБКА: ПРОФИТ (${profit}) СЛИШКОМ БОЛЬШОЙ ДЛЯ СТАВКИ (${tradeAmount})! win_percent=${winPercentValue}, raw_win_percent=${rawWinPercent}`);
         return NextResponse.json({ error: 'Профит слишком большой, сделка не обработана. Проверь win_percent!' }, { status: 500 });
       }
-      
+
       // Более подробное логирование
       console.log(`
 ========= TRADE CLOSED MANUALLY - SERVER SIDE =========
@@ -121,7 +166,7 @@ New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
       `);
-
+      
       if (isWin) {
         // ОНОВЛЕНО: Для виграшних трейдів використовуємо спеціалізовану функцію updateWinningTrade
         // Звільняємо клієнта, оскільки updateWinningTrade сама створює підключення
@@ -139,23 +184,23 @@ New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
         if (updateResult.success) {
           const finalBalance = updateResult.finalBalance;
           console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено. Фінальний баланс: ${finalBalance}`);
-
+            
           // Log to trade_logs using the final balance returned
           const logClient = await pool.connect(); // Need a client to log
           try {
              await logClient.query(`
-                INSERT INTO trade_logs (
-                  user_id, trade_id, trade_type, amount, profit, 
+              INSERT INTO trade_logs (
+                user_id, trade_id, trade_type, amount, profit, 
                   previous_balance, new_balance, is_win, admin_log
                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+            `, [user_id, trade_id, trade_type, tradeAmount, profit, 
                 currentBalance, finalBalance, isWin, adminLog.replace('{БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}', String(finalBalance))]); // Update adminLog placeholder
           } catch (logError) {
              console.error("[MANUAL-CLOSE] Error logging trade after successful update:", logError);
           } finally {
              logClient.release();
           }
-  
+          
           return NextResponse.json({ 
             message: "Trade closed successfully",
             balance_updated: true,
