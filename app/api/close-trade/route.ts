@@ -37,7 +37,7 @@ Timestamp: ${new Date().toISOString()}
       if (!tableExists.rows[0].exists) {
         return NextResponse.json({ 
           error: "User table not found" 
-        }, { status: 404 });
+        }, { status: 404 });    
       }
 
       // Отримуємо поточний баланс
