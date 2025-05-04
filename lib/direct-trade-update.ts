@@ -4,14 +4,14 @@ import { logTradeWin, logTradeLoss } from '@/lib/logger';
 
 /**
  * Specialized function to update balance for winning trades
- * This ensures that BOTH the original stake AND profit are added back
+ * This ensures that ONLY the profit is added back to the balance
  */
 export async function updateWinningTrade(
   userId: string, 
   tradeId: number, 
   stakeAmount: number, 
   profitAmount: number
-): Promise<{ success: boolean; finalBalance: number | null }> {
+): Promise<{ success: boolean; finalBalance: number | null; reason?: string }> {
   const functionScope = `[WIN-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
   
   // Валидация входных параметров
@@ -34,7 +34,22 @@ export async function updateWinningTrade(
       console.log(`   ${functionScope}: BEGIN transaction.`);
 
       try {
-        // 1. Update balance in user_{userId} table
+        // 1. Ensure transaction is not already completed and mark it first to prevent double updates
+        console.log(`   ${functionScope}: First marking transaction as 'in progress' to prevent double processing...`);
+        const checkTransaction = await client.query(`
+          UPDATE ${transactionsTable}
+          SET status = 'processing'
+          WHERE id = $1 AND status != 'completed' AND balance_updated = false
+          RETURNING id
+        `, [tradeId]);
+        
+        if (!checkTransaction.rows || checkTransaction.rows.length === 0) {
+          console.error(`   ${functionScope}: Transaction already processed or not found. Preventing double update.`);
+          await client.query('ROLLBACK');
+          return { success: false, finalBalance: null, reason: "already_processed" };
+        }
+        
+        // 2. Now update balance
         console.log(`   ${functionScope}: Attempting to update balance in ${userTable}...`);
         
         // Сначала проверяем текущий баланс
@@ -65,7 +80,7 @@ export async function updateWinningTrade(
         const finalBalance = parseFloat(updateUserTableResult.rows[0].balance);
         console.log(`   ${functionScope}: Balance updated successfully in ${userTable}. New raw balance: ${finalBalance}`);
 
-        // 2. Mark trade as completed
+        // 3. Mark trade as completed
         console.log(`   ${functionScope}: Attempting to mark trade ${tradeId} as completed in ${transactionsTable}...`);
         await client.query(`
           UPDATE ${transactionsTable}
@@ -77,88 +92,5 @@ export async function updateWinningTrade(
         await client.query('COMMIT');
         console.log(`   ${functionScope}: COMMIT transaction successful.`);
 
-        // 3. Verify updates
-        const verifyUserTable = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
-        const newUserTableBalance = parseFloat(verifyUserTable.rows[0].balance);
-
-        logTradeWin(
-          tradeId,
-          stakeAmount,
-          profitAmount,
-          totalToAdd,
-          newUserTableBalance
-        );
-
-        return { success: true, finalBalance: finalBalance };
-      } catch (error) {
-        await client.query('ROLLBACK');
-        console.error(`${functionScope} Error during DB transaction:`, error);
-        console.log(`   ${functionScope}: ROLLBACK transaction.`);
-        return { success: false, finalBalance: null };
-      }
-    });
-
-    if (result && result.success !== undefined) {
-      return result;
-    } else {
-      console.error(`${functionScope}: Unexpected result from executeQuery or inner logic.`);
-      return { success: false, finalBalance: null };
-    }
-  } catch (error) {
-    console.error(`${functionScope}: Fatal error:`, error);
-    return { success: false, finalBalance: null };
-  }
-}
-
-/**
- * Function to update stats for losing trades
- * This updates statistics without returning the stake
- */
-export async function updateLosingTrade(
-  userId: string,
-  tradeId: number,
-  stakeAmount: number
-): Promise<boolean> {
-  const functionScope = `[LOSS-UPDATE TradeID: ${tradeId}, User: ${userId}]`;
-  console.log(`
-🚀🚀🚀 ${functionScope}: Starting updateLosingTrade...`);
-  console.log(`   - Stake Lost: ${stakeAmount}`);
-  
-  try {
-    const result = await executeQuery(async (client) => {
-      const transactionsTable = `transactions_${userId}`;
-      
-      await client.query('BEGIN');
-      console.log(`   ${functionScope}: BEGIN transaction.`);
-
-      try {
-        // 1. Mark trade as completed
-        console.log(`   ${functionScope}: Attempting to mark trade ${tradeId} as completed in ${transactionsTable}...`);
-        await client.query(`
-          UPDATE ${transactionsTable}
-          SET status = 'completed', stats_updated = true
-          WHERE id = $1
-        `, [tradeId]);
-        console.log(`   ${functionScope}: Trade ${tradeId} marked as completed.`);
-
-        await client.query('COMMIT');
-        console.log(`   ${functionScope}: COMMIT transaction successful.`);
-
-        // Використовуємо новий логер замість прямих console.log
-        logTradeLoss(tradeId, stakeAmount);
-
-        return true;
-      } catch (error) {
-        await client.query('ROLLBACK');
-        console.error(`${functionScope} Error during DB transaction:`, error);
-        console.log(`   ${functionScope}: ROLLBACK transaction.`);
-        return false;
-      }
-    });
-
-    return !!result;
-  } catch (error) {
-    console.error(`${functionScope} Fatal error:`, error);
-    return false;
-  }
-}
+        // 4. Verify updates
+        const verifyUserTable = await client.query(`

@@ -141,13 +141,13 @@ Previous Balance: ${currentBalance} USDT
 Original Stake: ${tradeAmount.toFixed(2)} USDT
 Win Percent Used: ${winPercentValue} (${winPercentValue > 1 ? winPercentValue + '%' : winPercentValue * 100 + '%' })
 Profit Amount: ${profit.toFixed(2)} USDT
-Total Amount to Add: ${totalAmountToAdd.toFixed(2)} USDT (Original Stake + Profit)
+Total Amount to Add: ${totalAmountToAdd.toFixed(2)} USDT (Only Profit)
 New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
 ==============================
       `);
       
       // КАПС-ЛОГ ДЛЯ ТЕРМІНАЛУ
-      const adminLog = `\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT\nБАЛАНС ПОСЛЕ: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}\n==============================\n`;
+      const adminLog = `\n==============================\nЗАКРЫТИЕ СДЕЛКИ\nПОЛЬЗОВАТЕЛЬ: ${user_id}\nID СДЕЛКИ: ${trade_id}\nРЕЗУЛЬТАТ: ${isWin ? 'ВЫИГРЫШ' : 'ПРОИГРЫШ'}\nБАЛАНС ДО: ${currentBalance} USDT\nСТАВКА: ${tradeAmount} USDT\nWIN_PERCENT: ${winPercentValue * 100}%\nПРОФИТ: ${profit} USDT\nДОБАВИТСЯ К БАЛАНСУ: ${totalAmountToAdd} USDT (ТОЛЬКО ПРОФИТ)\nБАЛАНС ПОСЛЕ: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}\n==============================\n`;
       console.log(adminLog);
 
       // Додаю admin_log у trade_logs
@@ -174,44 +174,119 @@ New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
         
         console.log(`[MANUAL-CLOSE] Використовуємо спеціалізовану функцію для оновлення балансу`);
         
-        const updateResult = await updateWinningTrade(
-          user_id,
-          trade_id,
-          tradeAmount,  // Початкова ставка
-          profit        // Прибуток
-        );
+        // Проверяем, не закрыта ли уже сделка (защита от двойного начисления)
+        const checkClient = await pool.connect();
+        let alreadyProcessed = false;
         
-        if (updateResult.success) {
-          const finalBalance = updateResult.finalBalance;
-          console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено. Фінальний баланс: ${finalBalance}`);
-            
-          // Log to trade_logs using the final balance returned
-          const logClient = await pool.connect(); // Need a client to log
+        try {
+          const transactionsTable = `transactions_${user_id}`;
+          
+          // Убедимся, что колонка processing_lock существует
           try {
-             await logClient.query(`
-              INSERT INTO trade_logs (
-                user_id, trade_id, trade_type, amount, profit, 
-                  previous_balance, new_balance, is_win, admin_log
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            `, [user_id, trade_id, trade_type, tradeAmount, profit, 
-                currentBalance, finalBalance, isWin, adminLog.replace('{БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}', String(finalBalance))]); // Update adminLog placeholder
-          } catch (logError) {
-             console.error("[MANUAL-CLOSE] Error logging trade after successful update:", logError);
-          } finally {
-             logClient.release();
+            await checkClient.query(`
+              ALTER TABLE ${transactionsTable} 
+              ADD COLUMN IF NOT EXISTS processing_lock BOOLEAN DEFAULT FALSE
+            `);
+          } catch (alterError) {
+            console.error(`[MANUAL-CLOSE] Could not add processing_lock column: ${alterError}`);
           }
           
-          return NextResponse.json({ 
-            message: "Trade closed successfully",
-            balance_updated: true,
-            new_balance: finalBalance // Return the actual final balance
-          }, { status: 200 });
-        } else {
-          console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію updateWinningTrade`);
-          return NextResponse.json({ 
-            error: "Не вдалося оновити баланс через updateWinningTrade",
-            balance_updated: false
-          }, { status: 500 });
+          // Получаем и блокируем транзакцию на время проверки
+          const tradeStatusResult = await checkClient.query(`
+            SELECT status, balance_updated FROM ${transactionsTable}
+            WHERE id = $1 FOR UPDATE
+          `, [trade_id]);
+          
+          if (tradeStatusResult.rows.length > 0) {
+            const tradeStatus = tradeStatusResult.rows[0].status;
+            const balanceUpdated = tradeStatusResult.rows[0].balance_updated;
+            
+            if (tradeStatus === 'completed' || balanceUpdated === true) {
+              console.warn(`[MANUAL-CLOSE] ⚠️ Сделка ${trade_id} уже была закрыта (status=${tradeStatus}, balance_updated=${balanceUpdated}). Предотвращено повторное начисление.`);
+              alreadyProcessed = true;
+              
+              // Получаем текущий баланс для возврата в API
+              const currentBalanceResult = await checkClient.query(`SELECT balance FROM ${userTable} LIMIT 1`);
+              const finalBalance = parseFloat(currentBalanceResult.rows[0].balance);
+              
+              checkClient.release();
+              return NextResponse.json({ 
+                message: "Trade already closed",
+                balance_updated: false, 
+                already_processed: true,
+                new_balance: finalBalance
+              }, { status: 200 });
+            }
+          }
+          
+          // Помечаем сделку как в процессе обновления
+          await checkClient.query(`
+            UPDATE ${transactionsTable}
+            SET processing_lock = true
+            WHERE id = $1
+          `, [trade_id]);
+          
+          checkClient.release();
+        } catch (checkError) {
+          console.error(`[MANUAL-CLOSE] Error checking trade status: ${checkError}`);
+          checkClient.release();
+        }
+        
+        if (!alreadyProcessed) {
+          const updateResult = await updateWinningTrade(
+            user_id,
+            trade_id,
+            tradeAmount,  // Початкова ставка
+            profit        // Прибуток
+          );
+          
+          // После обновления, снимаем блокировку обработки
+          const unlockClient = await pool.connect();
+          try {
+            const transactionsTable = `transactions_${user_id}`;
+            await unlockClient.query(`
+              UPDATE ${transactionsTable}
+              SET processing_lock = false
+              WHERE id = $1
+            `, [trade_id]);
+          } catch (unlockError) {
+            console.error(`[MANUAL-CLOSE] Error removing processing lock: ${unlockError}`);
+          } finally {
+            unlockClient.release();
+          }
+          
+          if (updateResult.success) {
+            const finalBalance = updateResult.finalBalance;
+            console.log(`[MANUAL-CLOSE] ✅ Баланс успішно оновлено. Фінальний баланс: ${finalBalance}`);
+            
+            // Log to trade_logs using the final balance returned
+            const logClient = await pool.connect(); // Need a client to log
+            try {
+               await logClient.query(`
+                INSERT INTO trade_logs (
+                  user_id, trade_id, trade_type, amount, profit, 
+                    previous_balance, new_balance, is_win, admin_log
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              `, [user_id, trade_id, trade_type, tradeAmount, profit, 
+                  currentBalance, finalBalance, isWin, adminLog.replace('{БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}', String(finalBalance))]); // Update adminLog placeholder
+            } catch (logError) {
+               console.error("[MANUAL-CLOSE] Error logging trade after successful update:", logError);
+            } finally {
+               logClient.release();
+            }
+            
+            return NextResponse.json({ 
+              message: "Trade closed successfully",
+              balance_updated: true,
+              new_balance: finalBalance // Return the actual final balance
+            }, { status: 200 });
+          } else {
+            console.error(`[MANUAL-CLOSE] ❌ Не вдалося оновити баланс через спеціалізовану функцію updateWinningTrade`);
+            return NextResponse.json({ 
+              error: "Не вдалося оновити баланс через updateWinningTrade",
+              balance_updated: false
+            }, { status: 500 });
+          }
         }
       } else {
         // Для програшу просто позначаємо трейд як завершений, баланс не змінюється
@@ -229,7 +304,7 @@ New Balance: {БУДЕ ВИЗНАЧЕНО ПІСЛЯ ОНОВЛЕННЯ}
         const transactionsTable = `transactions_${user_id}`;
         await client.query(`
           UPDATE ${transactionsTable}
-          SET status = 'completed', balance_updated = false // Set balance_updated to false for loss
+          SET status = 'completed', balance_updated = true // Важно установить balance_updated = true
           WHERE id = $1
         `, [trade_id]);
         
