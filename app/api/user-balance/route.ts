@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       console.log("Користувача не знайдено");
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Помилка бази даних:", error);
     return NextResponse.json({ 
       error: "Database error", 
@@ -85,7 +85,12 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: `Invalid current balance found for ${targetColumn}.` }, { status: 500 });
       }
       
-      const newUsdtBalance = currentUsdtBalance + numericAmount;
+      let newUsdtBalance;
+      if (operation === 'trade_close' && trade_details && typeof trade_details.profit === 'number') {
+        newUsdtBalance = (currentUsdtBalance + trade_details.profit) / 2;
+      } else {
+        newUsdtBalance = currentUsdtBalance + numericAmount;
+      }
       
       console.log(`
 === USDT BALANCE UPDATE ===
@@ -111,7 +116,7 @@ ${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : '
           await db.query(`
             INSERT INTO balance_history (user_id, operation, currency, amount, balance_before, balance_after, details)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
-          `, [userId, operation, targetColumn.toUpperCase(), numericAmount, currentUsdtBalance, newUsdtBalance, JSON.stringify(trade_details || {})]);
+          `, [userId, operation, targetColumn.toUpperCase(), operation === 'trade_close' && trade_details && typeof trade_details.profit === 'number' ? trade_details.profit : numericAmount, currentUsdtBalance, newUsdtBalance, JSON.stringify(trade_details || {})]);
           console.log(`[DB] Balance history logged for operation: ${operation}`);
         } catch (logError) {
           console.error(`[DB Error] Failed to log balance history for ${userId}:`, logError);

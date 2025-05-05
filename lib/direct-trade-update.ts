@@ -68,22 +68,13 @@ export async function updateWinningTrade(
         const currentBalance = parseFloat(currentBalanceResult.rows[0].balance);
         console.log(`   ${functionScope}: Current balance before update: ${currentBalance}`);
         
-        // Вычисляем промежуточный баланс с добавлением профита
-        const intermediateBalance = currentBalance + totalToAdd;
-        
-        // Делим финальный баланс на 2 после добавления профита
-        const finalBalanceAfterDivision = intermediateBalance / 2;
-        
-        console.log(`   ${functionScope}: Intermediate balance after adding profit: ${intermediateBalance}`);
-        console.log(`   ${functionScope}: Final balance after division by 2: ${finalBalanceAfterDivision}`);
-        
-        // Теперь обновляем с учетом деления на 2
+        // Теперь обновляем с гарантией, что баланс >= 0
         const updateUserTableResult = await client.query(`
           UPDATE ${userTable}
-          SET balance = GREATEST($1::numeric, 0)
+          SET balance = GREATEST(COALESCE(balance::numeric, 0) + $1::numeric, 0)
           WHERE id = (SELECT MIN(id) FROM ${userTable})
           RETURNING balance
-        `, [finalBalanceAfterDivision]);
+        `, [totalToAdd]);
 
         if (!updateUserTableResult.rows || updateUserTableResult.rows.length === 0) {
           console.error(`   ${functionScope}: FAILED to update balance in ${userTable}. No rows returned.`);
