@@ -85,23 +85,13 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: `Invalid current balance found for ${targetColumn}.` }, { status: 500 });
       }
       
-      // Calculate new balance
+      // --- Ділення на 2 для trade_close ---
       let newUsdtBalance: number;
       if (operation === 'trade_close') {
-        // Per user request: divide the final balance by 2 after adding stake+profit
         newUsdtBalance = (currentUsdtBalance + numericAmount) / 2;
-        console.log(`[Balance Calculation] Operation is 'trade_close'. Applying division by 2.`);
-        console.log(`[Balance Calculation] (${currentUsdtBalance} + ${numericAmount}) / 2 = ${newUsdtBalance}`);
+        console.log(`[Balance Calculation] trade_close: (${currentUsdtBalance} + ${numericAmount}) / 2 = ${newUsdtBalance}`);
       } else {
         newUsdtBalance = currentUsdtBalance + numericAmount;
-        console.log(`[Balance Calculation] Operation is '${operation}'. Standard addition.`);
-        console.log(`[Balance Calculation] ${currentUsdtBalance} + ${numericAmount} = ${newUsdtBalance}`);
-      }
-
-      // Ensure balance doesn't go below zero
-      if (newUsdtBalance < 0) {
-          console.warn(`[API Warn] Calculated balance ${newUsdtBalance} is negative. Setting to 0.`);
-          newUsdtBalance = 0;
       }
       
       console.log(`
@@ -111,7 +101,7 @@ Table: ${balancesTable}
 Column: ${targetColumn}
 Current balance: ${currentUsdtBalance.toFixed(8)}
 Amount to add/subtract: ${numericAmount.toFixed(8)} (${operation || 'N/A'})
-Final calculated balance: ${newUsdtBalance.toFixed(8)} // Changed log message
+New balance: ${newUsdtBalance.toFixed(8)}
 ${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : ''}
 ===========================
       `);
@@ -119,7 +109,7 @@ ${trade_details ? `Trade details: ${JSON.stringify(trade_details, null, 2)}` : '
       // Update user's USDT balance
       console.log(`[DB] Updating ${targetColumn} to ${newUsdtBalance} in ${balancesTable}`);
       // Use parameterized query to prevent SQL injection
-      await db.query(`UPDATE ${balancesTable} SET ${targetColumn} = $1`, [newUsdtBalance]); // Use the calculated newUsdtBalance
+      await db.query(`UPDATE ${balancesTable} SET ${targetColumn} = $1`, [newUsdtBalance]);
       console.log(`[DB] ${targetColumn} balance updated successfully for ${userId}.`);
       
       // Log the transaction to balance_history (optional, keep if needed)
