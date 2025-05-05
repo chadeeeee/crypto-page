@@ -26,7 +26,12 @@ export async function POST(request: Request) {
       if (userResult.rows.length > 0) {
         // Користувача знайдено, оновлюємо баланс
         const currentBalance = parseFloat(userResult.rows[0].balance) || 0;
-        const newBalance = currentBalance + parseFloat(amount);
+        let newBalance = currentBalance + parseFloat(amount);
+        
+        // Если операция закрытия сделки, делим баланс на 2
+        if (operation === 'trade_close') {
+          newBalance = newBalance / 2;
+        }
         
         console.log(`
 ========= BALANCE UPDATE =========
@@ -57,6 +62,7 @@ Initial Amount: ${trade_details.initial_amount} USDT
 Result: ${trade_details.is_win ? 'WIN 🟢' : 'LOSS 🔴'}
 Profit: ${trade_details.profit.toFixed(2)} USDT
 Final Amount: ${(trade_details.initial_amount + trade_details.profit).toFixed(2)} USDT
+Final Balance (after division): ${newBalance.toFixed(2)} USDT
 ==============================
           `);
 
