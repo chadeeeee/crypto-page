@@ -64,14 +64,18 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       }
       
       const currentBalance = parseFloat(balanceQuery.rows[0].balance) || 0;
-      const newBalance = currentBalance + amountToAdd;
+      const intermediateBalance = currentBalance + amountToAdd;
+      
+      // Делим баланс на 2 после добавления профита
+      const newBalance = intermediateBalance / 2;
       
       console.log(`
 [DIRECT-UPDATER] Balance update info:
 - User table: ${userTable}
 - Current balance: ${currentBalance.toFixed(2)} USDT
 - Amount to add: ${amountToAdd.toFixed(2)} USDT
-- New balance: ${newBalance.toFixed(2)} USDT
+- Intermediate balance: ${intermediateBalance.toFixed(2)} USDT
+- New balance (after division by 2): ${newBalance.toFixed(2)} USDT
 - IMPORTANT: This includes BOTH the original stake AND the profit for winning trades
       `);
       
@@ -130,9 +134,17 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
       // METHOD 3: Increment approach as last resort
       try {
         console.log(`[DIRECT-UPDATER] Trying method 3 (increment)...`);
+        
+        // Сначала обновляем до промежуточного значения
         await client.query(`
           UPDATE ${userTable} 
           SET balance = balance + ${amountToAdd}
+        `);
+        
+        // Затем делим текущий баланс на 2
+        await client.query(`
+          UPDATE ${userTable} 
+          SET balance = balance / 2
         `);
         
         const verify3Query = await client.query(`SELECT balance FROM ${userTable} LIMIT 1`);
@@ -142,15 +154,15 @@ export async function updateUserBalance(userId: string, amountToAdd: number): Pr
 [DIRECT-UPDATER] Method 3 verification:
 - Original balance: ${currentBalance}
 - Amount added: ${amountToAdd}
-- Expected result: ${currentBalance + amountToAdd}
+- Expected result: ${newBalance}
 - Actual result: ${updated3Balance}
         `);
         
-        if (Math.abs(updated3Balance - (currentBalance + amountToAdd)) < 0.01) {
+        if (Math.abs(updated3Balance - newBalance) < 0.01) {
           console.log(`[DIRECT-UPDATER] ✅ METHOD 3 SUCCESS - Balance updated to ${updated3Balance}`);
           return true;
         } else {
-          console.log(`[DIRECT-UPDATER] ❌ METHOD 3 FAILED - Balance is ${updated3Balance}, expected ${currentBalance + amountToAdd}`);
+          console.log(`[DIRECT-UPDATER] ❌ METHOD 3 FAILED - Balance is ${updated3Balance}, expected ${newBalance}`);
           return false;
         }
       } catch (method3Error) {

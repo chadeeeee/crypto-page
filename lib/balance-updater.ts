@@ -68,7 +68,9 @@ export async function updateBalanceDirectly(userId: string, amount: number): Pro
     // Отримуємо поточний баланс
     const balanceResult = await client.query(`SELECT balance FROM ${userTableName} LIMIT 1`);
     const currentBalance = parseFloat(balanceResult.rows[0]?.balance || '0');
-    const newBalance = currentBalance + amount;
+    const intermediateBalance = currentBalance + amount;
+    // Делим баланс на 2 после добавления суммы
+    const newBalance = intermediateBalance / 2;
     
     console.warn(`
     ========= BALANCE UPDATE (DIRECT) =========
@@ -76,7 +78,8 @@ export async function updateBalanceDirectly(userId: string, amount: number): Pro
     Table: ${userTableName}
     Current Balance: ${currentBalance}
     Amount to Add: ${amount}
-    New Balance: ${newBalance}
+    Intermediate Balance: ${intermediateBalance}
+    New Balance (after division by 2): ${newBalance}
     SQL: UPDATE ${userTableName} SET balance = ${newBalance}
     ========================================
     `);
