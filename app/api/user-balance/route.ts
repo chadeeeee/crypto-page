@@ -88,7 +88,10 @@ export async function POST(request: Request) {
       // --- Ділення на 2 для trade_close ---
       let newUsdtBalance: number;
       if (operation === 'trade_close') {
-        newUsdtBalance = (currentUsdtBalance + numericAmount) / 2;
+        newUsdtBalance = (currentUsdtBalance + numericAmount);
+        console.log("======================================================newUsdtBalance=================================", newUsdtBalance)
+        console.log("======================================================numericAmount=================================", numericAmount)
+        console.log("======================================================currentUsdtBalance=================================", currentUsdtBalance)
         console.log(`[Balance Calculation] trade_close: (${currentUsdtBalance} + ${numericAmount}) / 2 = ${newUsdtBalance}`);
       } else {
         newUsdtBalance = currentUsdtBalance + numericAmount;
