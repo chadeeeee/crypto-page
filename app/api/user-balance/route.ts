@@ -94,7 +94,7 @@ export async function POST(request: Request) {
         console.log("======================================================currentUsdtBalance=================================", currentUsdtBalance)
         console.log(`[Balance Calculation] trade_close: (${currentUsdtBalance} + ${numericAmount}) / 2 = ${newUsdtBalance}`);
       } else {
-        newUsdtBalance = currentUsdtBalance + numericAmount;
+          newUsdtBalance = currentUsdtBalance + numericAmount;
       }
       
       console.log(`

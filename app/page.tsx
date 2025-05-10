@@ -221,6 +221,7 @@ export default function Home({
   const [isWithdrawalAllowed, setIsWithdrawalAllowed] = useState(true)
   const [isClient, setIsClient] = useState(false)
   const [utmParams, setUtmParams] = useState<{ [key: string]: string }>({})
+  const [isPremium, setIsPremium] = useState<boolean>(false)
 
   const [warningDialog, setWarningDialog] = useState<{
     isOpen: boolean
@@ -489,8 +490,26 @@ export default function Home({
       if (localUserId && userId === '0') {
         setUserId(localUserId)
       }
+
+      const premiumFromStorage = localStorage.getItem('premium')
+      if (premiumFromStorage === 'true') setIsPremium(true)
+      else setIsPremium(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!isClient || !userId || userId === '0') return
+    fetch(`/api/user_${userId}?t=${Date.now()}`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data && typeof data.premium !== 'undefined') {
+          setIsPremium(!!data.premium)
+          localStorage.setItem('premium', data.premium ? 'true' : 'false')
+        }
+      })
+      .catch(() => {
+      })
+  }, [isClient, userId])
 
   const getUrlParameters = () => {
     if (!isClient) return {}
@@ -509,48 +528,40 @@ export default function Home({
     const urlParams = getUrlParameters()
     setUtmParams((prev) => ({ ...prev, ...urlParams }))
     
-    // User ID check
     const userIdFromClient = urlParams['user_id'] || localStorage.getItem('user_id') || '0'
     
-    // Verification status - explicitly check URL first, then localStorage
     const verificationFromURL = urlParams['verification']
     const verificationFromStorage = localStorage.getItem('verification')
     const verificationStatusFromClient = 
       verificationFromURL === 'true' || 
       (verificationFromURL === undefined && verificationFromStorage === 'true')
     
-    // Verification hidden - explicitly check URL first, then localStorage
     const verificationHiddenFromURL = urlParams['verification_hidden']
     const verificationHiddenFromStorage = localStorage.getItem('verification_hidden')
     const verificationHiddenFromClient = 
       verificationHiddenFromURL === 'true' || 
       (verificationHiddenFromURL === undefined && verificationHiddenFromStorage === 'true')
     
-    // Withdrawal allowed - explicitly check URL first, then localStorage
     const withdrawalAllowedFromURL = urlParams['withdrawal_allowed']
     const withdrawalAllowedFromStorage = localStorage.getItem('withdrawal_allowed')
     const withdrawalAllowedFromClient = 
       withdrawalAllowedFromURL === 'true' || 
       (withdrawalAllowedFromURL === undefined && withdrawalAllowedFromStorage === 'true')
     
-    // Trading enabled check
     const tradingEnabledFromClient =
       urlParams['trading_enabled'] !== 'false' &&
       localStorage.getItem('trading_enabled') !== 'false'
     
-    // Update banned status in localStorage if in URL
     if (urlParams['banned']) {
       localStorage.setItem('banned', urlParams['banned'])
     }
 
-    // Update state values
     if (urlParams['user_id'] || userId === '0') setUserId(userIdFromClient)
     setIsVerified(verificationStatusFromClient)
     setIsVerificationHidden(verificationHiddenFromClient)
     setIsWithdrawalAllowed(withdrawalAllowedFromClient)
     if (urlParams['trading_enabled']) setIsTradingEnabled(tradingEnabledFromClient)
 
-    // Save to localStorage
     const paramsToSave = {
       utmParams: { ...utmParams, ...urlParams },
       user_id: userIdFromClient,
@@ -566,7 +577,6 @@ export default function Home({
     localStorage.setItem('verification_hidden', verificationHiddenFromClient.toString())
     localStorage.setItem('withdrawal_allowed', withdrawalAllowedFromClient.toString())
     
-    // Сохраняем имя пользователя, если оно есть
     if (urlParams['first_name']) {
       localStorage.setItem('first_name', urlParams['first_name'])
     }
@@ -669,7 +679,6 @@ export default function Home({
   }
 
   const handleWithdraw = () => {
-    // Check both URL parameter and localStorage for withdrawal_allowed
     const withdrawalAllowed = 
       utmParams['withdrawal_allowed'] === 'true' || 
       localStorage.getItem('withdrawal_allowed') === 'true';
@@ -725,11 +734,9 @@ export default function Home({
   }, [isClient, userId])
 
   useEffect(() => {
-    // При завантаженні перевіряємо, чи є прострочені активні трейди
     if (transactions && userId) {
       const now = Date.now();
       
-      // Шукаємо активні трейди, які вже мали закінчитися
       const expiredTrades = transactions.filter(t => 
         t.status === 'active' && parseInt(t.expiry_time) < now
       );
@@ -737,13 +744,12 @@ export default function Home({
       if (expiredTrades.length > 0) {
         console.log(`Знайдено ${expiredTrades.length} прострочених трейдів - запускаємо force check`);
         
-        // Примусово перевіряємо трейди через API
         fetch(`/api/check-trades?userId=${userId}&forceCheck=true`)
           .then(response => response.json())
           .then(data => {
             if (data.processedCount > 0) {
               console.log(`Оброблено ${data.processedCount} прострочених трейдів`);
-              window.location.reload(); // Перезавантаження сторінки для оновлення всіх даних
+              window.location.reload();
             }
           });
       }
@@ -834,21 +840,9 @@ export default function Home({
     return <div className="min-h-screen bg-white flex items-center justify-center"></div>
   }
   
-  // Don't display anything if user is banned
   if (isBanned()) {
     return <div className="min-h-screen bg-white"></div>
   }
-
-  // console.log('Passing cryptos to TradePage:', JSON.stringify(cryptos))
-
-  // console.log(
-  //   '[Render] Рендеринг балансів криптовалют. rawBalanceData:',
-  //   rawBalanceData,
-  //   'cryptos:',
-  //   cryptos,
-  //   'rates:',
-  //   cryptoExchangeRates,
-  // )
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -936,7 +930,6 @@ export default function Home({
                 {homeTranslations.tradingVolume[language]}
               </div>
             </div>
-            {/* Only show verification status if it's not hidden */}
             {!isVerificationHidden && (
               <div className="p-3 rounded bg-ededed">
                 {isVerified ? (
@@ -950,8 +943,15 @@ export default function Home({
                     <div className="text-gray-500 text-sm">Аккаунт не подтвержден</div>
                   </>
                 )}
+                
               </div>
             )}
+            <div className="p-3 rounded bg-ededed">
+              <div className="mt-2 text-gray-900">
+                  {isPremium ? 'Премиум есть' : 'Премиума нет'}
+                </div>
+                <div className="text-gray-500 text-sm">Статус премиума</div>
+            </div>
           </div>
 
           <div className="space-y-3">
