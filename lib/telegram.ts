@@ -44,10 +44,27 @@ export async function sendTelegramMessage(chatId: string | number, text: string)
     });
 
     // ЗАВЖДИ намагаємося прочитати тіло відповіді, навіть при помилці
-    const responseData = await response.json() as TelegramResponse;
+    let responseData: TelegramResponse;
+    try {
+      // Спочатку отримуємо текст відповіді
+      const responseText = await response.text();
+      // Потім намагаємося розпарсити його як JSON
+      try {
+        responseData = responseText ? JSON.parse(responseText) as TelegramResponse : { ok: false };
+      } catch (jsonError) {
+        console.error(`${functionName} Failed to parse response as JSON. Response text:`, responseText);
+        responseData = { 
+          ok: false, 
+          description: `Invalid JSON response: ${responseText.substring(0, 100)}${responseText.length > 100 ? '...' : ''}`
+        };
+      }
+    } catch (textError) {
+      console.error(`${functionName} Failed to read response body:`, textError);
+      responseData = { ok: false, description: 'Failed to read response body' };
+    }
 
     console.log(`${functionName} Telegram API Response Status: ${response.status}`);
-    console.log(`${functionName} Telegram API Response Body: ${JSON.stringify(responseData)}`);
+    console.log(`${functionName} Telegram API Response Body:`, responseData);
 
     // Перевіряємо статус відповіді HTTP АБО поле 'ok' у відповіді Telegram
     if (!responseData.ok) {

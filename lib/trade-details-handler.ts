@@ -28,9 +28,16 @@ export function logSdelkaModeInfo() {
   })
     .then(response => {
       if (!response.ok) {
-        throw new Error(`Failed to fetch user data: ${response.status}`);
+        throw new Error(`HTTP error! Status: ${response.status}`);
       }
-      return response.json();
+      return response.text().then(text => {
+        try {
+          return text ? JSON.parse(text) : {};
+        } catch (error) {
+          console.error("Failed to parse JSON:", error);
+          return {};
+        }
+      });
     })
     .then(data => {
       // Более заметное логирование

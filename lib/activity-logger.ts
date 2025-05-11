@@ -44,30 +44,20 @@ export function logUserActivity(
   const date = new Date();
   const timeString = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}.${date.getMilliseconds().toString().padStart(3, '0')}`;
   
-  // Форматуємо лог для консолі
-//   const formattedMessage = `
-// 🔍 [${timeString}] КОРИСТУВАЧ (${userId}): ${type.toUpperCase()}
-// 📊 Таблиця: ${tableName}
-// 📋 Деталі: ${JSON.stringify(details, null, 2)}
-// -----------------------------`;
-  
-  // Вивід у консоль з різним стилем в залежності від типу
-  // switch(type) {
-  //   case 'error':
-  //     console.error(formattedMessage);
-  //     break;
-  //   case 'trade_open':
-  //   case 'trade_close':
-  //   case 'balance_change':
-  //     console.warn(formattedMessage);
-  //     break;
-  //   default:
-  //     console.log(`%c${formattedMessage}`, 'color: #4a6da7; background: #f0f8ff;');
-  // }
-  
-  // Зберігаємо лог в масиві в локальному сховищі для можливості експорту
   try {
-    const existingLogs = JSON.parse(localStorage.getItem('user_activity_logs') || '[]');
+    let existingLogs = [];
+    try {
+      const logsText = localStorage.getItem('user_activity_logs') || '[]';
+      existingLogs = JSON.parse(logsText);
+      if (!Array.isArray(existingLogs)) {
+        console.error("Stored logs are not an array, resetting");
+        existingLogs = [];
+      }
+    } catch (jsonError) {
+      console.error("Failed to parse stored logs:", jsonError);
+      // Reset logs if parsing fails
+      existingLogs = [];
+    }
     existingLogs.push(activity);
     localStorage.setItem('user_activity_logs', JSON.stringify(existingLogs.slice(-100))); // Зберігаємо останні 100 записів
   } catch (e) {
@@ -305,4 +295,4 @@ export function exportActivityLogs(): void {
   a.click();
   
   URL.revokeObjectURL(url);
-} 
+}

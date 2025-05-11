@@ -129,6 +129,18 @@ Operation type: ${operation}
       newBalance,
       amount
     })
+  }).then(response => {
+    if (!response.ok) {
+      throw new Error(`HTTP error! Status: ${response.status}`);
+    }
+    return response.text().then(text => {
+      try {
+        return text ? JSON.parse(text) : {};
+      } catch (error) {
+        console.error("Failed to parse JSON response:", text);
+        return { error: "Invalid JSON response" };
+      }
+    });
   }).catch(error => {
     console.error("Failed to log transaction:", error);
   });
@@ -172,4 +184,4 @@ Timestamp: ${new Date().toISOString()}
   } catch (error) {
     console.error('Error processing trade:', error);
   }
-} 
+}

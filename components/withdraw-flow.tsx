@@ -42,7 +42,19 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
   useEffect(() => {
     if (open && userId) {
       fetch('/api/minimal-withdraw')
-        .then(response => response.json())
+        .then(response => {
+          if (!response.ok) {
+            throw new Error(`HTTP error! Status: ${response.status}`);
+          }
+          return response.text().then(text => {
+            try {
+              return text ? JSON.parse(text) : {};
+            } catch (error) {
+              console.error("Failed to parse minimal-withdraw response:", error);
+              return {}; // Return empty object as fallback
+            }
+          });
+        })
         .then(data => {
           console.log('Минимальная сумма вывода:', data);
           if (data.minimalWithdraw) {

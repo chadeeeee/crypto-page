@@ -31,7 +31,6 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
         return;
       }
       
-      // Отримуємо налаштування користувача з таблиці settings
       fetch(`/api/user-settings?userId=${userId}&t=${Date.now()}`, { 
         headers: {
           "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -41,51 +40,50 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
       })
       .then(response => {
         if (!response.ok) {
-          throw new Error(`Помилка запиту налаштувань: ${response.status}`);
+          throw new Error(`HTTP error! Status: ${response.status}`);
         }
-        return response.json();
+        return response.text().then(text => {
+          try {
+            return text ? JSON.parse(text) : {};
+          } catch (error) {
+            console.error("Failed to parse user settings:", error);
+            return {}; // Return empty object as fallback
+          }
+        });
       })
       .then(settingsData => {
         console.log("Отримано налаштування користувача (RAW):", JSON.stringify(settingsData));
         
-        // --- Покращена логіка парсингу win_percent ---
-        // Получаем значение win_percent и приводим к строке для безопасности
         const rawWinPercent = String(settingsData.win_percent || '');
         console.log(`Raw win_percent value: ${rawWinPercent}, type: ${typeof rawWinPercent}`);
         
         let parsedWinPercent: number;
         
-        // Если значение содержит %, обрабатываем как процент
         if (rawWinPercent.includes('%')) {
           const numericValue = parseFloat(rawWinPercent.replace('%', ''));
-          parsedWinPercent = numericValue / 100; // Преобразуем в десятичную дробь
+          parsedWinPercent = numericValue / 100;
           console.log(`Parsed win_percent from percentage: ${rawWinPercent} -> ${parsedWinPercent}`);
         } else {
-          // Иначе пробуем обработать как число
           parsedWinPercent = parseFloat(rawWinPercent);
           console.log(`Parsed win_percent as number: ${rawWinPercent} -> ${parsedWinPercent}`);
           
-          // Если значение больше 1, предполагаем что это процент (например, 80 вместо 0.8)
           if (!isNaN(parsedWinPercent) && parsedWinPercent > 1) {
             parsedWinPercent = parsedWinPercent / 100;
             console.log(`Converted large number to decimal: ${parsedWinPercent}`);
           }
         }
 
-        // Проверка на валидность числа (NaN или <= 0)
         if (isNaN(parsedWinPercent) || parsedWinPercent <= 0) {
-          const defaultValue = 0.8; // Стандартное значение - 80%
+          const defaultValue = 0.8;
           console.warn(`win_percent ('${rawWinPercent}') is invalid after parsing or non-positive. Using default value: ${defaultValue}`);
           parsedWinPercent = defaultValue;
         } else {
           console.log(`Final parsed win_percent: ${parsedWinPercent}`);
         }
-        // --- Кінець покращеної логіки ---
         
         console.log("Фінально використовуємо win_percent:", parsedWinPercent);
         setWinPercent(parsedWinPercent);
         
-        // Отримуємо sdelka_mode з таблиці user
         fetch(`/api/user/${userId}?t=${Date.now()}`, { 
           headers: {
             "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -106,24 +104,20 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
           const amount = parseFloat(trade.amount);
           let profit: number;
           
-          // Якщо угода вже закрита, використовуємо збережений result
           if (trade.status === 'completed' && trade.profitLoss !== undefined && !isNaN(Number(trade.profitLoss))) {
             profit = Number(trade.profitLoss);
             console.log(`Використовуємо збережений результат для завершеної угоди: ${String(profit)}`);
           } else {
-            // Для відкритих угод розраховуємо очікуваний результат на основі режиму та win_percent
             if (isWin) {
-              // Используем parsedWinPercent напрямую, так как мы уже привели его к правильному формату (0.XX)
               profit = amount * parsedWinPercent;
               console.log(`Розрахунок прибутку: ${amount} * ${parsedWinPercent} = ${profit}`);
             } else {
-              profit = -amount; // Повна втрата для режиму off
+              profit = -amount;
               console.log(`Режим програшу, втрата всієї суми: -${amount}`);
             }
             console.log(`Розраховуємо потенційний результат для активної угоди (режим ${userData.sdelka_mode}, win_percent=${String(parsedWinPercent)}): ${String(profit)}`);
           }
           
-          // Округлюємо до двох знаків після коми лише якщо profit - це число
           const roundedProfit = typeof profit === 'number' ? Math.round(profit * 100) / 100 : null; 
           
           console.log(`Встановлюємо calculatedResult: ${roundedProfit}`);
@@ -143,15 +137,12 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
     return null;
   }
 
-  // --- Додаємо логування для відладки часу ---
   console.log("TradeDetailsModal received trade:", trade);
   console.log("Timestamp value:", trade.timestamp, typeof trade.timestamp);
   console.log("ExpiryTime value:", trade.expiryTime, typeof trade.expiryTime);
-  // --- Кінець логування ---
 
-  // --- Переносимо форматування часу в окрему функцію для чистоти ---
   const formatDisplayTime = (value: any): string => {
-    const timestamp = Number(value); // Спробуємо перетворити на число
+    const timestamp = Number(value);
     if (timestamp && !isNaN(timestamp) && timestamp > 0) {
       try {
         return new Date(timestamp).toLocaleTimeString([], { 
@@ -161,17 +152,15 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
         });
       } catch (e) {
         console.error("Error formatting time:", value, e);
-        return 'Invalid Date'; // Помилка форматування
+        return 'Invalid Date';
       }
     }
-    return '—'; // Недійсне або відсутнє значення
+    return '—';
   };
-  // --- Кінець змін ---
 
-  // --- Логіка для визначення, яке значення результату показати ---
   const displayProfitLoss = typeof trade.profitLoss === 'number' && !isNaN(Number(trade.profitLoss))
     ? Number(trade.profitLoss)
-    : calculatedResult; // Використовуємо calculatedResult, якщо profitLoss недійсний або відсутній
+    : calculatedResult;
   
   const profitLossText = typeof displayProfitLoss === 'number' && !isNaN(displayProfitLoss)
     ? `${displayProfitLoss >= 0 ? '+' : ''}${displayProfitLoss.toFixed(2)} USDT`
@@ -180,9 +169,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
   const profitLossColor = typeof displayProfitLoss === 'number' && !isNaN(displayProfitLoss)
     ? (displayProfitLoss >= 0 ? 'text-green-500' : 'text-red-500')
     : 'text-gray-500';
-  // --- Кінець логіки результату ---
 
-  // Формула расчета для отображения
   const getProfitFormula = (): string => {
     const amount = parseFloat(trade.amount);
     
@@ -194,7 +181,6 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
         : 'Historical trade result';
     }
     
-    // Всегда показываем формулу как умножение на коэффициент
     return `${amount} × ${winPercent.toFixed(2)} = ${(amount * winPercent).toFixed(2)} USDT`;
   };
 
@@ -232,13 +218,6 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
             <div className="font-medium">{trade.openPrice || '—'}</div>
           </div>
           
-          {/* {trade.status === 'completed' && (
-            <div>
-              <div className="text-gray-500 text-sm">Цена закрытия</div>
-              <div className="font-medium">{trade.closePrice || '—'}</div>
-            </div>
-          )} */}
-          
           <div>
             <div className="text-gray-500 text-sm">{translations.openingTime?.[language] || 'Время открытия'}</div>
             <div className="font-medium">{formatDisplayTime(trade.timestamp)}</div>
@@ -255,21 +234,6 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
               {profitLossText}
             </div>
           </div>
-          
-          {/* Показываем win_percent и формулу расчета */}
-          {/* <div>
-            <div className="text-gray-500 text-sm">Win Percent</div>
-            <div className="font-medium">
-              {winPercent !== null ? (winPercent > 1 ? `${winPercent}%` : `${winPercent * 100}%`) : '—'}
-            </div>
-          </div>
-          
-          <div>
-            <div className="text-gray-500 text-sm">{language === 'ru' ? 'Формула расчета' : 'Calculation Formula'}</div>
-            <div className="font-medium text-sm">
-              {getProfitFormula()}
-            </div>
-          </div> */}
         </div>
 
       </div>

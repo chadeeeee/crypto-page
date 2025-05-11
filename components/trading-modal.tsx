@@ -38,10 +38,17 @@ export function TradingModal({ isOpen, onClose, pair, onTransactionComplete }: T
 
     const fetchCandleData = async () => {
       try {
-        const response = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`
-        )
-        const data = await response.json()
+        let data;
+        try {
+          const response = await fetch(
+            `https://api.binance.com/api/v3/klines?symbol=${pair.base}USDT&interval=1m&limit=100`
+          )
+          const text = await response.text();
+          data = text ? JSON.parse(text) : {};
+        } catch (jsonError) {
+          console.error("Failed to parse candle data response:", jsonError);
+          data = []; // Fallback to empty array
+        }
         const formattedData = data.map((d: any[]) => ({
           time: (d[0] / 1000) as UTCTimestamp,
           open: parseFloat(d[1]),

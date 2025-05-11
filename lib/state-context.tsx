@@ -44,7 +44,13 @@ export const StateProvider = ({ children }: { children: React.ReactNode }) => {
     
     if (savedState) {
       try {
-        const parsedState = JSON.parse(savedState);
+        let parsedState;
+        try {
+          parsedState = JSON.parse(savedState);
+        } catch (e) {
+          console.error("Failed to parse savedState JSON:", e);
+          parsedState = {}; // Fallback to empty object
+        }
         console.log("✅ Successfully parsed state:", parsedState);
         setUserState(parsedState);
       } catch (e) {
@@ -125,4 +131,4 @@ const fetchUserData = async (userId: string) => {
   } catch (error) {
     console.error("❌ Error fetching user data:", error);
   }
-}; 
+};

@@ -13,7 +13,14 @@ export async function calculateTradeResult(userId: string, amount: number): Prom
       throw new Error(`Failed to fetch user settings: ${userSettingsResponse.status}`);
     }
     
-    const userSettings = await userSettingsResponse.json();
+    let userSettings;
+    try {
+      const text = await userSettingsResponse.text();
+      userSettings = text ? JSON.parse(text) : {};
+    } catch (error) {
+      console.error("Failed to parse user settings response:", error);
+      userSettings = {}; // Fallback to default empty object
+    }
     
     const rawWinPercent = userSettings.win_percent;
     let winPercent = parseFloat(rawWinPercent);
@@ -79,4 +86,4 @@ Total Amount: ${totalAmount} USDT
       isWin: false 
     };
   }
-} 
+}

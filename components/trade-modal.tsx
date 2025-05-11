@@ -25,7 +25,12 @@ export function TradeModal({ isOpen, onClose, pair, type }: TradeModalProps) {
   useEffect(() => {
     const savedTransactions = localStorage.getItem('transactions')
     if (savedTransactions) {
-      setTransactions(JSON.parse(savedTransactions))
+      try {
+        setTransactions(JSON.parse(savedTransactions))
+      } catch (error) {
+        console.error("Failed to parse saved transactions:", error);
+        setTransactions([]); // Fallback to empty array
+      }
     }
   }, [])
 

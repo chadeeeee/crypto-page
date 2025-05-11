@@ -12,7 +12,14 @@ export function SdelkaModeDisplay() {
     try {
       const response = await fetch(`/api/user/${userId}?t=${Date.now()}`);
       if (response.ok) {
-        const data = await response.json();
+        let data;
+        try {
+          const text = await response.text();
+          data = text ? JSON.parse(text) : {};
+        } catch (jsonError) {
+          console.error("Failed to parse sdelka mode response:", jsonError);
+          data = {}; // Fallback to empty object
+        }
         setSdelkaMode(data.sdelka_mode || 'off');
         localStorage.setItem('current_sdelka_mode', data.sdelka_mode || 'off');
         console.log(`Режим оновлено: ${data.sdelka_mode}`);
@@ -83,4 +90,4 @@ export function SdelkaModeDisplay() {
       {isLoading && <div className="loading-indicator">Оновлення...</div>}
     </div>
   );
-} 
+}
