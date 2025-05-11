@@ -499,7 +499,7 @@ export default function Home({
 
   useEffect(() => {
     if (!isClient || !userId || userId === '0') return
-    fetch(`/api/user_${userId}?t=${Date.now()}`)
+    fetch(`/api/user/${userId}?t=${Date.now()}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data && typeof data.premium !== 'undefined') {
@@ -943,14 +943,15 @@ export default function Home({
                     <div className="text-gray-500 text-sm">Аккаунт не подтвержден</div>
                   </>
                 )}
-                
               </div>
             )}
             <div className="p-3 rounded bg-ededed">
-              <div className="mt-2 text-gray-900">
+              <div className="text-gray-900">
                   {isPremium ? 'Премиум есть' : 'Премиума нет'}
-                </div>
-                <div className="text-gray-500 text-sm">Статус премиума</div>
+              </div>
+              <div className="text-gray-600 text-sm">
+                Статус премиума
+              </div>
             </div>
           </div>
 

@@ -23,6 +23,7 @@ export async function POST(request: Request) {
       CREATE TABLE IF NOT EXISTS ${userTable} (
         id SERIAL PRIMARY KEY,
         balance NUMERIC DEFAULT 0,
+        premium BOOLEAN DEFAULT FALSE, -- Added premium column
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     // Якщо записів немає, створюємо початковий запис
     if (checkResult.rows[0].count === '0') {
       console.log(`Створення початкового запису для ${userTable}`);
-      await db.query(`INSERT INTO ${userTable} (balance) VALUES (0)`);
+      await db.query(`INSERT INTO ${userTable} (balance, premium) VALUES (0, FALSE)`); // Added premium value
     }
     
     return NextResponse.json({ success: true });
@@ -45,4 +46,4 @@ export async function POST(request: Request) {
       details: error.message 
     }, { status: 500 });
   }
-} 
+}

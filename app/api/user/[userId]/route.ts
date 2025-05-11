@@ -33,40 +33,42 @@ export async function GET(
             id SERIAL PRIMARY KEY,
             balance NUMERIC DEFAULT 0,
             sdelka_mode TEXT DEFAULT 'off',
+            premium BOOLEAN DEFAULT FALSE,
             created_at TIMESTAMP DEFAULT NOW()
           )
         `);
         
         // Додаємо перший запис з режимом 'off' за замовчуванням
         await client.query(`
-          INSERT INTO user_${userId} (balance, sdelka_mode)
-          VALUES (0, 'off')
+          INSERT INTO user_${userId} (balance, sdelka_mode, premium)
+          VALUES (0, 'off', FALSE)
         `);
       }
       
       // Отримуємо дані користувача
-      const userData = await client.query(`
+      const userDataQuery = await client.query(`
         SELECT * FROM user_${userId}
         WHERE id = (SELECT MIN(id) FROM user_${userId})
         LIMIT 1
       `);
       
-      if (userData.rows.length === 0) {
-        // Якщо записів немає, створюємо новий з режимом 'off'
-        await client.query(`
-          INSERT INTO user_${userId} (balance, sdelka_mode)
-          VALUES (0, 'off')
+      let userData = userDataQuery.rows[0];
+
+      if (!userData) {
+        // Якщо записів немає (можливо, таблиця була порожня), створюємо новий
+        const insertResult = await client.query(`
+          INSERT INTO user_${userId} (balance, sdelka_mode, premium)
+          VALUES (0, 'off', FALSE)
           RETURNING *
         `);
-        
-        return {
-          id: 1,
-          balance: "0",
-          sdelka_mode: "off"
-        };
+        userData = insertResult.rows[0];
       }
       
-      return userData.rows[0];
+      // Ensure premium is explicitly returned, defaulting to false if somehow null/undefined
+      return {
+        ...userData,
+        premium: userData.premium === true,
+      };
     });
     
     return NextResponse.json(result);
@@ -116,6 +118,11 @@ export async function PUT(
       // Round to 2 decimal places
       data.balance = Math.round(numBalance * 100) / 100;
     }
+
+    // Validate premium if provided
+    if (data.premium !== undefined && typeof data.premium !== 'boolean') {
+      return NextResponse.json({ error: "Invalid premium value. Must be a boolean." }, { status: 400 });
+    }
     
     // Check if the table exists - similar to the GET method
     const checkTableQuery = `
@@ -125,12 +132,14 @@ export async function PUT(
       );
     `;
     
-    const checkResult = await executeQuery(async (client) => {
-      const tableExists = await client.query(checkTableQuery);
-      return tableExists.rows[0].exists;
+    const tableExists = await executeQuery(async (client) => {
+      const result = await client.query(checkTableQuery);
+      return result.rows[0].exists;
     });
 
-    if (!checkResult) {
+    let updatedUserData;
+
+    if (!tableExists) {
       console.log(`⚠️ Table user_${userId} doesn't exist, creating it...`);
       
       // Define and create the user table
@@ -141,32 +150,33 @@ export async function PUT(
             user_id VARCHAR(255) NOT NULL,
             sdelka_mode VARCHAR(5) DEFAULT 'false',
             balance NUMERIC(15, 2) DEFAULT 0,
+            premium BOOLEAN DEFAULT FALSE,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           );
         `);
         console.log(`✅ Created table user_${userId}`);
       });
       
-      // Insert default data with provided sdelka_mode
-      await executeQuery(async (client) => {
+      // Insert default data with provided values or defaults
+      updatedUserData = await executeQuery(async (client) => {
         const insertQuery = `
-          INSERT INTO user_${userId} (user_id, sdelka_mode, balance)
-          VALUES ($1, $2, $3)
+          INSERT INTO user_${userId} (user_id, sdelka_mode, balance, premium)
+          VALUES ($1, $2, $3, $4)
           RETURNING *;
         `;
         
         const sdelkaMode = data.sdelka_mode || 'false';
         const balance = data.balance !== undefined ? data.balance : 0;
+        const premium = typeof data.premium === 'boolean' ? data.premium : false;
         
-        const insertResult = await client.query(insertQuery, [userId, sdelkaMode, balance]);
-        console.log(`✅ Inserted default data for user_${userId} with sdelka_mode=${sdelkaMode} and balance=${balance}`);
+        const insertResult = await client.query(insertQuery, [userId, sdelkaMode, balance, premium]);
+        console.log(`✅ Inserted default data for user_${userId} with sdelka_mode=${sdelkaMode}, balance=${balance}, premium=${premium}`);
         
-        // Format the balance to 2 decimal places in the response
         const userData = insertResult.rows[0];
         if (userData.balance) {
           userData.balance = Number(userData.balance).toFixed(2);
         }
-        
+        userData.premium = userData.premium === true;
         return userData;
       });
       
@@ -174,7 +184,6 @@ export async function PUT(
       // If table exists, update the record
       console.log(`ℹ️ Table user_${userId} exists, updating data...`);
       
-      // Construct the update query dynamically based on provided fields
       let updateQuery = `UPDATE user_${userId} SET `;
       const queryParams = [];
       let paramIndex = 1;
@@ -191,25 +200,49 @@ export async function PUT(
         queryParams.push(data.balance);
         paramIndex++;
       }
+
+      if (data.premium !== undefined) {
+        if (paramIndex > 1) updateQuery += ', ';
+        updateQuery += `premium = $${paramIndex}`;
+        queryParams.push(data.premium);
+        paramIndex++;
+      }
       
-      updateQuery += ` RETURNING *;`;
-      
-      // Execute update if we have parameters to update
-      const updateResult = await executeQuery(async (client) => {
-        const updateResult = await client.query(updateQuery, queryParams);
-        console.log(`✅ Updated user_${userId} data:`, updateResult.rows[0]);
+      // Only execute update if there are fields to update
+      if (paramIndex > 1) {
+        updateQuery += ` WHERE id = (SELECT MIN(id) FROM user_${userId}) RETURNING *;`;
         
-        // Format the balance to 2 decimal places in the response
-        const userData = updateResult.rows[0];
-        if (userData.balance) {
-          userData.balance = Number(userData.balance).toFixed(2);
-        }
-        
-        return userData;
-      });
-      
-      return updateResult;
+        updatedUserData = await executeQuery(async (client) => {
+          const updateResult = await client.query(updateQuery, queryParams);
+          if (updateResult.rows.length === 0) {
+            console.warn(`⚠️ Update for user_${userId} did not affect any rows.`);
+            const currentData = await client.query(`SELECT * FROM user_${userId} WHERE id = (SELECT MIN(id) FROM user_${userId}) LIMIT 1;`);
+            return currentData.rows[0];
+          }
+          console.log(`✅ Updated user_${userId} data:`, updateResult.rows[0]);
+          
+          const userData = updateResult.rows[0];
+          if (userData.balance) {
+            userData.balance = Number(userData.balance).toFixed(2);
+          }
+          userData.premium = userData.premium === true;
+          return userData;
+        });
+      } else {
+        updatedUserData = await executeQuery(async (client) => {
+            const currentData = await client.query(`SELECT * FROM user_${userId} WHERE id = (SELECT MIN(id) FROM user_${userId}) LIMIT 1;`);
+            const userData = currentData.rows[0];
+            if (userData && userData.balance) {
+                userData.balance = Number(userData.balance).toFixed(2);
+            }
+            if (userData) {
+                userData.premium = userData.premium === true;
+            }
+            return userData;
+        });
+      }
     }
+    return NextResponse.json(updatedUserData);
     
   } catch (error: any) {
     console.error(`❌ Error processing PUT request for user_${userId}:`, error);
@@ -218,4 +251,4 @@ export async function PUT(
       { status: 500 }
     );
   }
-} 
+}
