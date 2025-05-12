@@ -44,6 +44,9 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
   // Ініціалізуємо локальний стан за допомогою початкових даних
   const [cryptos, setCryptos] = useState<Crypto[]>(initialCryptos || []);
 
+  const [minimalDealAmount, setMinimalDealAmount] = useState<number>(100); // Default to 100 until fetched
+  const [isLoadingMinAmount, setIsLoadingMinAmount] = useState<boolean>(true);
+
   useEffect(() => {
     setSelectedAsset(getInitialAsset());
   }, [initialCryptos]);
@@ -54,6 +57,49 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
       setCryptos(initialCryptos);
     }
   }, [initialCryptos]);
+
+  // Add this useEffect to fetch the minimal deal amount when component mounts
+  useEffect(() => {
+    const fetchMinimalDealAmount = async () => {
+      try {
+        setIsLoadingMinAmount(true);
+        const response = await fetch('/api/minimal-deal?t=' + Date.now(), {
+          headers: {
+            'Cache-Control': 'no-store, must-revalidate, no-cache',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`Error fetching minimal deal amount: ${response.status}`);
+        }
+
+        const data = await response.text().then(text => {
+          try {
+            return text ? JSON.parse(text) : {};
+          } catch (error) {
+            console.error("Failed to parse minimal deal response:", error);
+            return { minimalDeal: 100 }; // Fallback to default
+          }
+        });
+
+        if (data.success && typeof data.minimalDeal === 'number') {
+          console.log(`Minimal deal amount fetched: ${data.minimalDeal} USDT`);
+          setMinimalDealAmount(data.minimalDeal);
+        } else {
+          console.warn("Using default minimal deal amount: 100 USDT");
+        }
+      } catch (error) {
+        console.error("Failed to fetch minimal deal amount:", error);
+        // Keep using default value on error
+      } finally {
+        setIsLoadingMinAmount(false);
+      }
+    };
+
+    fetchMinimalDealAmount();
+  }, []);
 
   // Розрахунок балансу напряму, без useMemo
   const getCurrentBalance = () => {
@@ -98,12 +144,12 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
     
     const amountToTrade = parseFloat(tradeAmount);
     
-    // Проверка на минимальную сумму сделки (100 USDT)
-    if (selectedAsset === 'USDT' && amountToTrade < 100) {
-      toast({ 
-        title: "Ошибка", 
-        description: "Минимальная сумма сделки - 100 USDT", 
-        variant: "destructive" 
+    // Update this check to use the fetched minimalDealAmount instead of hard-coded 100
+    if (selectedAsset === 'USDT' && amountToTrade < minimalDealAmount) {
+      toast({
+        title: "Ошибка",
+        description: `Минимальная сумма сделки - ${minimalDealAmount} USDT`,
+        variant: "destructive",
       });
       return;
     }
@@ -119,10 +165,10 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
         const assetPrice = currentAsset.price || 0;
         const usdtEquivalent = amountToTrade * assetPrice;
         
-        if (usdtEquivalent < 100) {
+        if (usdtEquivalent < minimalDealAmount) {
           toast({ 
             title: "Ошибка", 
-            description: `Минимальная сумма сделки - 100 USDT (примерно ${(100 / assetPrice).toFixed(6)} ${selectedAsset})`, 
+            description: `Минимальная сумма сделки - ${minimalDealAmount} USDT (примерно ${(minimalDealAmount / assetPrice).toFixed(6)} ${selectedAsset})`, 
             variant: "destructive" 
           });
           return;
@@ -365,4 +411,4 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
       </Button>
     </div>
   );
-} 
+}

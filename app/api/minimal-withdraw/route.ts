@@ -1,48 +1,73 @@
-import { NextResponse } from 'next/server';
-import db from '@/lib/db';
+import { NextResponse } from "next/server";
+import pgPromise from "pg-promise";
 
-// Добавим функцию для получения курса RUB к USDT
-async function getRubRate(): Promise<number> {
+// Create a pgp instance
+const pgp = pgPromise({ capSQL: true });
+
+// Create a connection function
+const getDb = () => {
+  return pgp({
+    user: "btsetrade",
+    password: "btsetrade",
+    host: "78.27.236.56",
+    port: 5433,
+    database: "btsetrade",
+  });
+};
+
+export async function GET(request: Request) {
   try {
-    const response = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=RUBUSDT');
-    const data = await response.json();
+    const url = new URL(request.url);
+    const timestamp = url.searchParams.get('t') || Date.now();
     
-    if (data && data.price && !isNaN(parseFloat(data.price))) {
-      console.log(`Rate for RUB from Binance: ${data.price} USDT per 1 RUB`);
-      return parseFloat(data.price);
+    console.log(`[${timestamp}] 🔍 API request for minimum withdraw amount`);
+    
+    const db = getDb();
+    const settings = await db.oneOrNone('SELECT minimal_withdraw FROM bot_trade_settings LIMIT 1');
+    
+    if (!settings || settings.minimal_withdraw === undefined || settings.minimal_withdraw === null) {
+      console.error(`[${timestamp}] ❌ Minimum withdraw amount not found in database`);
+      return NextResponse.json({
+        success: false,
+        error: "Minimum withdraw amount not found in database"
+      }, { 
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store, must-revalidate, no-cache',
+          'Pragma': 'no-cache',
+          'Expires': '0',
+        } 
+      });
     }
-  } catch (error) {
-    console.error('Error fetching RUB rate from Binance:', error);
-  }
-  
-  // Fallback rate
-  return 0.011; // примерно 90 RUB за 1 USDT
-}
-
-export async function GET() {
-  try {
-    // Получение минимальной суммы вывода из настроек
-    const settings = await db.query(`SELECT minimal_withdraw FROM bot_trade_settings LIMIT 1`);
-    const minimalWithdrawUsdt = settings.rows.length > 0 ? Number(settings.rows[0].minimal_withdraw) : 1;
     
-    // Конвертация минимальной суммы из USDT в RUB
-    const rubRate = await getRubRate();
-    const minimalWithdrawRub = minimalWithdrawUsdt;
-    
-    console.log(`Минимальная сумма вывода: ${minimalWithdrawUsdt} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`);
+    const minimalWithdraw = Number(settings.minimal_withdraw);
+    console.log(`[${timestamp}] ✅ Minimum withdraw amount: ${minimalWithdraw} USDT`);
     
     return NextResponse.json({
       success: true,
-      minimalWithdraw: minimalWithdrawUsdt,
-      minimalWithdrawRub: minimalWithdrawRub
+      minimalWithdraw: minimalWithdraw,
+      timestamp: timestamp
+    }, {
+      headers: {
+        'Cache-Control': 'no-store, must-revalidate, no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      }
     });
   } catch (error) {
-    console.error("Ошибка при получении минимальной суммы вывода:", error);
+    const timestamp = new URL(request.url).searchParams.get('t') || Date.now();
+    console.error(`[${timestamp}] ❌ Error fetching minimum withdraw amount:`, error);
     return NextResponse.json({ 
       success: false, 
-      error: "Не удалось получить минимальную сумму вывода",
-      minimalWithdraw: 1, // Значение по умолчанию в USDT
-      minimalWithdrawRub: 90 // Значение по умолчанию в RUB (примерно 90 RUB за 1 USDT)
-    }, { status: 500 });
+      error: "Error fetching minimum withdraw amount",
+      timestamp: timestamp
+    }, { 
+      status: 500,
+      headers: {
+        'Cache-Control': 'no-store, must-revalidate, no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      } 
+    });
   }
-} 
+}

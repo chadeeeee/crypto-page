@@ -155,6 +155,7 @@ export default function TradingPairPage() {
   const [rateError, setRateError] = useState<string | null>(null);
   const [isRateLoading, setIsRateLoading] = useState(false);
   const [minimalDealAmount, setMinimalDealAmount] = useState<number>(0);
+  const [isLoadingMinAmount, setIsLoadingMinAmount] = useState<boolean>(true);
   const [showMinimalDealError, setShowMinimalDealError] = useState<boolean>(false);
   const isFetchingBalance = useRef(false);
   const isFetchingRate = useRef(false);
@@ -168,37 +169,144 @@ export default function TradingPairPage() {
     setLanguage(savedLanguage || 'ru')
   }, [])
 
-  useEffect(() => {
-    const fetchPair = async () => {
-      setIsLoading(true)
-      setError(null)
-      try {
-        const response = await fetch('https://api.binance.com/api/v3/ticker/24hr')
-        if (!response.ok) throw new Error('Failed to fetch pair data')
-        const data = await response.json()
-        const binancePair = data.find((p: any) => p.symbol === pairId.split('/')[0] + 'USDT')
-        if (!binancePair) throw new Error(`Pair ${pairId} not found`)
-        const rawPrice = binancePair.lastPrice
-        const parsedPrice = Number.parseFloat(rawPrice)
-        const validPrice = !isNaN(parsedPrice) && parsedPrice > 0 && parsedPrice < 100000 ? parsedPrice : 3000
-        setPair({
-          id: pairId,
-          name: pairId.split('/')[0],
-          base: pairId.split('/')[0],
-          price: validPrice,
-          change: Number.parseFloat(binancePair.priceChangePercent),
-          icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
-          bgColor: 'bg-white',
-        })
-      } catch (error) {
-        console.error('Error fetching pair data:', error)
-        setError('Не вдалося завантажити дані про торгову пару.')
-      } finally {
-        setIsLoading(false)
+  const fetchPairWithFallback = async () => {
+    setIsLoading(true);
+    setError(null);
+    
+    // Try local API first if available
+    try {
+      if (pairId) {
+        const baseCurrency = pairId.split('/')[0];
+        console.log(`Attempting to fetch ${baseCurrency} data from local API first...`);
+        
+        const localResponse = await fetch(`/api/trading-pairs/${baseCurrency}?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+        
+        if (localResponse.ok) {
+          const responseText = await localResponse.text();
+          try {
+            const localData = responseText ? JSON.parse(responseText) : null;
+            if (localData && localData.success && localData.pair) {
+              console.log("Using local API data:", localData.pair);
+              setPair(localData.pair);
+              setIsLoading(false);
+              return;
+            }
+          } catch (jsonError) {
+            console.warn("Failed to parse local API response:", jsonError);
+            // Continue to external API
+          }
+        }
       }
+      
+      // If local API fails or isn't available, try Binance API
+      await fetchPairFromBinance();
+    } catch (error) {
+      // If both fail, use hardcoded fallback data
+      console.error("All pair data sources failed, using fallback data");
+      
+      const fallbackPair = {
+        id: pairId,
+        name: pairId.split('/')[0],
+        base: pairId.split('/')[0],
+        price: 3000, // Default price
+        change: 0,
+        icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
+        bgColor: 'bg-white',
+      };
+      
+      setPair(fallbackPair);
+      setError("Використовуємо резервні дані. Актуальні ціни недоступні.");
+      setIsLoading(false);
     }
-    fetchPair()
-  }, [pairId])
+  };
+  
+  // Original Binance API call moved to separate function
+  const fetchPairFromBinance = async () => {
+    try {
+      console.log(`Fetching pair data for ${pairId}...`);
+      
+      // Check if pairId has valid format
+      if (!pairId || typeof pairId !== 'string') {
+        throw new Error(`Invalid pair ID format: ${pairId}`);
+      }
+      
+      const baseCurrency = pairId.split('/')[0];
+      if (!baseCurrency) {
+        throw new Error(`Could not parse base currency from ${pairId}`);
+      }
+      
+      console.log(`Using base currency: ${baseCurrency}`);
+      
+      const response = await fetch('https://api.binance.com/api/v3/ticker/24hr', {
+        cache: 'no-store',
+        headers: {
+          'Accept': 'application/json'
+        }
+      });
+      
+      if (!response.ok) {
+        console.error(`Binance API responded with status: ${response.status}`);
+        throw new Error(`Binance API error: ${response.status} ${response.statusText}`);
+      }
+      
+      // First get response as text
+      const responseText = await response.text();
+      
+      // Try to parse the response text as JSON
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch (jsonError) {
+        console.error("Failed to parse Binance API response as JSON:", jsonError);
+        console.error("Response text:", responseText.substring(0, 200) + "..."); // Log first 200 chars
+        throw new Error(`Invalid JSON response from Binance API`);
+      }
+      
+      if (!Array.isArray(data)) {
+        console.error("Binance API response is not an array:", typeof data);
+        throw new Error("Unexpected response format from Binance API");
+      }
+      
+      console.log(`Searching for ${baseCurrency}USDT in ${data.length} pairs...`);
+      const binancePair = data.find((p: any) => p.symbol === baseCurrency + 'USDT');
+      
+      if (!binancePair) {
+        throw new Error(`Pair ${baseCurrency}USDT not found in Binance data`);
+      }
+      
+      console.log("Found pair data:", binancePair);
+      
+      const rawPrice = binancePair.lastPrice
+      const parsedPrice = Number.parseFloat(rawPrice)
+      const validPrice = !isNaN(parsedPrice) && parsedPrice > 0 && parsedPrice < 100000 ? parsedPrice : 3000
+      setPair({
+        id: pairId,
+        name: pairId.split('/')[0],
+        base: pairId.split('/')[0],
+        price: validPrice,
+        change: Number.parseFloat(binancePair.priceChangePercent),
+        icon: `https://s2.coinmarketcap.com/static/img/coins/64x64/1.png`,
+        bgColor: 'bg-white',
+      })
+    } catch (error: any) {
+      console.error('Error fetching pair data:', error);
+      // Set more specific error message based on the error type
+      setError(`Не вдалося завантажити дані про торгову пару: ${error.message || 'Невідома помилка'}`);
+    } finally {
+      setIsLoading(false)
+    }
+  };
+
+  useEffect(() => {
+    fetchPairWithFallback();
+  }, [pairId]);
 
   useEffect(() => {
     const fetchCandlestickData = async () => {
@@ -1207,7 +1315,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                         !amount || 
                         Number(amount) <= 0 || 
                         Number(amount) > Number(userBalance) ||
-                        Number(amount) < 100
+                        Number(amount) < minimalDealAmount
                       }
                       className={`w-full py-4 rounded-xl text-white font-medium ${
                         tradeType === 'buy' ? 'bg-emerald-500' : 'bg-[#ef4444]'
@@ -1215,7 +1323,7 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                         !amount || 
                         Number(amount) <= 0 || 
                         Number(amount) > Number(userBalance) ||
-                        Number(amount) < 100
+                        Number(amount) < minimalDealAmount
                           ? 'opacity-50 cursor-not-allowed'
                           : ''
                       }`}
