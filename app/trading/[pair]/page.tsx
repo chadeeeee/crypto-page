@@ -154,7 +154,7 @@ export default function TradingPairPage() {
   const [sdelkaMode, setSdelkaMode] = useState<string>('off')
   const [rateError, setRateError] = useState<string | null>(null);
   const [isRateLoading, setIsRateLoading] = useState(false);
-  const [minimalDealAmount, setMinimalDealAmount] = useState<number>(0);
+  const [minimalDealAmount, setMinimalDealAmount] = useState<number>(70); // Initialize with a reasonable default
   const [isLoadingMinAmount, setIsLoadingMinAmount] = useState<boolean>(true);
   const [showMinimalDealError, setShowMinimalDealError] = useState<boolean>(false);
   const isFetchingBalance = useRef(false);
