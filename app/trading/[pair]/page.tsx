@@ -1238,17 +1238,26 @@ Amount to Add Back: ${amountToAdd.toFixed(2)} USDT
                           type="number"
                           value={amount}
                           onChange={(e) => {
-                            setAmount(e.target.value)
-                            // Проверяем ошибки при изменении суммы
-                            const inputAmount = Number(e.target.value);
-                            
-                            // Проверка баланса
-                            if (inputAmount <= Number(userBalance)) {
-                              setShowError(false)
-                              setBalanceError('')
+                            const inputValue = e.target.value;
+
+                            // Validate the input to ensure it matches the expected pattern
+                            if (!/^\d*\.?\d{0,2}$/.test(inputValue)) {
+                              toast.error('The amount must be a valid number with up to 2 decimal places.');
+                              return;
                             }
-                            
-                            // Проверка минимальной суммы сделки
+
+                            setAmount(inputValue);
+
+                            // Check for errors when the amount changes
+                            const inputAmount = Number(inputValue);
+
+                            // Balance validation
+                            if (inputAmount <= Number(userBalance)) {
+                              setShowError(false);
+                              setBalanceError('');
+                            }
+
+                            // Minimum deal amount validation
                             if (inputAmount >= minimalDealAmount) {
                               setShowMinimalDealError(false);
                             } else {
