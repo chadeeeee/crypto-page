@@ -475,7 +475,7 @@ export default function SettingsPage() {
           <Link href="/" className="text-gray-600 hover:text-gray-900">
             <ChevronLeft className="h-6 w-6" />
           </Link>
-          <h1 className="ml-4 text-xl font-medium text-gray-900">CryptoBiture</h1>
+          <h1 className="ml-4 text-xl font-medium text-gray-900">CryptoBitrue</h1>
         </div>
       </div>
       <Suspense fallback={<div className="min-h-screen bg-white pt-16 p-4">Loading...</div>}>
