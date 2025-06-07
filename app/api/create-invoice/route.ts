@@ -3,7 +3,7 @@ import db from '../../../lib/db';
 // import fetch from 'node-fetch'; // Removed dependency, use global fetch
 const CryptoBotAPI = require('crypto-bot-api');
 
-const TOKEN = process.env.CRYPTOBOT_TOKEN || "370380:AAvOrHATKw8u3BvAcSlbBXMTMH6mBwz1swL";
+const TOKEN = process.env.CRYPTOBOT_TOKEN || "328886:AAx5axuKhmWZvQkHNf55SxrCIwbm1Gkh3FL";
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7755698921:AAES7V3PZNa2Z9u-Z09uvmdDtxqcNDagZMg";
 const client = new CryptoBotAPI(TOKEN);
 
