@@ -130,15 +130,15 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
     
     if (!tradingEnabled) {
       toast({ 
-        title: "Торговля отключена", 
-        description: "В данный момент торговля недоступна для вашего аккаунта", 
+        title: "Торгівля відключена", 
+        description: "В даний момент торгівля недоступна для вашого аккаунта", 
         variant: "destructive" 
       });
       return;
     }
 
     if (!tradeAmount || isNaN(parseFloat(tradeAmount)) || parseFloat(tradeAmount) <= 0) {
-      toast({ title: "Ошибка", description: "Пожалуйста, введите корректную сумму", variant: "destructive" });
+      toast({ title: "Помилка", description: "Будь ласка, введіть коректну суму", variant: "destructive" });
       return;
     }
     
@@ -147,8 +147,8 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
     // Update this check to use the fetched minimalDealAmount instead of hard-coded 100
     if (selectedAsset === 'USDT' && amountToTrade < minimalDealAmount) {
       toast({
-        title: "Ошибка",
-        description: `Минимальная сумма сделки - ${minimalDealAmount} USDT`,
+        title: "Помилка",
+        description: `Мінімальна сума угоди - ${minimalDealAmount} USDT`,
         variant: "destructive",
       });
       return;
@@ -167,8 +167,8 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
         
         if (usdtEquivalent < minimalDealAmount) {
           toast({ 
-            title: "Ошибка", 
-            description: `Минимальная сумма сделки - ${minimalDealAmount} USDT (примерно ${(minimalDealAmount / assetPrice).toFixed(6)} ${selectedAsset})`, 
+            title: "Помилка", 
+            description: `Мінімальна сума угоди - ${minimalDealAmount} USDT (приблизно ${(minimalDealAmount / assetPrice).toFixed(6)} ${selectedAsset})`, 
             variant: "destructive" 
           });
           return;
@@ -177,7 +177,7 @@ export default function TradePage({ currencies = [], initialCryptos = [], userId
     }
     
     if (!userId || userId === "0") {
-       toast({ title: "Ошибка", description: "Пользователь не идентифицирован", variant: "destructive" });
+       toast({ title: "Помилка", description: "Користувач не ідентифікований", variant: "destructive" });
        return;
     }
 

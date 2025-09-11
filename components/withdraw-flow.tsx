@@ -16,7 +16,7 @@ interface WithdrawFlowProps {
   onClose: () => void
   userId: string
   availableBalance: {
-    RUB: number
+    UAH: number
     USDT: number
   }
   language?: 'ru' | 'en'
@@ -25,7 +25,7 @@ interface WithdrawFlowProps {
 export function WithdrawFlow({ open, onClose, userId, availableBalance, language = 'en' }: WithdrawFlowProps) {
   const [step, setStep] = useState<'method' | 'amount'>('method')
   const [withdrawMethod, setWithdrawMethod] = useState<WithdrawMethod>(null)
-  const [selectedCurrency, setSelectedCurrency] = useState<'RUB' | 'USDT'>('RUB')
+  const [selectedCurrency, setSelectedCurrency] = useState<'UAH' | 'USDT'>('UAH')
   const [amount, setAmount] = useState('')
   const [cardNumber, setCardNumber] = useState('')
   const [cardholderName, setCardholderName] = useState('')
@@ -56,7 +56,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
           });
         })
         .then(data => {
-          console.log('Минимальная сумма вывода:', data);
+          console.log('Мінімальна сума виведення:', data);
           if (data.minimalWithdraw) {
             setMinimalWithdraw(data.minimalWithdraw);
           }
@@ -94,7 +94,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
               console.log("✅ RUB balance loaded:", rubValue);
             } else {
               console.warn("⚠️ RUB balance not found in API response");
-              setRubBalance(availableBalance?.RUB || 0);
+              setRubBalance(availableBalance?.UAH || 0);
             }
             
             // Crypto currencies
@@ -108,13 +108,13 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
             }
           } else {
             console.warn("⚠️ No rawData in API response, using props values");
-            setRubBalance(availableBalance?.RUB || 0);
+            setRubBalance(availableBalance?.UAH || 0);
             setUsdtBalance(availableBalance?.USDT || 0);
           }
         })
         .catch((error) => {
           console.error("❌ Error fetching balance for withdraw:", error);
-          setRubBalance(availableBalance?.RUB || 0);
+          setRubBalance(availableBalance?.UAH || 0);
           setUsdtBalance(availableBalance?.USDT || 0);
         });
 
@@ -139,7 +139,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
     if (!open) {
       setStep('method')
       setWithdrawMethod(null)
-      setSelectedCurrency('RUB')
+      setSelectedCurrency('UAH')
       setAmount('')
       setCardNumber('')
       setCardholderName('')
@@ -161,7 +161,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
     }
   }
 
-  const handleMethodSelect = (method: WithdrawMethod, currency: 'RUB' | 'USDT') => {
+  const handleMethodSelect = (method: WithdrawMethod, currency: 'UAH' | 'USDT') => {
     setWithdrawMethod(method)
     setSelectedCurrency(currency)
     setStep('amount')
@@ -176,10 +176,10 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
     const numAmount = parseFloat(value)
     if (!isNaN(numAmount) && numAmount > 0) {
       // Проверяем в зависимости от выбранной валюты
-      if (selectedCurrency === 'RUB' && numAmount < minimalWithdrawRub) {
-        setErrorMessage(`Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB`)
+      if (selectedCurrency === 'UAH' && numAmount < minimalWithdrawRub) {
+        setErrorMessage(`Мінімальна сума виведення: ${minimalWithdrawRub.toFixed(2)} UAH`)
       } else if (selectedCurrency === 'USDT' && numAmount < minimalWithdraw) {
-        setErrorMessage(`Минимальная сумма вывода: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`)
+        setErrorMessage(`Мінімальна сума виведення: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} UAH)`)
       }
     }
   }
@@ -192,16 +192,16 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         console.log('Checking minimal withdrawal amount...');
         const numAmount = parseFloat(amount);
         
-        if (selectedCurrency === 'RUB') {
-          console.log(`Comparing RUB amount ${numAmount} with minimal ${minimalWithdrawRub} RUB`);
+        if (selectedCurrency === 'UAH') {
+          console.log(`Comparing UAH amount ${numAmount} with minimal ${minimalWithdrawRub} UAH`);
           
           if (numAmount < minimalWithdrawRub) {
-            const errorMsg = `Минимальная сумма вывода: ${minimalWithdrawRub.toFixed(2)} RUB`;
+            const errorMsg = `Мінімальна сума виведення: ${minimalWithdrawRub.toFixed(2)} UAH`;
             console.error(errorMsg);
             
             setErrorMessage(errorMsg);
             toast({
-              title: 'Ошибка',
+              title: 'Помилка',
               description: errorMsg,
               variant: 'destructive',
             });
@@ -213,12 +213,12 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
           console.log(`Comparing USDT amount ${numAmount} with minimal ${minimalWithdraw} USDT`);
           
           if (numAmount < minimalWithdraw) {
-            const errorMsg = `Минимальная сумма вывода: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} RUB)`;
+            const errorMsg = `Мінімальна сума виведення: ${minimalWithdraw} USDT (${minimalWithdrawRub.toFixed(2)} UAH)`;
             console.error(errorMsg);
             
             setErrorMessage(errorMsg);
             toast({
-              title: 'Ошибка',
+              title: 'Помилка',
               description: errorMsg,
               variant: 'destructive',
             });
@@ -230,14 +230,14 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
       } catch (minError) {
         console.error('Error checking minimal withdraw amount:', minError);
         // Всегда показываем ошибку, даже если запрос не удался
-        const fallbackMinimalWithdraw = selectedCurrency === 'RUB' ? 90 : 1;
+        const fallbackMinimalWithdraw = selectedCurrency === 'UAH' ? 90 : 1;
         const numAmount = parseFloat(amount);
         
         if (numAmount < fallbackMinimalWithdraw) {
-          const errorMsg = `Минимальная сумма вывода: ${fallbackMinimalWithdraw} ${selectedCurrency}`;
+          const errorMsg = `Мінімальна сума виведення: ${fallbackMinimalWithdraw} ${selectedCurrency}`;
           setErrorMessage(errorMsg);
           toast({
-            title: 'Ошибка',
+            title: 'Помилка',
             description: errorMsg,
             variant: 'destructive',
           });
@@ -261,7 +261,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
           amount: parseFloat(amount),
           currency: selectedCurrency,
           withdrawId,
-          message: `${firstName || localStorage.getItem('first_name') || localUserId} оформил вывод /out_${withdrawId}`
+          message: `${firstName || localStorage.getItem('first_name') || localUserId} оформив вивід /out_${withdrawId}`
         }),
       })
       
@@ -293,11 +293,11 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
         console.error(`Store withdraw failed: ${storeResponse.status} - ${JSON.stringify(responseData)}`);
         
         // Показываем конкретную ошибку от сервера или общее сообщение
-        const errorMsg = responseData.error || 'Не удалось выполнить вывод средств';
+        const errorMsg = responseData.error || 'Не вдалося виконати вивід коштів';
         setErrorMessage(errorMsg);
         
         toast({
-          title: 'Ошибка',
+          title: 'Помилка',
           description: errorMsg,
           variant: 'destructive',
         });
@@ -383,7 +383,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
             <div className="space-y-4">
               <button
                 className="w-full flex items-center justify-between p-4 rounded-xl bg-white hover:bg-gray-50 transition-colors cursor-pointer border border-gray-100"
-                onClick={() => handleMethodSelect('bank_card', 'RUB')}
+                onClick={() => handleMethodSelect('bank_card', 'UAH')}
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center">
@@ -433,7 +433,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                   <span className="text-2xl text-gray-500">₽</span>
                 </div>
                 <div className="text-sm text-gray-500 mt-2">
-                  {translations.available[language]}: {rubBalance.toFixed(2)} RUB
+                  {translations.available[language]}: {rubBalance.toFixed(2)} UAH
                 </div>
                 {errorMessage && (
                   <div className="mt-1 text-sm text-red-500 font-medium">
@@ -449,7 +449,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                     {Number(amount) > rubBalance
                       ? `${translations.insufficientFunds[language]}. ${translations.missing[language]} ${(
                           Number(amount) - rubBalance
-                        ).toFixed(2)} RUB`
+                        ).toFixed(2)} UAH`
                       : translations.sufficientFunds[language]}
                   </div>
                 )}
@@ -626,7 +626,7 @@ export function WithdrawFlow({ open, onClose, userId, availableBalance, language
                 
                 {errorMessage && (
                   <div className="mt-4 p-4 bg-red-100 rounded-xl border border-red-300 text-red-700">
-                    <p className="font-medium">Ошибка:</p>
+                    <p className="font-medium">Помилка:</p>
                     <p>{errorMessage}</p>
                   </div>
                 )}
@@ -645,10 +645,10 @@ function getNetworkAddressPlaceholder(language: 'ru' | 'en' = 'en', network?: Cr
     case 'TRC-20':
       return translations.yourTrc20Address[language];
     case 'BEP-20':
-      return language === 'ru' ? 'Ваш BEP-20 адрес' : 'Your BEP-20 address';
+      return language === 'ru' ? 'Ваша BEP-20 адреса' : 'Your BEP-20 address';
     case 'TON':
-      return language === 'ru' ? 'Ваш TON адрес' : 'Your TON address';
+      return language === 'ru' ? 'Ваша TON адреса' : 'Your TON address';
     default:
-      return language === 'ru' ? 'Ваш криптовалютный адрес' : 'Your cryptocurrency address';
+      return language === 'ru' ? 'Ваша криптовалютная адреса' : 'Your cryptocurrency address';
   }
 }

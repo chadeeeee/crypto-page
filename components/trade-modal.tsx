@@ -63,7 +63,7 @@ export function TradeModal({ isOpen, onClose, pair, type }: TradeModalProps) {
             <ArrowLeft className="h-6 w-6" />
           </button>
           <h2 className="ml-4 text-white text-lg">
-            {type === 'buy' ? 'Вы покупаете' : 'Вы продаете'} {pair.base}
+            {type === 'buy' ? 'Ви купуєте' : 'Ви продаєте'} {pair.base}
           </h2>
         </div>
 
@@ -110,7 +110,7 @@ export function TradeModal({ isOpen, onClose, pair, type }: TradeModalProps) {
                   activeTab === 'active' ? 'text-white' : 'text-gray-400'
                 }`}
               >
-                Активные
+                Активні
               </button>
               <button
                 onClick={() => setActiveTab('all')}
@@ -140,7 +140,7 @@ export function TradeModal({ isOpen, onClose, pair, type }: TradeModalProps) {
                       />
                     </svg>
                   </div>
-                  <div>Нет сделок</div>
+                  <div>Немає угод</div>
                 </div>
               ) : (
                 <div className="w-full space-y-2">
@@ -181,7 +181,7 @@ export function TradeModal({ isOpen, onClose, pair, type }: TradeModalProps) {
               type === 'buy' ? 'bg-emerald-500' : 'bg-red-500'
             }`}
           >
-            {type === 'buy' ? 'Купить' : 'Продать'} {pair.base}
+            {type === 'buy' ? 'Купити' : 'Продати'} {pair.base}
           </button>
         </div>
       </div>

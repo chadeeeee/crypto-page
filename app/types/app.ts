@@ -1,8 +1,8 @@
 import { ReactNode } from "react";
 
 export type Language = "ru" | "en"
-export type CryptoId1 = "rub" | "btc" | "eth"
-export type CurrencyId = "RUB" | "KZT" | "BYN"
+export type CryptoId1 = "uah" | "btc" | "eth"
+export type CurrencyId = "UAH" | "USD" | "EUR"
 export type CryptoId =
   | "BTC"
   | "ETH"
@@ -27,6 +27,7 @@ export type CryptoId =
   | "GRT"
   | "AAVE"
   | "NOT"
+  | "NOTCOIN"
 
 export interface DepositCurrency {
   id: CurrencyId | CryptoId

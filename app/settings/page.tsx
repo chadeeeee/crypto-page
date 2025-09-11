@@ -16,34 +16,34 @@ interface Item {
   isVisible: boolean
 }
 
-const DEFAULT_VISIBLE_CURRENCIES = ["RUB"]
+const DEFAULT_VISIBLE_CURRENCIES = ["UAH"]
 const DEFAULT_VISIBLE_CRYPTOS = ["BTC", "ETH", "USDT"]
 
 const INITIAL_CURRENCIES: Item[] = [
   {
-    id: "RUB",
-    name: "Российский рубль",
-    subtitle: "RUB",
-    symbol: "₽",
-    icon: "₽",
+    id: "UAH",
+    name: "Українська гривня",
+    subtitle: "UAH",
+    symbol: "₴",
+    icon: "₴",
     bgColor: "bg-[#28c281]",
     isVisible: true,
   },
   {
-    id: "KZT",
-    name: "Казахстанский тенге",
-    subtitle: "KZT",
-    symbol: "₸",
-    icon: "₸",
+    id: "USD",
+    name: "Долар США",
+    subtitle: "USD",
+    symbol: "$",
+    icon: "$",
     bgColor: "bg-[#28c281]",
     isVisible: false,
   },
   {
-    id: "BYN",
-    name: "Белорусский рубль",
-    subtitle: "BYN",
-    symbol: "Br",
-    icon: "Br",
+    id: "EUR",
+    name: "Євро",
+    subtitle: "EUR",
+    symbol: "€",
+    icon: "€",
     bgColor: "bg-[#28c281]",
     isVisible: false,
   },
@@ -275,17 +275,17 @@ const translations = {
     en: "Cryptocurrencies",
   },
   currencyNames: {
-    RUB: {
-      ru: "Российский рубль",
-      en: "Russian Ruble",
+    UAH: {
+      ru: "Українська гривня",
+      en: "Ukrainian Hryvnia",
     },
-    KZT: {
-      ru: "Казахстанский тенге",
-      en: "Kazakhstani Tenge",
+    USD: {
+      ru: "Долар США",
+      en: "US Dollar",
     },
-    BYN: {
-      ru: "Белорусский рубль",
-      en: "Belarusian Ruble",
+    EUR: {
+      ru: "Євро",
+      en: "Euro",
     },
   },
   showAll: {

@@ -12,13 +12,13 @@ interface DepositModalProps {
   language: Language
 }
 
-// Для переводов, необходимых при инициализации
+// Для переводів, необхідних при ініціалізації
 const getFiatName = (id: CurrencyId, language: Language = 'ru'): string => {
-  // По умолчанию используем русские названия, если переводы не доступны
+  // За замовчуванням використовуємо українські назви, якщо переклади не доступні
   const defaultNames: Record<CurrencyId, string> = {
-    RUB: 'Российский рубль',
-    KZT: 'Казахстанский тенге',
-    BYN: 'Белорусский рубль'
+    UAH: 'Українська гривня',
+    USD: 'Долар США',
+    EUR: 'Євро'
   };
   
   try {
@@ -30,25 +30,25 @@ const getFiatName = (id: CurrencyId, language: Language = 'ru'): string => {
 
 const FIAT_CURRENCIES: DepositCurrency[] = [
   {
-    id: 'RUB' as const,
-    name: getFiatName('RUB'), // Будет заменено при рендеринге на актуальный перевод
-    symbol: '₽',
-    icon: '/rub-icon.svg',
-    shortName: 'RUB',
+    id: 'UAH' as const,
+    name: getFiatName('UAH'), // Будет заменено при рендеринге на актуальный перевод
+    symbol: '₴',
+    icon: '/uah-icon.svg',
+    shortName: 'UAH',
   },
   {
-    id: 'KZT' as const,
-    name: getFiatName('KZT'),
-    symbol: '₸',
-    icon: '/kzt-icon.svg',
-    shortName: 'KZT',
+    id: 'USD' as const,
+    name: getFiatName('USD'),
+    symbol: '$',
+    icon: '/usd-icon.svg',
+    shortName: 'USD',
   },
   {
-    id: 'BYN' as const,
-    name: getFiatName('BYN'),
-    symbol: 'Br',
-    icon: '/byn-icon.svg',
-    shortName: 'BYN',
+    id: 'EUR' as const,
+    name: getFiatName('EUR'),
+    symbol: '€',
+    icon: '/eur-icon.svg',
+    shortName: 'EUR',
   },
 ]
 
@@ -225,18 +225,18 @@ const walletAddresses: Record<string, string> = {
 async function fetchConversionRate(currency: string): Promise<number> {
   if (currency === 'USDT') return 1;
   try {
-    const isFiat = ['RUB', 'KZT', 'BYN'].includes(currency);
+    const isFiat = ['UAH', 'USD', 'EUR'].includes(currency);
     
     // Correcting the symbol format for fiat currencies
-    // For fiat, Binance uses pairs like USDTRUB (not USDTRUB)
-    // RUB/USDT is represented as RUBUSDT on Binance
+    // For fiat, Binance uses pairs like USDTUAH (not USDTUAH)
+    // UAH/USDT is represented as UAHUSDT on Binance
     const symbol = isFiat ? `${currency}USDT` : `${currency}USDT`;
     
     const response = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
     const data = await response.json();
     
-    // For fiat currencies like RUB, we need to calculate how many USDT per 1 RUB
-    // If price is 0.01 USDT per 1 RUB, then the rate is 0.01
+    // For fiat currencies like UAH, we need to calculate how many USDT per 1 UAH
+    // If price is 0.027 USDT per 1 UAH, then the rate is 0.027
     if (isFiat) {
       // For fiat, the rate is directly the price (how many USDT per 1 unit of fiat)
       return parseFloat(data.price);
@@ -247,9 +247,9 @@ async function fetchConversionRate(currency: string): Promise<number> {
   } catch (error) {
     console.error(`Error fetching rate for ${currency}:`, error);
     // Fallback rates
-    if (currency === 'RUB') return 0.011; // 1 RUB ≈ 0.011 USDT
-    if (currency === 'KZT') return 0.0022; // 1 KZT ≈ 0.0022 USDT
-    if (currency === 'BYN') return 0.31; // 1 BYN ≈ 0.31 USDT
+    if (currency === 'UAH') return 0.027; // 1 UAH ≈ 0.027 USDT
+    if (currency === 'USD') return 1; // 1 USD ≈ 1 USDT
+    if (currency === 'EUR') return 1.1; // 1 EUR ≈ 1.1 USDT
     return 0;
   }
 }
@@ -495,10 +495,10 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
       const displayAmount = parseFloat(amount);
       const estimatedFinalAmount = Math.floor(parseFloat(amount) / 10) * 10; // Округлення до найближчих 10
       
-      // Многоязычное сообщение
+      // Багатомовне повідомлення
       const userMessage = language === 'ru' 
-        ? `Вы пополняете <code>${formattedUsdt} RUB</code> с помощью Crypto Bot. Нажмите кнопку ниже для продолжения` 
-        : `You're depositing <code>${formattedUsdt} RUB</code> via Crypto Bot. Click the button below to continue`;
+        ? `Ви поповнюєте <code>${formattedUsdt} UAH</code> за допомогою Crypto Bot. Натисніть кнопку нижче для продовження` 
+        : `You're depositing <code>${formattedUsdt} UAH</code> via Crypto Bot. Click the button below to continue`;
       
       return (
         <div className="flex flex-col items-center justify-center h-full p-4">
@@ -519,7 +519,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
               className="text-gray-800 text-lg break-all"
               style={{ wordBreak: 'break-all', overflowWrap: 'break-word' }}
             >
-              {address || (language === 'ru' ? 'Адрес не найден' : 'Address not found')}
+              {address || (language === 'ru' ? 'Адреса не знайдена' : 'Address not found')}
             </p>
           </div>
           <button
@@ -534,7 +534,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
           </button>
           <div>
             <div className="text-sm text-black text-3xl">
-              <p className="text-xl font-semibold">{translations.copy?.[language] || 'Copy'}</p>
+              <p className="text-xl font-semibold">{translations.copy?.[language] || 'Копіювати'}</p>
             </div>
           </div>
         </div>
@@ -569,7 +569,7 @@ export function DepositModal({ isOpen, onClose, language }: DepositModalProps) {
         </div> */}
       </div>
 
-      {selectedCurrency && ['RUB', 'KZT', 'BYN'].includes(selectedCurrency.id) && (
+      {selectedCurrency && ['UAH', 'USD', 'EUR'].includes(selectedCurrency.id) && (
         <div className="grid grid-cols-4 gap-2 mb-6">
           {[5000, 10000, 15000, 25000].map((value) => (
             <button

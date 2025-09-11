@@ -11,7 +11,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { homeTranslations } from '@/utils/home-translations'
 import { WithdrawModal } from '@/components/withdraw-modal'
 import { WarningDialog } from '@/components/warning-dialog'
-import type { CryptoId, Currency, Crypto } from '@/app/types/app'
+import type { CryptoId, Currency, Crypto, CurrencyId } from '@/app/types/app'
 import type React from 'react'
 import { TradeDetailsModal } from '@/components/trade-details-modal'
 import { useUserState } from '@/lib/state-context'
@@ -36,32 +36,30 @@ declare global {
   }
 }
 
-type CurrencyId = 'RUB' | 'KZT' | 'BYN'
-
-const DEFAULT_VISIBLE: CurrencyId[] = ['RUB']
+const DEFAULT_VISIBLE: CurrencyId[] = ['UAH']
 const DEFAULT_VISIBLE_CRYPTO: CryptoId[] = ['BTC', 'ETH', 'USDT']
 
 const INITIAL_CURRENCIES: Omit<Currency, 'rate' | 'balance' | 'name' | 'isVisible'>[] = [
   {
-    id: 'RUB',
-    symbol: '₽',
+    id: 'UAH' as CurrencyId,
+    symbol: '₴',
     bgColor: 'bg-[#28c281]',
     textColor: 'text-white',
-    icon: '/images/rub-icon.svg',
+    icon: '/images/uah-icon.svg',
   },
   {
-    id: 'KZT',
-    symbol: '₸',
+    id: 'USD' as CurrencyId,
+    symbol: '$',
     bgColor: 'bg-[#28c281]',
     textColor: 'text-white',
-    icon: '/images/kzt-icon.svg',
+    icon: '/images/usd-icon.svg',
   },
   {
-    id: 'BYN',
-    symbol: 'Br',
+    id: 'EUR' as CurrencyId,
+    symbol: '€',
     bgColor: 'bg-[#28c281]',
     textColor: 'text-white',
-    icon: '/images/byn-icon.svg',
+    icon: '/images/eur-icon.svg',
   },
 ]
 
@@ -97,10 +95,10 @@ const INITIAL_CRYPTOS: Omit<Crypto, 'balance' | 'price' | 'change' | 'name' | 'i
 ]
 
 // Fallback rates for frontend display (should ideally match backend)
-const FALLBACK_RATES_FRONTEND = {
-  RUB: 0.011,
-  KZT: 0.0022,
-  BYN: 0.31,
+const FALLBACK_RATES_FRONTEND: { [key: string]: number } = {
+  UAH: 0.025, // курс до долара
+  USD: 1,
+  EUR: 1.08,
   BTC: 62000,
   ETH: 3000,
   SOL: 150,
@@ -113,16 +111,16 @@ const FALLBACK_RATES_FRONTEND = {
 
 const getFullCurrencyData = (id: CurrencyId): Currency => {
   const base = INITIAL_CURRENCIES.find((c) => c.id === id) || {
-    id: 'RUB',
+    id: 'UAH' as CurrencyId,
     symbol: '?',
     bgColor: 'bg-gray-500',
     textColor: 'text-black',
     icon: '',
   }
-  const names = {
-    RUB: 'Российский рубль',
-    KZT: 'Казахстанский тенге',
-    BYN: 'Белорусский рубль',
+  const names: Record<CurrencyId, string> = {
+    UAH: 'Українська гривня',
+    USD: 'Долар США',
+    EUR: 'Євро',
   }
   return {
     ...base,
@@ -209,7 +207,7 @@ export default function Home({
   const [userId, setUserId] = useState<string>('0')
   const [isExchangeOpen, setIsExchangeOpen] = useState(false)
 
-  const fromCurrency: Currency = getFullCurrencyData('RUB')
+  const fromCurrency: Currency = getFullCurrencyData('UAH')
   const toCurrency: Crypto = getFullCryptoData('USDT')
 
   const [language, setLanguage] = useState<Language>('ru')
@@ -234,7 +232,7 @@ export default function Home({
   })
 
   const [currencies, setCurrencies] = useState<Currency[]>(() =>
-    INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id)),
+    INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id as CurrencyId)),
   )
 
   const [cryptos, setCryptos] = useState<Crypto[]>(() =>
@@ -278,7 +276,7 @@ export default function Home({
 
   const { userState, setUserState } = useUserState()
 
-  const [rawBalanceData, setRawBalanceData] = useState({})
+  const [rawBalanceData, setRawBalanceData] = useState<Record<string, string>>({})
 
   const [cryptoExchangeRates, setCryptoExchangeRates] = useState<Record<string, number>>({})
 
@@ -608,19 +606,20 @@ export default function Home({
             return saved as Currency
           })
 
+        // Виправлення додавання дефолтних валют
         DEFAULT_VISIBLE.forEach((id) => {
           if (!currencies.some((c) => c.id === id)) {
-            currencies.push(getFullCurrencyData(id))
+            currencies.push(getFullCurrencyData(id as CurrencyId))
           }
         })
 
         setCurrencies(currencies)
       } catch (e) {
         console.error('Error parsing saved currencies from localStorage', e)
-        setCurrencies(INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id)))
+        setCurrencies(INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id as CurrencyId)))
       }
     } else {
-      setCurrencies(INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id)))
+      setCurrencies(INITIAL_CURRENCIES.map((base) => getFullCurrencyData(base.id as CurrencyId)))
     }
 
     const savedCryptos = localStorage.getItem('cryptos')
@@ -930,7 +929,7 @@ export default function Home({
                 {homeTranslations.tradingVolume[language]}
               </div>
             </div>
-            {!isVerificationHidden && (
+            {/* {!isVerificationHidden && (
               <div className="p-3 rounded bg-ededed">
                 {isVerified ? (
                   <>
@@ -952,7 +951,7 @@ export default function Home({
               <div className="text-gray-600 text-sm">
                 Статус премиума
               </div>
-            </div>
+            </div> */}
           </div>
 
           <div className="space-y-3">
@@ -1091,9 +1090,9 @@ export default function Home({
           onClose={() => setIsWithdrawModalOpen(false)}
           userId={userId}
           availableBalance={{
-            RUB: parseFloat(rawBalanceData['rub'] || '0') || 0,
+            UAH: parseFloat(rawBalanceData['uah'] || '0') || 0,
             USDT: parseFloat(rawBalanceData['usdt'] || '0') || 0,
-          }}
+          } as any}
           language={language}
         />
 

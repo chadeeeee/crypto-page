@@ -188,7 +188,7 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white text-black rounded-xl w-full max-w-sm shadow-md">
         <div className="flex justify-between items-center p-4 border-b">
-          <div className="font-medium text-lg">{translations.dealDetails?.[language] || 'Детали сделки'}</div>
+          <div className="font-medium text-lg">{translations.dealDetails?.[language] || 'Деталі угоди'}</div>
           <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
             <X className="h-5 w-5" />
           </button>
@@ -199,32 +199,32 @@ export function TradeDetailsModal({ isOpen, onClose, trade, onBalanceUpdate, lan
             <div className="text-gray-500 text-sm">{translations.status?.[language] || 'Статус'}</div>
             <div className="font-medium">
               {trade.status === 'active' 
-                ? translations.activeDeal?.[language] || 'Сделка активна' 
-                : translations.closedDeal?.[language] || 'Сделка закрыта'}
+                ? translations.activeDeal?.[language] || 'Угода активна' 
+                : translations.closedDeal?.[language] || 'Угода закрита'}
             </div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">{translations.operationType?.[language] || 'Тип операции'}</div>
+            <div className="text-gray-500 text-sm">{translations.operationType?.[language] || 'Тип операції'}</div>
             <div className="font-medium">
               {trade.type === 'buy' 
                 ? translations.purchase?.[language] || 'Покупка'
-                : translations.sale?.[language] || 'Продажа'}
+                : translations.sale?.[language] || 'Продаж'}
             </div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">{translations.openingPrice?.[language] || 'Цена открытия'}</div>
+            <div className="text-gray-500 text-sm">{translations.openingPrice?.[language] || 'Ціна відкриття'}</div>
             <div className="font-medium">{trade.openPrice || '—'}</div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">{translations.openingTime?.[language] || 'Время открытия'}</div>
+            <div className="text-gray-500 text-sm">{translations.openingTime?.[language] || 'Час відкриття'}</div>
             <div className="font-medium">{formatDisplayTime(trade.timestamp)}</div>
           </div>
           
           <div>
-            <div className="text-gray-500 text-sm">{translations.expiration?.[language] || 'Экспирация'}</div>
+            <div className="text-gray-500 text-sm">{translations.expiration?.[language] || 'Експірація'}</div>
             <div className="font-medium">{formatDisplayTime(trade.expiryTime)}</div>
           </div>
           

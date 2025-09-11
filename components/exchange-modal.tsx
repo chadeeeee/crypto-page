@@ -12,7 +12,7 @@ import { translations } from '@/utils/translations'
 // --- Types ---
 
 type CurrencySymbol =
-  | 'RUB' | 'KZT' | 'BYN'
+  | 'UAH' | 'USD' | 'EUR'
   | 'USDT' | 'USDC' // Stablecoins
   | 'BTC' | 'ETH' | 'TON' | 'BNB' | 'SOL' | 'DOGE' | 'ADA' | 'TRX'
   | 'DOT' | 'LINK' | 'LTC' | 'UNI' | 'ETC' | 'APT' | 'FIL' | 'RENDER'
@@ -98,9 +98,9 @@ const formatBalanceDisplay = (
 // Используем переводы, но оставляем исходный массив доступных валют
 const availableCurrencies: CurrencyInfo[] = [
   // Fiat
-  { symbol: 'RUB', name: 'Российский рубль', icon: null, decimals: 2 },
-  { symbol: 'KZT', name: 'Казахстанский тенге', icon: null, decimals: 2 },
-  { symbol: 'BYN', name: 'Белорусский рубль', icon: null, decimals: 2 },
+  { symbol: 'UAH', name: 'Українська гривня', icon: null, decimals: 2 },
+  { symbol: 'USD', name: 'Долар США', icon: null, decimals: 2 },
+  { symbol: 'EUR', name: 'Євро', icon: null, decimals: 2 },
 
   // Stablecoins
   { symbol: 'USDT', name: 'Tether', icon: 'https://s2.coinmarketcap.com/static/img/coins/64x64/825.png', decimals: 2, bgColor: "bg-white" },
@@ -445,7 +445,7 @@ export function ExchangeModal({
         if (isOpen) {
             console.log('[ExchangeModal] Modal opened/props changed. Resetting form state.');
             // --- Get initial currencies based on props/defaults ---
-            const newFrom = getInitialCurrency(initialFromProp, 'RUB');
+            const newFrom = getInitialCurrency(initialFromProp, 'UAH');
             let newTo = getInitialCurrency(initialToProp, 'USDT');
 
             // Ensure they are different after potential prop changes
@@ -497,7 +497,7 @@ export function ExchangeModal({
         }
         
         // Проверка на минимальную сумму обмена
-        if (from.symbol === 'RUB' && minimalExchange !== null && amountNum < minimalExchange) {
+        if (from.symbol === 'UAH' && minimalExchange !== null && amountNum < minimalExchange) {
             console.log(`[ExchangeModal] Сумма ${amountNum} RUB меньше минимальной ${minimalExchange} RUB`);
             setConvertedAmount(null);
             setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
@@ -506,7 +506,7 @@ export function ExchangeModal({
         }
         
         // Для других валют конвертируем в RUB перед проверкой
-        if (from.symbol !== 'RUB' && minimalExchange !== null) {
+        if (from.symbol !== 'UAH' && minimalExchange !== null) {
             // Для криптовалют используем приблизительный курс к рублю
             let rubEquivalent = 0;
             
@@ -554,7 +554,7 @@ export function ExchangeModal({
             const isStablecoinPair = ['USDT', 'USDC'].includes(from.symbol) && ['USDT', 'USDC'].includes(to.symbol);
             
             // Add special case for RUB to crypto conversions
-            const isRubToCryptoPair = from.symbol === 'RUB' && !['RUB', 'KZT', 'BYN', 'USDT'].includes(to.symbol);
+            const isRubToCryptoPair = from.symbol === 'UAH' && !['UAH', 'USD', 'EUR', 'USDT'].includes(to.symbol);
             
             try {
                 if (isStablecoinPair) {
@@ -567,15 +567,15 @@ export function ExchangeModal({
                     
                     // Add a small delay to simulate API call
                     await new Promise(resolve => setTimeout(resolve, 300));
-                } else if (from.symbol === 'RUB' && to.symbol === 'USDC') {
-                    // Direct conversion for RUB to USDC specifically
-                    console.log(`[ExchangeModal] Using direct RUB-to-USDC conversion`);
-                    
-                    // Hardcoded rate: approximately 90 RUB = 1 USDC
-                    const rubToUsdcRate = 90;
+                } else if (from.symbol === 'UAH' && to.symbol === 'USDC') {
+                    // Direct conversion for UAH to USDC specifically
+                    console.log(`[ExchangeModal] Using direct UAH-to-USDC conversion`);
+
+                    // Hardcoded rate: approximately 90 UAH = 1 USDC
+                    const uahToUsdcRate = 90;
                     const fee = 0.01; // 1% fee
-                    const result = (amountNum / rubToUsdcRate) * (1 - fee);
-                    
+                    const result = (amountNum / uahToUsdcRate) * (1 - fee);
+
                     setConvertedAmount(result.toString());
                     console.log(`[ExchangeModal] Direct RUB-to-USDC conversion: ${amountNum} RUB → ${result} USDC (rate: ${rubToUsdcRate}, fee: ${fee*100}%)`);
                     
@@ -899,7 +899,7 @@ export function ExchangeModal({
         if (minimalExchange !== null) {
             const amountNum = parseFloat(amount || '0');
             
-            if (from.symbol === 'RUB') {
+            if (from.symbol === 'UAH') {
                 if (amountNum < minimalExchange) {
                     console.log(`[ExchangeModal] Продолжение заблокировано: сумма ${amountNum} RUB меньше минимальной ${minimalExchange} RUB`);
                     setRateError(`${translations.minimumExchangeAmount[language]} - ${minimalExchange} ₽`);
@@ -1297,7 +1297,7 @@ export function ExchangeModal({
                           <button
                               onClick={() => setSelectingFor('from')}
                               className="flex items-center gap-3 w-full text-left mb-3 p-2 -ml-2 hover:bg-gray-100 rounded-md transition-colors"
-                              aria-label={`Выбрать валюту для отправки, текущая ${from.name}`}
+                              aria-label={`Вибрати валюту для відправки, поточна ${from.name}`}
                           >
                              <div className={`w-10 h-10 rounded-full flex items-center justify-center ${from.bgColor || 'bg-white'} shadow-sm flex-shrink-0 border border-gray-100`}>
                                  {from.icon ? <Image src={from.icon} alt={from.name} width={28} height={28} className="object-contain rounded-full" />
@@ -1337,7 +1337,7 @@ export function ExchangeModal({
                         <button
                             onClick={handleSwap}
                             className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 active:bg-gray-300 transition-colors border border-gray-200"
-                            aria-label="Поменять валюты местами"
+                            aria-label="Поміняти валюти подекуди"
                         >
                             <ArrowUpDown className="h-5 w-5 text-gray-600" />
                         </button>
@@ -1349,7 +1349,7 @@ export function ExchangeModal({
                            <button
                                 onClick={() => setSelectingFor('to')}
                                 className="flex items-center gap-3 w-full text-left mb-3 p-2 -ml-2 hover:bg-gray-100 rounded-md transition-colors"
-                                aria-label={`Выбрать валюту для получения, текущая ${to.name}`}
+                                aria-label={`Вибрати валюту для отримання, поточна ${to.name}`}
                            >
                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${to.bgColor || 'bg-white'} shadow-sm flex-shrink-0 border border-gray-100`}>
                                     {to.icon ? <Image src={to.icon} alt={to.name} width={28} height={28} className="object-contain rounded-full" />

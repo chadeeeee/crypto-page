@@ -20,27 +20,27 @@ interface Translations {
 
 export const homeTranslations: Translations = {
   totalBalance: {
-    ru: 'Общий баланс',
+    ru: 'Загальний баланс',
     en: 'Total Balance'
   },
   deposit: {
-    ru: 'Пополнить',
+    ru: 'Поповнити',
     en: 'Deposit'
   },
   withdraw: {
-    ru: 'Вывести',
+    ru: 'Вивести',
     en: 'Withdraw'
   },
   exchange: {
-    ru: 'Обмен',
+    ru: 'Обмін',
     en: 'Exchange'
   },
   profile: {
-    ru: 'Профиль',
+    ru: 'Профіль',
     en: 'Profile'
   },
   accountId: {
-    ru: 'ID аккаунта',
+    ru: 'ID акаунта',
     en: 'Account ID'
   },
   statistics: {
@@ -48,33 +48,33 @@ export const homeTranslations: Translations = {
     en: 'Statistics'
   },
   tradingVolume: {
-    ru: 'Объем торгов',
+    ru: 'Обсяг торгів',
     en: 'Trading Volume'
   },
   fiatAccounts: {
-    ru: 'Фиатные счета',
+    ru: 'Фіатні рахунки',
     en: 'Fiat Accounts'
   },
   cryptocurrencies: {
-    ru: 'Криптовалюты',
+    ru: 'Криптовалюти',
     en: 'Cryptocurrencies'
   },
   settings: {
-    ru: 'Настройки',
+    ru: 'Налаштування',
     en: 'Settings'
   },
   currencyNames: {
     RUB: {
-      ru: 'Российский рубль',
-      en: 'Russian Ruble'
+      ru: 'Українська гривня',
+      en: 'Ukrainian Hryvnia'
     },
     KZT: {
-      ru: 'Казахстанский тенге',
-      en: 'Kazakhstani Tenge'
+      ru: 'Долар США',
+      en: 'US Dollar'
     },
     BYN: {
-      ru: 'Белорусский рубль',
-      en: 'Belarusian Ruble'
+      ru: 'Євро',
+      en: 'Euro'
     }
   }
 };

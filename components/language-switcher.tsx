@@ -20,8 +20,8 @@ interface LanguageOption {
 const LANGUAGES: LanguageOption[] = [
   {
     code: 'ru',
-    name: translations.russian?.ru || 'Русский',
-    flag: <span style={{ color: 'black' }}>🇷🇺</span>
+    name: translations.russian?.ru || 'Українська',
+    flag: <span style={{ color: 'black' }}>🇺🇦</span>
   },
   {
     code: 'en',
